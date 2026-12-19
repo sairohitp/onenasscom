@@ -1,7 +1,7 @@
 /* onenasscom: OpenBoard-style layout. System fonts on purpose: the app should feel native on Mac and Windows. */
 :root {
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --accent: #0051c3; --accent-ink: #fff; --accent-soft: #eef4ff;
+  --accent: #c93733; --accent-ink: #fff; --accent-soft: #fbeeed; /* Nasscom red: buttons, links, focus. Never icons. */
   --ink: #1f1f1f; --text: #313131; --muted: #636363; --line: #e5e5e5; --line-strong: #d0d0d0;
   --ground: #fafafa; --page: #fafafa; --side: #fff; --lane: #f2f2f2; --card: #fff; --hover: #f2f2f2; --select: #ececec;
   --danger: #c4312a; --ok: #1f7a46; --warn-bg: #fff8e6; --warn-line: #f0d48a;
@@ -14,7 +14,7 @@
   :root {
     --ink: #f2f2f2; --text: #d6d6d6; --muted: #9a9a9a; --line: #2e2e2e; --line-strong: #444;
     --ground: #141414; --page: #141414; --side: #1b1b1b; --lane: #1f1f1f; --card: #1b1b1b; --hover: #262626; --select: #2c2c2c;
-    --accent: #5b9dff; --accent-ink: #0a1020; --accent-soft: #15233d; --danger: #ff6b61; --warn-bg: #33290f; --warn-line: #5c4a1a;
+    --accent: #ef6b64; --accent-ink: #1a0807; --accent-soft: #3a1b1a; --danger: #ff6b61; --warn-bg: #33290f; --warn-line: #5c4a1a;
     --shadow-lg: 0 12px 32px -12px rgba(0, 0, 0, .7), 0 0 0 1px var(--line);
     color-scheme: dark;
   }
@@ -40,8 +40,8 @@ code { font-size: 12px; background: var(--hover); padding: 1px 5px; border-radiu
 /* Colors: one class sets --c, used by glyphs, dots and bars */
 .c-gray { --c: var(--c-gray); } .c-blue { --c: var(--c-blue); } .c-indigo { --c: var(--c-indigo); } .c-teal { --c: var(--c-teal); } .c-green { --c: var(--c-green); }
 .c-yellow { --c: var(--c-yellow); } .c-orange { --c: var(--c-orange); } .c-red { --c: var(--c-red); } .c-pink { --c: var(--c-pink); } .c-purple { --c: var(--c-purple); }
-.stage-icon { color: var(--c); flex: none; }
-.space-glyph { display: inline-grid; place-items: center; flex: none; color: var(--c, var(--c-gray)); }
+.stage-icon { color: var(--muted); flex: none; }
+.space-glyph { display: inline-grid; place-items: center; flex: none; color: var(--ink); }
 
 /* Shell: white sidebar on the left, top bar and a flat light page on the right */
 .shell { display: grid; grid-template-columns: 240px 1fr; height: 100vh; }
@@ -201,7 +201,7 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--accent)
 .space-card:hover { border-color: var(--line-strong); }
 .space-card-head { display: flex; align-items: center; gap: 8px; } .space-card-head .ref { margin-left: auto; }
 .space-card-foot { display: flex; justify-content: space-between; }
-.bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--c); border-radius: 3px; }
+.bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--ink); border-radius: 3px; }
 
 /* Forms and settings */
 .settings-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -303,3 +303,5 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 550; }
   .prop { grid-template-columns: 1fr; gap: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+/* Icons stay black and white: red text links and selected tabs keep their icons in ink. */
+:is(a:not(.btn), .link-btn, .btn.ghost.on, .tabs [role=tab], details summary, button.chip, .steps li) svg { color: var(--ink); }

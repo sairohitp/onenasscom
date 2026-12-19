@@ -47,9 +47,6 @@ function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => 
       <fieldset class="field"><legend>Icon</legend><div class="swatches">
         {Object.keys(SPACE_ICONS).map(i => <button type="button" key={i} class="swatch" aria-pressed={s.icon === i} aria-label={i} onClick={() => set('icon', i)}><SpaceIcon icon={i} color={s.color} size={13} /></button>)}
       </div></fieldset>
-      <fieldset class="field"><legend>Color</legend><div class="swatches">
-        {COLORS.map(c => <button type="button" key={c} class={`swatch dot-swatch c-${c}`} aria-pressed={s.color === c} aria-label={c} onClick={() => set('color', c)} />)}
-      </div></fieldset>
       <label class="field"><span>What one record is called</span><input value={s.settings.titleLabel || ''} maxLength={40} onInput={e => setting('titleLabel', e.currentTarget.value)} placeholder="For example: Startup, Connect, Application" /></label>
       <label class="field"><span>Opens in</span><select value={s.settings.defaultView || 'kanban'} onChange={e => setting('defaultView', e.currentTarget.value)}><option value="kanban">Board</option><option value="list">List</option></select></label>
 
