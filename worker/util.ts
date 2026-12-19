@@ -1,0 +1,76 @@
+
+export interface Env {
+  DB: D1Database;
+  ROOMS: DurableObjectNamespace;
+  EMAIL?: SendEmail;
+  AUTH_LIMIT?: RateLimit;
+  API_LIMIT?: RateLimit;
+  APP_NAME: string;
+  APP_ORIGIN: string;
+  MAIL_FROM: string;
+  MS_TENANT_ID: string;      // the staff Microsoft 365 tenant id
+  STAFF_DOMAINS: string;     // comma-separated email domains allowed to sign in as staff
+  STAFF_DEFAULT_ROLE: string;
+  OWNER_EMAILS: string;      // comma-separated; these become owners on first sign-in
+  MAIL_PROVIDER: string;     // none | graph
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  MS_CLIENT_ID?: string;
+  MS_CLIENT_SECRET?: string;
+  SESSION_SECRET?: string;
+  DEV_LOGIN?: string;        // local development only, see auth.ts
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) { super(message); }
+}
+
+export const now = () => Date.now();
+export const uid = () => crypto.randomUUID();
+
+export function json(data: unknown, status = 200, headers: HeadersInit = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  });
+}
+
+const MAX_BODY = 2 * 1024 * 1024;
+export async function body<T = any>(req: Request): Promise<T> {
+  if (!(req.headers.get('content-type') || '').includes('application/json')) throw new HttpError(415, 'Expected JSON');
+  const text = await req.text();
+  if (text.length > MAX_BODY) throw new HttpError(413, 'Request too large');
+  try { return JSON.parse(text); } catch { throw new HttpError(400, 'Invalid JSON'); }
+}
+
+export function randomToken(bytes = 32) {
+  const a = crypto.getRandomValues(new Uint8Array(bytes));
+  return btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export async function sha256(text: string) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hmac(secret: string, text: string) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text));
+  return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function safeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+export const list = (s: string | undefined) => (s || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+export const EMAIL_RE = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,255}\.[a-z]{2,}$/i;
+export const clientIp = (req: Request) => req.headers.get('cf-connecting-ip') || '';
+
+export async function audit(env: Env, req: Request | null, userId: string | null, action: string, target = '', detail: unknown = '') {
+  await env.DB.prepare('INSERT INTO audit (at,user_id,action,target,detail,ip) VALUES (?,?,?,?,?,?)')
+    .bind(now(), userId, action, target, typeof detail === 'string' ? detail : JSON.stringify(detail), req ? clientIp(req) : null).run();
+}

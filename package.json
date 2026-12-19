@@ -1,0 +1,27 @@
+{
+  "name": "onenasscom",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler dev",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "db:migrate:local": "wrangler d1 migrations apply onenasscom --local",
+    "db:migrate:remote": "wrangler d1 migrations apply onenasscom --remote",
+    "deploy": "vite build && wrangler d1 migrations apply onenasscom --remote && wrangler deploy"
+  },
+  "dependencies": {
+    "jose": "^6.3.1",
+    "lucide-preact": "^1.94.0",
+    "preact": "^11.3.0",
+    "read-excel-file": "^9.3.29"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "wrangler": "^4.176.0"
+  }
+}

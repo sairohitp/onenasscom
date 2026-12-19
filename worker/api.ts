@@ -1,0 +1,722 @@
+import { Level, levelFor, requireAdmin, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
+import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
+import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
+import { createFromTemplate, createStarterSpaces, TEMPLATES } from './templates';
+import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+
+type Ctx = { env: Env; req: Request; user: User; params: string[] };
+type Handler = (c: Ctx) => Promise<Response>;
+const routes: [string, RegExp, Handler][] = [];
+const on = (method: string, path: string, h: Handler) =>
+  routes.push([method, new RegExp('^' + path.replace(/:[a-z]+/g, '([A-Za-z0-9-]+)') + '$'), h]);
+
+export async function handleApi(env: Env, req: Request, user: User, path: string) {
+  for (const [m, re, h] of routes) {
+    const match = req.method === m && path.match(re);
+    if (match) return h({ env, req, user, params: match.slice(1) });
+  }
+  throw new HttpError(404, 'Not found');
+}
+
+const parse = (s: string | null) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+const LEVELS: Level[] = ['none', 'view', 'edit', 'manage'];
+const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
+const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
+
+/** Tells everyone watching a space that something changed. Only ids travel; clients re-fetch through access checks. */
+async function notify(env: Env, spaceId: string, msg: Record<string, unknown>) {
+  try { await (env.ROOMS.get(env.ROOMS.idFromName(spaceId)) as any).broadcast(JSON.stringify(msg)); } catch { /* live updates are best-effort */ }
+}
+
+async function loadFields(env: Env, spaceId: string): Promise<Field[]> {
+  const { results } = await env.DB.prepare('SELECT * FROM fields WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>();
+  return results.map(f => ({ ...f, options: parse(f.options) }));
+}
+async function loadStages(env: Env, spaceId: string) {
+  return (await env.DB.prepare('SELECT * FROM stages WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>()).results;
+}
+const outItem = (i: any, key: string) => ({ ...i, data: parse(i.data), ref: `${key}-${i.seq}` });
+
+/** Titles of linked records the user may see, keyed by id. */
+async function refsFor(env: Env, user: User, ids: string[]) {
+  if (!ids.length) return {};
+  const visible = new Set(await visibleSpaceIds(env, user));
+  const { results } = await env.DB.prepare(
+    'SELECT i.id, i.title, i.seq, i.space_id, s.key FROM items i JOIN spaces s ON s.id = i.space_id WHERE i.id IN (SELECT value FROM json_each(?))'
+  ).bind(JSON.stringify([...new Set(ids)])).all<any>();
+  return Object.fromEntries(results.map(r => [r.id, visible.has(r.space_id) ? { title: r.title, ref: `${r.key}-${r.seq}`, space_id: r.space_id } : { title: 'Restricted', ref: '' }]));
+}
+const linkIds = (fields: Field[], data: any) => fields.filter(f => f.type === 'link').flatMap(f => data[f.key] || []);
+
+function composeTitle(space: any, fields: Field[], data: any, refs: Record<string, any>) {
+  const keys: string[] = parse(space.settings).titleFrom || [];
+  return keys.map(k => {
+    const f = fields.find(x => x.key === k), v = data[k];
+    return f?.type === 'link' ? (v || []).map((id: string) => refs[id]?.title).filter(Boolean).join(', ') : v;
+  }).filter(Boolean).join(' x ').slice(0, 300);
+}
+
+function linkStatements(env: Env, fields: Field[], itemId: string, data: any, changedKeys?: string[]) {
+  return fields.filter(f => f.type === 'link' && (!changedKeys || changedKeys.includes(f.key))).flatMap(f => [
+    env.DB.prepare('DELETE FROM links WHERE from_item = ? AND field_id = ?').bind(itemId, f.id),
+    env.DB.prepare('INSERT OR IGNORE INTO links (from_item, field_id, to_item) SELECT ?, ?, value FROM json_each(?) WHERE value IN (SELECT id FROM items)')
+      .bind(itemId, f.id, JSON.stringify(data[f.key] || [])),
+  ]);
+}
+
+async function staffIdByEmailOrId(env: Env, v: unknown) {
+  const s = str(v);
+  if (!s) return null;
+  const u = await env.DB.prepare("SELECT id FROM users WHERE (id = ? OR email = ? OR name = ? COLLATE NOCASE) AND role != 'applicant'").bind(s, s.toLowerCase(), s).first<any>();
+  return u?.id ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------- session
+
+on('GET', '/api/me', async ({ env, user }) => json({
+  user: { id: user.id, email: user.email, name: user.name, role: user.role }, csrf: user.csrf,
+  mail: mailConfigured(env), appName: env.APP_NAME,
+}));
+
+on('GET', '/api/bootstrap', async ({ env, user }) => {
+  requireStaff(user);
+  const { results } = await env.DB.prepare(
+    `SELECT s.*, m.level AS member_level,
+      (SELECT COUNT(*) FROM items i WHERE i.space_id = s.id AND i.archived = 0) AS total,
+      (SELECT COUNT(*) FROM items i JOIN stages g ON g.id = i.stage_id WHERE i.space_id = s.id AND i.archived = 0 AND g.kind IN ('done','closed')) AS finished
+     FROM spaces s LEFT JOIN space_members m ON m.space_id = s.id AND m.user_id = ? WHERE s.archived = 0 ORDER BY s.position`
+  ).bind(user.id).all<any>();
+  const spaces = results.map(s => ({ ...s, settings: parse(s.settings), level: levelFor(user, s, s.member_level) })).filter(s => s.level !== 'none');
+  const users = (await env.DB.prepare("SELECT id, name, email, role FROM users WHERE role != 'applicant' AND disabled = 0 ORDER BY name").all()).results;
+  return json({ spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
+});
+
+// ---------------------------------------------------------------------------------------------- spaces
+
+on('POST', '/api/spaces/starter', async ({ env, req, user }) => {
+  requireAdmin(user);
+  const ids = await createStarterSpaces(env);
+  await audit(env, req, user.id, 'space.starter', '', { created: ids.length });
+  return json({ ids });
+});
+
+on('POST', '/api/spaces', async ({ env, req, user }) => {
+  requireAdmin(user);
+  const b = await body(req);
+  const t = TEMPLATES.find(x => x.id === b.template) || {
+    id: 'blank', name: 'New space', key: 'NEW', kind: ['tracker', 'directory', 'crm', 'program'].includes(b.kind) ? b.kind : 'tracker',
+    icon: 'layers', color: 'blue', description: '', stages: [['To do', 'gray', 'open'], ['In progress', 'orange', 'active'], ['Done', 'green', 'done']], fields: [['Notes', 'longtext']],
+    settings: { titleLabel: 'Title', defaultView: 'kanban' },
+  } as any;
+  const id = await createFromTemplate(env, t, { name: str(b.name, 80) || undefined, key: str(b.key, 6) || undefined });
+  await audit(env, req, user.id, 'space.create', id, { template: t.id });
+  return json({ id });
+});
+
+on('GET', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
+  const { space, level } = await requireSpace(env, user, id, 'view');
+  const archived = new URL(req.url).searchParams.get('archived') === '1' ? 1 : 0;
+  const [stages, fields, items] = await Promise.all([
+    loadStages(env, id), loadFields(env, id),
+    env.DB.prepare('SELECT * FROM items WHERE space_id = ? AND archived = ? ORDER BY position, seq').bind(id, archived).all<any>(),
+  ]);
+  let scores: Record<string, any> = {};
+  if (space.kind === 'program') {
+    const { results } = await env.DB.prepare(
+      'SELECT e.item_id, AVG(e.total) AS avg, COUNT(*) AS n FROM evaluations e JOIN items i ON i.id = e.item_id WHERE i.space_id = ? AND e.stage_id = i.stage_id GROUP BY e.item_id'
+    ).bind(id).all<any>();
+    scores = Object.fromEntries(results.map(r => [r.item_id, { avg: Math.round(r.avg * 10) / 10, n: r.n }]));
+  }
+  const { results: linkRows } = await env.DB.prepare(
+    'SELECT DISTINCT l.to_item FROM links l JOIN items i ON i.id = l.from_item WHERE i.space_id = ?').bind(id).all<any>();
+  return json({
+    space: { ...space, settings: parse(space.settings), member_level: undefined }, level, stages, fields,
+    items: items.results.map(i => ({ ...outItem(i, space.key), score: scores[i.id] })),
+    refs: await refsFor(env, user, linkRows.map(r => r.to_item)),
+  });
+});
+
+on('PATCH', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
+  const { space } = await requireSpace(env, user, id, 'manage');
+  const b = await body(req);
+  const settings = { ...parse(space.settings), ...(b.settings && typeof b.settings === 'object' ? b.settings : {}) };
+  await env.DB.prepare('UPDATE spaces SET name = ?, icon = ?, color = ?, description = ?, default_level = ?, settings = ? WHERE id = ?').bind(
+    str(b.name ?? space.name, 80) || space.name, str(b.icon ?? space.icon, 40), COLORS.includes(b.color) ? b.color : space.color,
+    str(b.description ?? space.description, 500), ['none', 'view', 'edit'].includes(b.default_level) ? b.default_level : space.default_level,
+    JSON.stringify(settings).slice(0, 20000), id).run();
+  if (b.default_level && b.default_level !== space.default_level) await audit(env, req, user.id, 'space.access', id, { default_level: b.default_level });
+  await notify(env, id, { t: 'space' });
+  return json({ ok: true });
+});
+
+on('DELETE', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
+  requireAdmin(user);
+  await env.DB.prepare('UPDATE spaces SET archived = 1 WHERE id = ?').bind(id).run();
+  await audit(env, req, user.id, 'space.archive', id);
+  return json({ ok: true });
+});
+
+on('PUT', '/api/spaces/:id/stages', async ({ env, req, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'manage');
+  const list = (await body(req)).stages;
+  if (!Array.isArray(list) || !list.length || list.length > 30) throw new HttpError(400, 'A space needs between 1 and 30 stages');
+  const old = await loadStages(env, id);
+  const keep = list.map((s: any, i: number) => ({
+    id: old.some(o => o.id === s.id) ? s.id : uid(), name: str(s.name, 60) || `Stage ${i + 1}`,
+    color: COLORS.includes(s.color) ? s.color : 'gray', kind: ['open', 'active', 'done', 'closed'].includes(s.kind) ? s.kind : 'open',
+    public_label: str(s.public_label, 60), position: i,
+  }));
+  const removed = old.filter(o => !keep.some((k: any) => k.id === o.id)).map(o => o.id);
+  await env.DB.batch([
+    ...keep.map((s: any) => env.DB.prepare('INSERT INTO stages (id,space_id,name,color,kind,public_label,position) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, color=excluded.color, kind=excluded.kind, public_label=excluded.public_label, position=excluded.position')
+      .bind(s.id, id, s.name, s.color, s.kind, s.public_label || s.name, s.position)),
+    // Records in a removed stage move to the first stage rather than disappearing.
+    env.DB.prepare('UPDATE items SET stage_id = ? WHERE space_id = ? AND stage_id IN (SELECT value FROM json_each(?))').bind(keep[0].id, id, JSON.stringify(removed)),
+    env.DB.prepare('DELETE FROM stages WHERE space_id = ? AND id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(removed)),
+  ]);
+  await audit(env, req, user.id, 'space.stages', id, { count: keep.length, removed: removed.length });
+  await notify(env, id, { t: 'space' });
+  return json({ ok: true });
+});
+
+on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'manage');
+  const list = (await body(req)).fields;
+  if (!Array.isArray(list) || list.length > 80) throw new HttpError(400, 'Up to 80 fields per space');
+  const old = await loadFields(env, id);
+  const used = new Set<string>(['title', 'name']);
+  const rows = list.map((f: any, i: number) => {
+    const prev = old.find(o => o.id === f.id);
+    const type = prev ? prev.type : (FIELD_TYPES as readonly string[]).includes(f.type) ? f.type : 'text';   // a field's type is fixed once data exists
+    let key = prev?.key || slug(str(f.label, 60));
+    while (used.has(key)) key = `${key}_2`;
+    used.add(key);
+    const o = f.options || {};
+    const options = type === 'select' || type === 'multiselect'
+      ? { choices: [...new Set((Array.isArray(o.choices) ? o.choices : []).map((c: unknown) => str(c, 100)).filter(Boolean))].slice(0, 200) }
+      : type === 'link' ? { space: str(o.space, 40), multiple: !!o.multiple } : {};
+    return { id: prev?.id || uid(), key, label: str(f.label, 60) || key, type, options: JSON.stringify(options), position: i, on_card: +!!f.on_card, required: +!!f.required, public: +!!f.public };
+  });
+  const removed = old.filter(o => !rows.some((r: any) => r.id === o.id)).map(o => o.id);
+  await env.DB.batch([
+    ...rows.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label, options=excluded.options, position=excluded.position, on_card=excluded.on_card, required=excluded.required, public=excluded.public')
+      .bind(f.id, id, f.key, f.label, f.type, f.options, f.position, f.on_card, f.required, f.public)),
+    env.DB.prepare('DELETE FROM fields WHERE space_id = ? AND id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(removed)),
+    env.DB.prepare('DELETE FROM links WHERE field_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(removed)),
+  ]);
+  await audit(env, req, user.id, 'space.fields', id, { count: rows.length, removed: removed.length });
+  await notify(env, id, { t: 'space' });
+  return json({ ok: true });
+});
+
+on('GET', '/api/spaces/:id/members', async ({ env, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'manage');
+  const { results } = await env.DB.prepare(
+    "SELECT u.id, u.name, u.email, u.role, m.level FROM users u LEFT JOIN space_members m ON m.user_id = u.id AND m.space_id = ? WHERE u.role != 'applicant' AND u.disabled = 0 ORDER BY u.name"
+  ).bind(id).all();
+  return json({ members: results });
+});
+
+on('PUT', '/api/spaces/:id/members', async ({ env, req, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'manage');
+  const { user_id, level } = await body(req);
+  if (level !== null && !LEVELS.includes(level)) throw new HttpError(400, 'Unknown access level');
+  await (level === null
+    ? env.DB.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?').bind(id, str(user_id, 40))
+    : env.DB.prepare('INSERT INTO space_members (space_id,user_id,level) VALUES (?,?,?) ON CONFLICT DO UPDATE SET level = excluded.level').bind(id, str(user_id, 40), level)).run();
+  await audit(env, req, user.id, 'space.member', id, { user_id, level });
+  return json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------------------------- items
+
+async function itemWithSpace(env: Env, user: User, itemId: string, need: Level) {
+  const item = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(itemId).first<any>();
+  if (!item) throw new HttpError(404, 'Record not found');
+  const { space, level } = await requireSpace(env, user, item.space_id, need);
+  return { item, space, level };
+}
+
+on('POST', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
+  const { space } = await requireSpace(env, user, id, 'edit');
+  const b = await body(req);
+  const [fields, stages] = await Promise.all([loadFields(env, id), loadStages(env, id)]);
+  const data = cleanData(fields, b.data || {});
+  const refs = await refsFor(env, user, linkIds(fields, data));
+  const title = str(b.title, 300) || composeTitle(space, fields, data, refs) || 'Untitled';
+  const stage = stages.find(s => s.id === b.stage_id) || stages[0];
+  const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(id).first<any>())!.seq;
+  const itemId = uid(), t = now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO items (id,space_id,seq,title,stage_id,data,position,owner_id,due_date,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(itemId, id, seq, title, stage?.id ?? null, JSON.stringify(data), t, await staffIdByEmailOrId(env, b.owner_id), b.due_date ? coerce({ type: 'date', label: 'Due date' } as Field, b.due_date) : null, user.id, t, t),
+    env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(itemId, user.id, t, 'created', null, title),
+    ...linkStatements(env, fields, itemId, data),
+  ]);
+  await notify(env, id, { t: 'item', id: itemId });
+  return json({ id: itemId, ref: `${space.key}-${seq}` });
+});
+
+on('GET', '/api/items/:id', async ({ env, user, params: [id] }) => {
+  const { item, space, level } = await itemWithSpace(env, user, id, 'view');
+  const fields = await loadFields(env, space.id);
+  const [history, back, evals] = await Promise.all([
+    env.DB.prepare('SELECT h.*, u.name AS user_name FROM history h LEFT JOIN users u ON u.id = h.user_id WHERE h.item_id = ? ORDER BY h.at DESC, h.id DESC LIMIT 200').bind(id).all(),
+    env.DB.prepare('SELECT l.from_item AS id, f.label AS via FROM links l JOIN fields f ON f.id = l.field_id WHERE l.to_item = ? LIMIT 300').bind(id).all<any>(),
+    space.kind === 'program'
+      ? env.DB.prepare('SELECT e.*, u.name AS user_name, g.name AS stage_name FROM evaluations e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN stages g ON g.id = e.stage_id WHERE e.item_id = ? ORDER BY e.at DESC').bind(id).all<any>()
+      : Promise.resolve({ results: [] as any[] }),
+  ]);
+  const out = outItem(item, space.key);
+  const refs = await refsFor(env, user, [...linkIds(fields, out.data), ...back.results.map(b => b.id)]);
+  const backlinks = back.results.filter(b => refs[b.id]?.ref).map(b => ({ ...b, ...refs[b.id] }));
+  return json({ item: out, level, history: history.results, backlinks, refs, evaluations: evals.results.map(e => ({ ...e, scores: parse(e.scores) })) });
+});
+
+on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
+  const { item, space } = await itemWithSpace(env, user, id, 'edit');
+  const b = await body(req);
+  const fields = await loadFields(env, space.id);
+  const oldData = parse(item.data);
+  const patch = b.data ? cleanData(fields, b.data) : {};
+  const data = { ...oldData, ...patch };
+  const next: any = { title: item.title, stage_id: item.stage_id, owner_id: item.owner_id, due_date: item.due_date, archived: item.archived, position: item.position };
+  if ('title' in b) next.title = str(b.title, 300) || item.title;
+  if ('stage_id' in b) {
+    if (!(await env.DB.prepare('SELECT 1 FROM stages WHERE id = ? AND space_id = ?').bind(b.stage_id, space.id).first())) throw new HttpError(400, 'Unknown stage');
+    next.stage_id = b.stage_id;
+  }
+  if ('owner_id' in b) next.owner_id = await staffIdByEmailOrId(env, b.owner_id);
+  if ('due_date' in b) next.due_date = b.due_date ? coerce({ type: 'date', label: 'Due date' } as Field, b.due_date) : null;
+  if ('archived' in b) next.archived = b.archived ? 1 : 0;
+  if (typeof b.position === 'number' && Number.isFinite(b.position)) next.position = b.position;
+
+  const t = now(), hist: D1PreparedStatement[] = [];
+  const log = (field: string, before: unknown, after: unknown) => {
+    if (JSON.stringify(before ?? null) !== JSON.stringify(after ?? null))
+      hist.push(env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)')
+        .bind(id, user.id, t, field, before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after)));
+  };
+  for (const k of ['title', 'stage_id', 'owner_id', 'due_date', 'archived'] as const) log(k, item[k], next[k]);
+  for (const k of Object.keys(patch)) log(`data.${k}`, oldData[k], patch[k]);
+
+  await env.DB.batch([
+    env.DB.prepare('UPDATE items SET title = ?, stage_id = ?, owner_id = ?, due_date = ?, archived = ?, position = ?, data = ?, updated_at = ? WHERE id = ?')
+      .bind(next.title, next.stage_id, next.owner_id, next.due_date, next.archived, next.position, JSON.stringify(data), t, id),
+    ...hist, ...linkStatements(env, fields, id, data, Object.keys(patch)),
+  ]);
+  await notify(env, space.id, { t: 'item', id });
+  return json({ ok: true });
+});
+
+on('DELETE', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
+  const { item, space } = await itemWithSpace(env, user, id, 'manage');
+  await env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
+  await audit(env, req, user.id, 'item.delete', `${space.key}-${item.seq}`, item.title);
+  await notify(env, space.id, { t: 'removed', id });
+  return json({ ok: true });
+});
+
+on('POST', '/api/spaces/:id/bulk', async ({ env, req, user, params: [id] }) => {
+  const b = await body(req);
+  const ids = (Array.isArray(b.ids) ? b.ids : []).map((x: unknown) => str(x, 40)).slice(0, 1000);
+  const { space } = await requireSpace(env, user, id, b.action === 'delete' ? 'manage' : 'edit');
+  const J = JSON.stringify(ids), t = now();
+  const scope = 'space_id = ? AND id IN (SELECT value FROM json_each(?))';
+  if (b.action === 'move') {
+    if (!(await env.DB.prepare('SELECT 1 FROM stages WHERE id = ? AND space_id = ?').bind(b.stage_id, id).first())) throw new HttpError(400, 'Unknown stage');
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO history (item_id,user_id,at,field,before,after) SELECT id, ?, ?, 'stage_id', json_quote(stage_id), json_quote(?) FROM items WHERE ${scope} AND stage_id IS NOT ?`).bind(user.id, t, b.stage_id, id, J, b.stage_id),
+      env.DB.prepare(`UPDATE items SET stage_id = ?, updated_at = ? WHERE ${scope}`).bind(b.stage_id, t, id, J),
+    ]);
+  } else if (b.action === 'archive' || b.action === 'unarchive') {
+    await env.DB.prepare(`UPDATE items SET archived = ?, updated_at = ? WHERE ${scope}`).bind(b.action === 'archive' ? 1 : 0, t, id, J).run();
+  } else if (b.action === 'delete') {
+    await env.DB.prepare(`DELETE FROM items WHERE ${scope}`).bind(id, J).run();
+    await audit(env, req, user.id, 'item.bulk_delete', space.key, { count: ids.length });
+  } else throw new HttpError(400, 'Unknown action');
+  await notify(env, id, { t: 'space' });
+  return json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------------------------- import / export
+
+on('POST', '/api/spaces/:id/import', async ({ env, req, user, params: [id] }) => {
+  const { space } = await requireSpace(env, user, id, 'edit');
+  const b = await body(req);
+  const rows: any[] = Array.isArray(b.rows) ? b.rows.slice(0, 250) : [];
+  const opt = b.options || {};
+  const [fields, stages] = await Promise.all([loadFields(env, id), loadStages(env, id)]);
+  const errors: { row: number; message: string }[] = [];
+  let createdLinks = 0;
+
+  // Stages: match by name; optionally create the ones the sheet uses that do not exist yet.
+  const stageBy = new Map(stages.map(s => [s.name.toLowerCase(), s.id]));
+  if (opt.createMissingStages) {
+    const fresh = [...new Set(rows.map(r => str(r.stage, 60)).filter(s => s && !stageBy.has(s.toLowerCase())))].slice(0, 20);
+    for (const [i, name] of fresh.entries()) {
+      const sid = uid();
+      await env.DB.prepare('INSERT INTO stages (id,space_id,name,color,kind,public_label,position) VALUES (?,?,?,?,?,?,?)').bind(sid, id, name, 'gray', 'active', name, stages.length + i).run();
+      stageBy.set(name.toLowerCase(), sid);
+    }
+  }
+
+  // Link fields: resolve names to records in the target space, creating missing ones if asked.
+  const linkMaps = new Map<string, Map<string, string>>();
+  for (const f of fields.filter(f => f.type === 'link' && f.options.space)) {
+    const target = f.options.space;
+    const lvl = await requireSpace(env, user, target, 'view').then(r => r.level).catch(() => 'none');
+    if (lvl === 'none') continue;
+    const { results } = await env.DB.prepare('SELECT id, title FROM items WHERE space_id = ?').bind(target).all<any>();
+    const m = new Map(results.map(r => [r.title.trim().toLowerCase(), r.id]));
+    const names = [...new Set(rows.flatMap(r => splitNames(r.data?.[f.key])))];
+    const missing = names.filter(n => !m.has(n.toLowerCase()));
+    if (missing.length && opt.createMissingLinks && (lvl === 'edit' || lvl === 'manage')) {
+      const tStage = (await env.DB.prepare('SELECT id FROM stages WHERE space_id = ? ORDER BY position LIMIT 1').bind(target).first<any>())?.id ?? null;
+      const top = (await env.DB.prepare('UPDATE spaces SET seq = seq + ? WHERE id = ? RETURNING seq').bind(missing.length, target).first<any>())!.seq;
+      const recs = missing.map((title, i) => ({ id: uid(), seq: top - missing.length + 1 + i, title: title.slice(0, 300) }));
+      const t = now();
+      await env.DB.prepare(`INSERT INTO items (id,space_id,seq,title,stage_id,data,position,created_by,created_at,updated_at)
+        SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.seq'), json_extract(value,'$.title'), ?, '{}', ?, ?, ?, ? FROM json_each(?)`)
+        .bind(target, tStage, t, user.id, t, t, JSON.stringify(recs)).run();
+      recs.forEach(r => m.set(r.title.toLowerCase(), r.id));
+      createdLinks += recs.length;
+      await notify(env, target, { t: 'space' });
+    }
+    linkMaps.set(f.key, m);
+  }
+
+  // 'title': a directory lists each name once. 'exact': a tracker skips only rows identical in every field.
+  const dupMode = opt.skipDuplicates === 'title' || opt.skipDuplicates === 'exact' ? opt.skipDuplicates : null;
+  const dupKey = (title: string, data: string) => dupMode === 'title' ? title.trim().toLowerCase() : `${title.trim().toLowerCase()}\u0000${data}`;
+  const existing = dupMode
+    ? new Set((await env.DB.prepare('SELECT title, data FROM items WHERE space_id = ?').bind(id).all<any>()).results.map(r => dupKey(r.title, r.data)))
+    : new Set<string>();
+  const { results: staff } = await env.DB.prepare("SELECT id, email, name FROM users WHERE role != 'applicant'").all<any>();
+  const staffBy = new Map(staff.flatMap(u => [[u.email.toLowerCase(), u.id], [u.name.toLowerCase(), u.id]]));
+
+  const out: any[] = [], links: any[] = [];
+  let skipped = 0;
+  rows.forEach((r, n) => {
+    try {
+      const raw = { ...(r.data || {}) };
+      for (const f of fields) if (f.type === 'link') raw[f.key] = splitNames(raw[f.key]).map(x => linkMaps.get(f.key)?.get(x.toLowerCase())).filter(Boolean);
+      const data = cleanData(fields, raw);
+      const refTitles: Record<string, any> = {};
+      for (const f of fields) if (f.type === 'link') for (const [name, rid] of linkMaps.get(f.key) || []) if ((data[f.key] as string[] | null)?.includes(rid)) refTitles[rid] = { title: titleCase(name, r.data?.[f.key]) };
+      const title = str(r.title, 300) || composeTitle(space, fields, data, refTitles);
+      if (!title) throw new HttpError(400, 'No title');
+      const key = dupKey(title, JSON.stringify(data));
+      if (dupMode && existing.has(key)) { skipped++; return; }
+      existing.add(key);
+      const itemId = uid();
+      out.push({
+        id: itemId, title, data: JSON.stringify(data),
+        stage: stageBy.get(str(r.stage, 60).toLowerCase()) || stages[0]?.id || null,
+        owner: staffBy.get(str(r.owner).toLowerCase()) || null,
+        due: r.due ? coerce({ type: 'date', label: 'Due date' } as Field, r.due) : null,
+      });
+      for (const f of fields) if (f.type === 'link') for (const to of (data[f.key] as string[] | null) || []) links.push({ f: itemId, k: f.id, t: to });
+    } catch (e) { errors.push({ row: Number(r.row ?? n), message: (e as Error).message }); }
+  });
+
+  if (out.length) {
+    const top = (await env.DB.prepare('UPDATE spaces SET seq = seq + ? WHERE id = ? RETURNING seq').bind(out.length, id).first<any>())!.seq;
+    out.forEach((o, i) => { o.seq = top - out.length + 1 + i; });
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO items (id,space_id,seq,title,stage_id,data,position,owner_id,due_date,created_by,created_at,updated_at)
+        SELECT json_extract(value,'$.id'), ?, json_extract(value,'$.seq'), json_extract(value,'$.title'), json_extract(value,'$.stage'), json_extract(value,'$.data'), ?, json_extract(value,'$.owner'), json_extract(value,'$.due'), ?, ?, ? FROM json_each(?)`)
+        .bind(id, t, user.id, t, t, JSON.stringify(out)),
+      env.DB.prepare(`INSERT INTO history (item_id,user_id,at,field,before,after) SELECT json_extract(value,'$.id'), ?, ?, 'imported', NULL, json_quote(json_extract(value,'$.title')) FROM json_each(?)`)
+        .bind(user.id, t, JSON.stringify(out.map(o => ({ id: o.id, title: o.title })))),
+      env.DB.prepare(`INSERT OR IGNORE INTO links (from_item, field_id, to_item) SELECT json_extract(value,'$.f'), json_extract(value,'$.k'), json_extract(value,'$.t') FROM json_each(?)`)
+        .bind(JSON.stringify(links)),
+    ]);
+  }
+  await audit(env, req, user.id, 'space.import', space.key, { created: out.length, skipped, errors: errors.length, createdLinks });
+  await notify(env, id, { t: 'space' });
+  return json({ created: out.length, skipped, errors: errors.slice(0, 50), createdLinks });
+});
+
+function splitNames(v: unknown): string[] {
+  if (v == null || v === '') return [];
+  const arr = Array.isArray(v) ? v : [v];
+  return [...new Set(arr.flatMap(x => String(x).split(/[\n;]/)).map(x => x.trim()).filter(Boolean))];
+}
+const titleCase = (lower: string, raw: unknown) => splitNames(raw).find(x => x.toLowerCase() === lower) || lower;
+
+on('GET', '/api/spaces/:id/export', async ({ env, req, user, params: [id] }) => {
+  const { space } = await requireSpace(env, user, id, 'edit');
+  const [fields, stages] = await Promise.all([loadFields(env, id), loadStages(env, id)]);
+  const { results } = await env.DB.prepare('SELECT * FROM items WHERE space_id = ? AND archived = 0 ORDER BY seq').bind(id).all<any>();
+  const refs = await refsFor(env, user, results.flatMap(i => linkIds(fields, parse(i.data))));
+  const users = new Map((await env.DB.prepare('SELECT id, name FROM users').all<any>()).results.map(u => [u.id, u.name]));
+  const st = new Map(stages.map(s => [s.id, s.name]));
+  // Prefix cells that a spreadsheet would run as a formula (CSV injection).
+  const cell = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
+  const head = ['ID', parse(space.settings).titleLabel || 'Title', 'Stage', 'Owner', 'Due date', ...fields.map(f => f.label)];
+  const lines = results.map(i => {
+    const d = parse(i.data);
+    return [`${space.key}-${i.seq}`, i.title, st.get(i.stage_id), users.get(i.owner_id), i.due_date, ...fields.map(f => {
+      const v = d[f.key];
+      if (f.type === 'link') return (v || []).map((x: string) => refs[x]?.title).join('; ');
+      if (f.type === 'user') return users.get(v) || '';
+      return Array.isArray(v) ? v.join('; ') : v;
+    })].map(cell).join(',');
+  });
+  await audit(env, req, user.id, 'space.export', space.key, { rows: results.length });
+  return new Response('\ufeff' + [head.map(cell).join(','), ...lines].join('\r\n'), {
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${space.key}-${new Date().toISOString().slice(0, 10)}.csv"`, 'cache-control': 'no-store' },
+  });
+});
+
+// ---------------------------------------------------------------------------------------------- home and search
+
+on('GET', '/api/home', async ({ env, user }) => {
+  requireStaff(user);
+  const ids = JSON.stringify(await visibleSpaceIds(env, user));
+  const today = new Date().toISOString().slice(0, 10), week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const base = `SELECT i.id, i.title, i.seq, i.due_date, i.space_id, i.owner_id, s.key, g.name AS stage_name, g.color AS stage_color
+    FROM items i JOIN spaces s ON s.id = i.space_id LEFT JOIN stages g ON g.id = i.stage_id
+    WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND (g.kind IS NULL OR g.kind NOT IN ('done','closed'))`;
+  const [overdue, soon, mine] = await Promise.all([
+    env.DB.prepare(`${base} AND i.due_date < ? ORDER BY i.due_date LIMIT 50`).bind(ids, today).all<any>(),
+    env.DB.prepare(`${base} AND i.due_date BETWEEN ? AND ? ORDER BY i.due_date LIMIT 50`).bind(ids, today, week).all<any>(),
+    env.DB.prepare(`${base} AND i.owner_id = ? AND g.kind = 'active' ORDER BY i.updated_at DESC LIMIT 50`).bind(ids, user.id).all<any>(),
+  ]);
+  const fix = (r: any[]) => r.map(i => ({ ...i, ref: `${i.key}-${i.seq}` }));
+  return json({ overdue: fix(overdue.results), soon: fix(soon.results), mine: fix(mine.results) });
+});
+
+on('GET', '/api/search', async ({ env, req, user }) => {
+  requireStaff(user);
+  const q = str(new URL(req.url).searchParams.get('q'), 100);
+  if (q.length < 2) return json({ results: [] });
+  const visible = await visibleSpaceIds(env, user), only = new URL(req.url).searchParams.get('space');
+  const ids = JSON.stringify(only ? visible.filter(v => v === only) : visible);
+  const ref = q.match(/^([A-Za-z0-9]{2,6})-(\d+)$/);
+  // shortcut: LIKE scan is fine for tens of thousands of rows; switch to an FTS5 table past that.
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+  const where = words.map(() => '(LOWER(i.title) LIKE ? OR LOWER(i.data) LIKE ?)').join(' AND ');
+  const args = words.flatMap(w => { const p = `%${w.replace(/[%_\\]/g, '\\$&')}%`; return [p, p]; });
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.title, i.seq, i.space_id, s.key, s.name AS space_name, s.icon, s.color FROM items i JOIN spaces s ON s.id = i.space_id
+     WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND ((${where.replace(/LIKE \?/g, "LIKE ? ESCAPE '\\'")}) ${ref ? 'OR (s.key = ? AND i.seq = ?)' : ''})
+     ORDER BY CASE WHEN LOWER(i.title) LIKE ? THEN 0 ELSE 1 END, i.updated_at DESC LIMIT 30`
+  ).bind(ids, ...args, ...(ref ? [ref[1].toUpperCase(), +ref[2]] : []), `${words[0]}%`).all<any>();
+  return json({ results: results.map(r => ({ ...r, ref: `${r.key}-${r.seq}` })) });
+});
+
+// ---------------------------------------------------------------------------------------------- people and audit
+
+on('GET', '/api/users', async ({ env, user }) => {
+  requireAdmin(user);
+  return json({ users: (await env.DB.prepare('SELECT id, email, name, role, disabled, created_at, last_login FROM users ORDER BY role = \'applicant\', name').all()).results });
+});
+
+on('POST', '/api/users', async ({ env, req, user }) => {
+  requireAdmin(user);
+  const b = await body(req);
+  const email = str(b.email, 254).toLowerCase(), role = b.role;
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
+  if (!['admin', 'member', 'viewer'].includes(role) && !(role === 'owner' && user.role === 'owner')) throw new HttpError(400, 'Choose a role');
+  if (role === 'admin' && user.role !== 'owner') throw new HttpError(403, 'Only owners can add admins');
+  if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) throw new HttpError(409, 'This person already has access');
+  const id = uid();
+  await env.DB.prepare('INSERT INTO users (id,email,name,role,created_at) VALUES (?,?,?,?,?)').bind(id, email, str(b.name, 80) || email.split('@')[0], role, now()).run();
+  await audit(env, req, user.id, 'user.invite', email, { role });
+  return json({ id });
+});
+
+on('PATCH', '/api/users/:id', async ({ env, req, user, params: [id] }) => {
+  requireAdmin(user);
+  const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<any>();
+  if (!target) throw new HttpError(404, 'User not found');
+  const b = await body(req);
+  if ((target.role === 'owner' || target.role === 'admin' || ['owner', 'admin'].includes(b.role)) && user.role !== 'owner') throw new HttpError(403, 'Only owners can change admins and owners');
+  if (target.id === user.id && ('role' in b || b.disabled)) throw new HttpError(400, 'You cannot change your own role or turn off your own access');
+  const role = 'role' in b ? b.role : target.role;
+  if (!['owner', 'admin', 'member', 'viewer', 'applicant'].includes(role)) throw new HttpError(400, 'Unknown role');
+  const disabled = 'disabled' in b ? +!!b.disabled : target.disabled;
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET role = ?, disabled = ?, name = ? WHERE id = ?').bind(role, disabled, str(b.name ?? target.name, 80), id),
+    // Signing someone out everywhere is part of changing what they can do.
+    ...(role !== target.role || disabled ? [env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id)] : []),
+  ]);
+  await audit(env, req, user.id, 'user.update', target.email, { role, disabled });
+  return json({ ok: true });
+});
+
+on('GET', '/api/audit', async ({ env, req, user }) => {
+  requireAdmin(user);
+  const before = Number(new URL(req.url).searchParams.get('before')) || 9e15;
+  const { results } = await env.DB.prepare('SELECT a.*, u.name AS user_name, u.email AS user_email FROM audit a LEFT JOIN users u ON u.id = a.user_id WHERE a.at < ? ORDER BY a.at DESC LIMIT 100').bind(before).all();
+  return json({ entries: results });
+});
+
+// ---------------------------------------------------------------------------------------------- programs
+
+on('PUT', '/api/items/:id/evaluation', async ({ env, req, user, params: [id] }) => {
+  const { item, space } = await itemWithSpace(env, user, id, 'edit');
+  if (space.kind !== 'program') throw new HttpError(400, 'Only program applications are evaluated');
+  const criteria: { key: string; max: number }[] = parse(space.settings).criteria || [];
+  const b = await body(req);
+  const scores: Record<string, number> = {};
+  for (const c of criteria) {
+    const v = Number(b.scores?.[c.key]);
+    if (Number.isFinite(v)) scores[c.key] = Math.max(0, Math.min(c.max, v));
+  }
+  const total = Object.values(scores).reduce((a, x) => a + x, 0);
+  await env.DB.prepare(`INSERT INTO evaluations (id,item_id,stage_id,user_id,scores,total,comment,at) VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT (item_id, stage_id, user_id) DO UPDATE SET scores = excluded.scores, total = excluded.total, comment = excluded.comment, at = excluded.at`)
+    .bind(uid(), id, item.stage_id, user.id, JSON.stringify(scores), total, str(b.comment, 4000), now()).run();
+  await notify(env, space.id, { t: 'item', id });
+  return json({ ok: true, total });
+});
+
+// Applicant portal. Program info is readable by any signed-in person; only open programs accept applications.
+async function openProgram(env: Env, key: string) {
+  const space = await env.DB.prepare("SELECT * FROM spaces WHERE key = ? AND kind = 'program' AND archived = 0").bind(key.toUpperCase()).first<any>();
+  if (!space) throw new HttpError(404, 'Program not found');
+  return { space, settings: parse(space.settings) };
+}
+
+export async function publicProgram(env: Env, key: string) {
+  const { space, settings } = await openProgram(env, key);
+  const fields = (await loadFields(env, space.id)).filter(f => f.public).map(({ key, label, type, options, required }) => ({ key, label, type, options, required }));
+  return json({ name: space.name, key: space.key, intro: settings.intro || space.description, open: !!settings.open, fields });
+}
+
+on('POST', '/api/portal/:key/apply', async ({ env, req, user, params: [key] }) => {
+  const { space, settings } = await openProgram(env, key);
+  if (!settings.open) throw new HttpError(403, 'Applications for this program are closed');
+  if (await env.DB.prepare('SELECT 1 FROM items WHERE space_id = ? AND applicant_id = ?').bind(space.id, user.id).first()) throw new HttpError(409, 'You have already applied to this program');
+  const fields = await loadFields(env, space.id);
+  const data = cleanData(fields, (await body(req)).data || {}, { publicOnly: true, requireAll: true });
+  const title = composeTitle(space, fields, data, {}) || user.email;
+  const stage = (await loadStages(env, space.id))[0];
+  const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(space.id).first<any>())!.seq;
+  const itemId = uid(), t = now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO items (id,space_id,seq,title,stage_id,data,position,applicant_id,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(itemId, space.id, seq, title.slice(0, 300), stage?.id ?? null, JSON.stringify(data), t, user.id, user.id, t, t),
+    env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(itemId, user.id, t, 'applied', null, JSON.stringify(title)),
+  ]);
+  await audit(env, req, user.id, 'program.apply', space.key, title);
+  await notify(env, space.id, { t: 'item', id: itemId });
+  return json({ id: itemId });
+});
+
+on('GET', '/api/portal/mine', async ({ env, user }) => {
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.title, i.data, i.created_at, i.stage_id, s.id AS space_id, s.key, s.name AS program FROM items i JOIN spaces s ON s.id = i.space_id
+     WHERE i.applicant_id = ? AND s.archived = 0 ORDER BY i.created_at DESC`).bind(user.id).all<any>();
+  const apps = [];
+  for (const r of results) {
+    const [stages, fields] = await Promise.all([loadStages(env, r.space_id), loadFields(env, r.space_id)]);
+    // Applicants see public labels only, never internal stage names, fields, notes or scores.
+    const steps: string[] = [];
+    for (const s of stages) if (s.kind !== 'closed' && s.public_label && steps.at(-1) !== s.public_label) steps.push(s.public_label);
+    const cur = stages.find(s => s.id === r.stage_id);
+    const data = parse(r.data);
+    apps.push({
+      id: r.id, title: r.title, program: r.program, key: r.key, submitted: r.created_at,
+      status: cur?.public_label || 'Submitted', closed: cur?.kind === 'closed', steps,
+      answers: fields.filter(f => f.public).map(f => ({ label: f.label, type: f.type, value: data[f.key] ?? null })),
+    });
+  }
+  return json({ applications: apps });
+});
+
+// ---------------------------------------------------------------------------------------------- CRM campaigns
+
+on('GET', '/api/spaces/:id/campaigns', async ({ env, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'view');
+  const { results } = await env.DB.prepare(
+    `SELECT c.*, u.name AS author,
+      (SELECT COUNT(*) FROM campaign_recipients r WHERE r.campaign_id = c.id) AS total,
+      (SELECT COUNT(*) FROM campaign_recipients r WHERE r.campaign_id = c.id AND r.status = 'sent') AS sent,
+      (SELECT COUNT(*) FROM campaign_recipients r WHERE r.campaign_id = c.id AND r.status = 'failed') AS failed
+     FROM campaigns c LEFT JOIN users u ON u.id = c.created_by WHERE c.space_id = ? ORDER BY c.created_at DESC`).bind(id).all<any>();
+  return json({ campaigns: results.map(c => ({ ...c, filter: parse(c.filter) })), mail: mailConfigured(env) });
+});
+
+on('POST', '/api/spaces/:id/campaigns', async ({ env, user, req, params: [id] }) => {
+  await requireSpace(env, user, id, 'edit');
+  const b = await body(req);
+  const cid = b.id ? str(b.id, 40) : uid();
+  const existing = b.id ? await env.DB.prepare('SELECT status FROM campaigns WHERE id = ? AND space_id = ?').bind(cid, id).first<any>() : null;
+  if (b.id && !existing) throw new HttpError(404, 'Campaign not found');
+  if (existing && existing.status !== 'draft') throw new HttpError(409, 'This campaign has already been sent');
+  await env.DB.prepare(`INSERT INTO campaigns (id,space_id,subject,body,filter,created_by,created_at) VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET subject = excluded.subject, body = excluded.body, filter = excluded.filter`)
+    .bind(cid, id, str(b.subject, 300), String(b.body ?? '').slice(0, 50_000), JSON.stringify(b.filter || {}).slice(0, 2000), user.id, now()).run();
+  return json({ id: cid });
+});
+
+async function campaignRecipients(env: Env, space: any, filter: any) {
+  const emailKey = parse(space.settings).emailField || 'email';
+  const { results } = await env.DB.prepare(
+    `SELECT i.id, i.title, i.data, i.stage_id, LOWER(json_extract(i.data, '$.' || ?)) AS email FROM items i
+     WHERE i.space_id = ? AND i.archived = 0 AND json_extract(i.data, '$.' || ?) IS NOT NULL
+       AND LOWER(json_extract(i.data, '$.' || ?)) NOT IN (SELECT email FROM unsubscribes)`).bind(emailKey, space.id, emailKey, emailKey).all<any>();
+  const tag = filter?.tag, stage = filter?.stage_id;
+  const seen = new Set<string>();
+  return results.filter(r => {
+    if (stage && r.stage_id !== stage) return false;
+    if (tag && !(parse(r.data).tags || []).includes(tag)) return false;
+    if (seen.has(r.email)) return false;   // one email per address even if a contact is listed twice
+    seen.add(r.email);
+    return true;
+  });
+}
+
+on('POST', '/api/campaigns/:id/preview', async ({ env, user, params: [id] }) => {
+  const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<any>();
+  if (!c) throw new HttpError(404, 'Campaign not found');
+  const { space } = await requireSpace(env, user, c.space_id, 'view');
+  const rec = await campaignRecipients(env, space, parse(c.filter));
+  const first = rec[0] && { title: rec[0].title, data: parse(rec[0].data) };
+  return json({ count: rec.length, sample: first ? { to: rec[0].email, subject: render(c.subject, first), body: render(c.body, first) } : null });
+});
+
+on('POST', '/api/campaigns/:id/test', async ({ env, req, user, params: [id] }) => {
+  const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<any>();
+  if (!c) throw new HttpError(404, 'Campaign not found');
+  const { space } = await requireSpace(env, user, c.space_id, 'edit');
+  if (!mailConfigured(env)) throw new HttpError(503, 'Sending is not set up yet. An administrator needs to connect the mail sender.');
+  const rec = (await campaignRecipients(env, space, parse(c.filter)))[0];
+  const item = rec ? { title: rec.title, data: parse(rec.data) } : { title: user.name, data: {} };
+  await sendTest(env, user.email, render(c.subject, item), `${render(c.body, item)}\n\n--\nTo stop receiving these emails: ${await unsubscribeLink(env, user.email)}`);
+  await audit(env, req, user.id, 'campaign.test', id);
+  return json({ ok: true });
+});
+
+on('POST', '/api/campaigns/:id/send', async ({ env, req, user, params: [id] }) => {
+  const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<any>();
+  if (!c) throw new HttpError(404, 'Campaign not found');
+  const { space } = await requireSpace(env, user, c.space_id, 'edit');
+  if (c.status !== 'draft') throw new HttpError(409, 'This campaign has already been sent');
+  if (!mailConfigured(env)) throw new HttpError(503, 'Sending is not set up yet. An administrator needs to connect the mail sender.');
+  if (!c.subject.trim() || !c.body.trim()) throw new HttpError(400, 'Add a subject and a message first');
+  const rec = await campaignRecipients(env, space, parse(c.filter));
+  if ((await body(req)).count !== rec.length) throw new HttpError(409, 'The recipient list changed. Review it and send again.');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO campaign_recipients (campaign_id, item_id, email) SELECT ?, json_extract(value,'$.id'), json_extract(value,'$.email') FROM json_each(?)`)
+      .bind(id, JSON.stringify(rec.map(r => ({ id: r.id, email: r.email })))),
+    env.DB.prepare("UPDATE campaigns SET status = 'sending', sender = ? WHERE id = ?").bind(user.email, id),
+  ]);
+  await audit(env, req, user.id, 'campaign.send', id, { recipients: rec.length, subject: c.subject });
+  return json({ ok: true, recipients: rec.length });
+});
+
+on('POST', '/api/campaigns/:id/cancel', async ({ env, req, user, params: [id] }) => {
+  const c = await env.DB.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<any>();
+  if (!c) throw new HttpError(404, 'Campaign not found');
+  await requireSpace(env, user, c.space_id, 'edit');
+  await env.DB.prepare("UPDATE campaigns SET status = 'cancelled' WHERE id = ? AND status IN ('draft','sending')").bind(id).run();
+  await audit(env, req, user.id, 'campaign.cancel', id);
+  return json({ ok: true });
+});
+
