@@ -3,11 +3,18 @@ import { Env, HttpError, hmac, now, safeEqual } from './util';
 /** Sign-in codes go through Cloudflare Email Sending (transactional mail only). */
 export async function sendOtp(env: Env, to: string, code: string) {
   if (!env.EMAIL || !env.MAIL_FROM) throw new HttpError(503, 'Email codes are not set up yet. Use Microsoft or Google sign-in.');
-  await env.EMAIL.send({
-    to, from: { email: env.MAIL_FROM, name: env.APP_NAME },
-    subject: `${code} is your ${env.APP_NAME} sign-in code`,
-    text: `Your sign-in code is ${code}.\n\nIt expires in 10 minutes. If you did not ask for it, you can ignore this email.`,
-  });
+  try {
+    await env.EMAIL.send({
+      to, from: { email: env.MAIL_FROM, name: env.APP_NAME },
+      subject: `${code} is your ${env.APP_NAME} sign-in code`,
+      text: `Your sign-in code is ${code}.\n\nIt expires in 10 minutes. If you did not ask for it, you can ignore this email.`,
+    });
+  } catch (e: any) {
+    // shortcut: on the Workers Free plan only verified addresses can receive codes; upgrade to Workers Paid to lift this.
+    if (e?.code === 'E_RECIPIENT_PLAN_RESTRICTED') throw new HttpError(403, 'We cannot email a code to this address yet. Check the address, or sign in with Microsoft or Google.');
+    console.error('sendOtp failed', e?.code ?? e);
+    throw new HttpError(502, 'We could not send the code. Please try again in a minute.');
+  }
 }
 
 /** Replaces {{key}} with the item's value. Unknown keys become empty, so a typo never leaks template syntax. */

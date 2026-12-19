@@ -1,4 +1,4 @@
-/* OneNasscom: OpenBoard-style layout. System fonts on purpose: the app should feel native on Mac and Windows. */
+/* onenasscom: OpenBoard-style layout. System fonts on purpose: the app should feel native on Mac and Windows. */
 :root {
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --accent: #0051c3; --accent-ink: #fff; --accent-soft: #eef4ff;
@@ -55,7 +55,6 @@ code { font-size: 12px; background: var(--hover); padding: 1px 5px; border-radiu
 
 .sidebar { display: flex; flex-direction: column; gap: 1px; padding: 0 12px 16px; overflow-y: auto; background: var(--side); border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; color: var(--ink); height: 52px; padding: 0 6px; margin: 0 -12px 12px; padding-left: 18px; border-bottom: 1px solid var(--line); flex: none; }
-.brand-mark { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--ink); color: var(--side); font-size: 12px; font-weight: 800; }
 .quick-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--side); color: var(--muted); cursor: pointer; text-align: left; }
 .quick-search:hover { border-color: var(--line-strong); }
 .quick-search kbd, .hero-search kbd { margin-left: auto; font: 11px var(--font); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }

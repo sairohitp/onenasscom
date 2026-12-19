@@ -36,7 +36,7 @@ export function Sidebar({ current }: { current?: Space }) {
 
   return (
     <nav class="sidebar" aria-label="Main">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">1</span><span class="truncate">OneNasscom</span></div>
+      <div class="brand"><span class="truncate">onenasscom</span></div>
       <button class="quick-search" onClick={openPalette}><Search size={15} /> Quick search…<kbd>⌘K</kbd></button>
       <Nav to="/" active={path === '/'}><House size={16} /> Home</Nav>
 

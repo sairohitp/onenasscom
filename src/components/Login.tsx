@@ -52,7 +52,7 @@ export function Login() {
   return (
     <main class="auth-page">
       <div class="auth-card">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">1</span>OneNasscom</div>
+        <div class="brand">onenasscom</div>
         <h1>Sign in</h1>
         {error && <p class="notice error" role="alert">{error}</p>}
         <SignIn next={next} intro="Sign in or create an account with Microsoft, Google or a one-time email code." />

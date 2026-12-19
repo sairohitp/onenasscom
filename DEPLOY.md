@@ -1,4 +1,4 @@
-# Deploying OneNasscom
+# Deploying onenasscom
 
 The app runs on one Cloudflare account. It uses Workers with static assets, a D1 database, a Durable Object for live updates, Email Sending for sign-in codes, and a cron trigger for mailings. Run every command from the repository root after `npm ci`.
 
@@ -42,7 +42,7 @@ Repeat for each secret in the table.
 
 ## 4. Google sign-in
 
-1. In Google Cloud Console, open **APIs & Services > OAuth consent screen**. Set it up as External, with app name OneNasscom.
+1. In Google Cloud Console, open **APIs & Services > OAuth consent screen**. Set it up as External, with app name onenasscom.
 2. Open **Credentials > Create credentials > OAuth client ID**. Choose **Web application**.
 3. Add the authorised redirect URI `https://onenasscom.in/auth/callback/google`.
 4. Put the client ID and secret into the secrets from step 3.

@@ -9,7 +9,7 @@ export function Frame({ me, children }: { me: Me | null; children: any }) {
   return (
     <main class="portal">
       <header class="portal-head">
-        <a class="brand" href="/explore" onClick={go('/explore')}><span class="brand-mark" aria-hidden="true">1</span>OneNasscom</a>
+        <a class="brand" href="/explore" onClick={go('/explore')}>onenasscom</a>
         <div class="toolbar">
           <a class="btn ghost" href="/explore" onClick={go('/explore')}>Explore</a>
           {me ? <>
