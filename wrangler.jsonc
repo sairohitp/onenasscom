@@ -9,8 +9,7 @@
     "run_worker_first": ["/api/*", "/auth/*", "/u/*"]
   },
   "d1_databases": [
-    // database_id is filled in by `wrangler d1 create onenasscom` before the first deploy
-    { "binding": "DB", "database_name": "onenasscom", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+    { "binding": "DB", "database_name": "onenasscom", "database_id": "253ee79a-b48c-4871-97ba-b8bae30068a8", "migrations_dir": "migrations" }
   ],
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
