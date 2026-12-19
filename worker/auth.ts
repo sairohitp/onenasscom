@@ -73,7 +73,7 @@ async function finishOAuth(env: Env, req: Request, p: Provider) {
   const { payload: c } = await jwtVerify(tok.id_token, PROVIDERS[p].jwks, { audience: id, clockTolerance: 60 }) as { payload: any };
   if (c.nonce !== flow.nonce) throw new HttpError(401, 'Sign-in failed');
 
-  let email: string, staffVerified = false;
+  let email: string;
   if (p === 'google') {
     if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss) || c.email_verified !== true) throw new HttpError(401, 'Google account email is not verified');
     email = c.email;
@@ -81,28 +81,24 @@ async function finishOAuth(env: Env, req: Request, p: Provider) {
     if (c.iss !== `https://login.microsoftonline.com/${c.tid}/v2.0`) throw new HttpError(401, 'Sign-in failed');
     // Email claims from other Microsoft tenants are not verified (the "nOAuth" issue), so only the
     // staff tenant and personal Microsoft accounts are trusted.
-    if (c.tid === env.MS_TENANT_ID) { email = c.preferred_username || c.email; staffVerified = true; }
+    if (c.tid === env.MS_TENANT_ID) { email = c.preferred_username || c.email; }
     else if (c.tid === MS_CONSUMER_TENANT) email = c.email || c.preferred_username;
     else throw new HttpError(403, 'This Microsoft organisation is not allowed. Use Google or an email code instead.');
   }
   if (!email || !EMAIL_RE.test(email)) throw new HttpError(401, 'No email address on this account');
-  const user = await resolveUser(env, email.toLowerCase(), c.name || '', flow.next, staffVerified, p);
+  const user = await resolveUser(env, email.toLowerCase(), c.name || '', p);
   return login(env, req, user, flow.next, p);
 }
 
-/** Finds or creates the account an identity maps to. Uninvited non-staff emails may only become applicants. */
-async function resolveUser(env: Env, email: string, name: string, next: string, staffTenant: boolean, via: string) {
+/** Finds or creates the account an identity maps to. */
+async function resolveUser(env: Env, email: string, name: string, via: string) {
   const existing = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first<any>();
   if (existing) {
     if (existing.disabled) throw new HttpError(403, 'Your access has been turned off. Contact an administrator.');
     return existing;
   }
-  const domain = email.split('@')[1];
-  let role: Role | null = null;
-  if (list(env.OWNER_EMAILS).includes(email)) role = 'owner';
-  else if (list(env.STAFF_DOMAINS).includes(domain) && (staffTenant || via !== 'microsoft')) role = (env.STAFF_DEFAULT_ROLE as Role) || 'member';
-  else if (next.startsWith('/apply') || next.startsWith('/portal')) role = 'applicant';
-  if (!role) throw new HttpError(403, 'This account has not been invited. Ask an administrator to add you.');
+  // Every new sign-up is a front-facing user until the superadmin makes them an admin. OWNER_EMAILS are the superadmins.
+  const role: Role = list(env.OWNER_EMAILS).includes(email) ? 'owner' : 'applicant';
   const user = { id: uid(), email, name: name || email.split('@')[0], role, created_at: now() };
   await env.DB.prepare('INSERT INTO users (id,email,name,role,created_at) VALUES (?,?,?,?,?)').bind(user.id, email, user.name, role, user.created_at).run();
   await audit(env, null, user.id, 'user.created', email, { role, via });
@@ -149,8 +145,8 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
     if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: `otp:${email}` })).success) throw new HttpError(429, 'Too many attempts. Wait a minute and try again.');
     const flowId = randomToken(), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
-    const known = await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND disabled = 0').bind(email).first();
-    const eligible = known || nx.startsWith('/apply') || nx.startsWith('/portal') || list(env.STAFF_DOMAINS).includes(email.split('@')[1]) || list(env.OWNER_EMAILS).includes(email);
+    // Anyone may sign up (as a front-facing user); only turned-off accounts get no code.
+    const eligible = !(await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND disabled = 1').bind(email).first());
     await env.DB.prepare('INSERT INTO auth_flows (id,kind,email,code_hash,next,expires_at) VALUES (?,?,?,?,?,?)')
       .bind(await sha256(flowId), 'email', email, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`), nx, now() + FLOW_MS).run();
     // Same answer whether or not the address is eligible, so the form cannot be used to discover accounts.
@@ -165,7 +161,7 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     if (!flow || flow.expires_at < now() || flow.attempts > 5) throw new HttpError(401, 'This code has expired. Request a new one.');
     if (!safeEqual(flow.code_hash, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`))) throw new HttpError(401, 'That code is not right. Check the email and try again.');
     await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
-    const user = await resolveUser(env, flow.email, '', flow.next, false, 'email');
+    const user = await resolveUser(env, flow.email, '', 'email');
     const r = await login(env, req, user, flow.next, 'email');
     return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
   }

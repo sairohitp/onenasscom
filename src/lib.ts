@@ -63,9 +63,11 @@ export function useKey(handler: (e: KeyboardEvent) => void, deps: unknown[] = []
   useEffect(() => { addEventListener('keydown', handler); return () => removeEventListener('keydown', handler); }, deps);
 }
 
-export type Space = { id: string; key: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program'; icon: string; color: string; description: string; default_level: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number };
+export type Space = { id: string; key: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program'; section: string; icon: string; color: string; description: string; default_level: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number };
 export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number };
 export type Field = { id: string; key: string; label: string; type: string; options: any; on_card: number; required: number; public: number; position: number };
 export type Item = { id: string; space_id: string; seq: number; ref: string; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null; due_date: string | null; archived: number; created_at: number; updated_at: number; applicant_id?: string | null; score?: { avg: number; n: number } };
 export type Person = { id: string; name: string; email: string; role: string };
-export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'member' | 'viewer' | 'applicant' };
+export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant' };
+// Stored role values and what the interface calls them.
+export const ROLE_LABEL: Record<string, string> = { owner: 'Superadmin', admin: 'Admin', applicant: 'User' };

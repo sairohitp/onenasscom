@@ -1,7 +1,7 @@
-import { Level, levelFor, requireAdmin, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
+import { Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
-import { createFromTemplate, createStarterSpaces, TEMPLATES } from './templates';
+import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 
 type Ctx = { env: Env; req: Request; user: User; params: string[] };
@@ -19,7 +19,6 @@ export async function handleApi(env: Env, req: Request, user: User, path: string
 }
 
 const parse = (s: string | null) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
-const LEVELS: Level[] = ['none', 'view', 'edit', 'manage'];
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
 const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
 
@@ -86,9 +85,9 @@ on('GET', '/api/bootstrap', async ({ env, user }) => {
       (SELECT COUNT(*) FROM items i JOIN stages g ON g.id = i.stage_id WHERE i.space_id = s.id AND i.archived = 0 AND g.kind IN ('done','closed')) AS finished
      FROM spaces s LEFT JOIN space_members m ON m.space_id = s.id AND m.user_id = ? WHERE s.archived = 0 ORDER BY s.position`
   ).bind(user.id).all<any>();
-  const spaces = results.map(s => ({ ...s, settings: parse(s.settings), level: levelFor(user, s, s.member_level) })).filter(s => s.level !== 'none');
+  const spaces = results.map(s => ({ ...s, section: s.section || sectionFor(s.kind), settings: parse(s.settings), level: levelFor(user, s, s.member_level) })).filter(s => s.level !== 'none');
   const users = (await env.DB.prepare("SELECT id, name, email, role FROM users WHERE role != 'applicant' AND disabled = 0 ORDER BY name").all()).results;
-  return json({ spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
+  return json({ spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
 });
 
 // ---------------------------------------------------------------------------------------------- spaces
@@ -104,7 +103,7 @@ on('POST', '/api/spaces', async ({ env, req, user }) => {
   requireAdmin(user);
   const b = await body(req);
   const t = TEMPLATES.find(x => x.id === b.template) || {
-    id: 'blank', name: 'New space', key: 'NEW', kind: ['tracker', 'directory', 'crm', 'program'].includes(b.kind) ? b.kind : 'tracker',
+    id: 'blank', name: 'New space', key: 'NEW', kind: ['tracker', 'directory', 'crm', 'program'].includes(b.kind) ? b.kind : 'tracker', section: SECTIONS.includes(b.section) ? b.section : undefined,
     icon: 'layers', color: 'blue', description: '', stages: [['To do', 'gray', 'open'], ['In progress', 'orange', 'active'], ['Done', 'green', 'done']], fields: [['Notes', 'longtext']],
     settings: { titleLabel: 'Title', defaultView: 'kanban' },
   } as any;
@@ -139,8 +138,16 @@ on('GET', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
 on('PATCH', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
   const { space } = await requireSpace(env, user, id, 'manage');
   const b = await body(req);
-  const settings = { ...parse(space.settings), ...(b.settings && typeof b.settings === 'object' ? b.settings : {}) };
-  await env.DB.prepare('UPDATE spaces SET name = ?, icon = ?, color = ?, description = ?, default_level = ?, settings = ? WHERE id = ?').bind(
+  const old = parse(space.settings);
+  const settings = { ...old, ...(b.settings && typeof b.settings === 'object' ? b.settings : {}) };
+  // Publishing puts a space's public fields on the open internet: superadmin only, and always audited.
+  if (!!settings.publish !== !!old.publish) {
+    requireOwner(user);
+    if (space.kind !== 'directory') throw new HttpError(400, 'Only directories can be published');
+    await audit(env, req, user.id, settings.publish ? 'space.publish' : 'space.unpublish', id);
+  }
+  const section = SECTIONS.includes(b.section) ? b.section : space.section;
+  await env.DB.prepare('UPDATE spaces SET section = ?, name = ?, icon = ?, color = ?, description = ?, default_level = ?, settings = ? WHERE id = ?').bind(section,
     str(b.name ?? space.name, 80) || space.name, str(b.icon ?? space.icon, 40), COLORS.includes(b.color) ? b.color : space.color,
     str(b.description ?? space.description, 500), ['none', 'view', 'edit'].includes(b.default_level) ? b.default_level : space.default_level,
     JSON.stringify(settings).slice(0, 20000), id).run();
@@ -150,10 +157,30 @@ on('PATCH', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
 });
 
 on('DELETE', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  requireOwner(user);
   await env.DB.prepare('UPDATE spaces SET archived = 1 WHERE id = ?').bind(id).run();
   await audit(env, req, user.id, 'space.archive', id);
   return json({ ok: true });
+});
+
+// Copies stages, fields and settings (not records): next year's edition of a campaign in one step.
+on('POST', '/api/spaces/:id/duplicate', async ({ env, req, user, params: [id] }) => {
+  requireAdmin(user);
+  const { space } = await requireSpace(env, user, id, 'view');
+  const b = await body(req);
+  const [stages, fields] = await Promise.all([loadStages(env, id), loadFields(env, id)]);
+  const t = {
+    id: 'copy', name: space.name, key: space.key, kind: space.kind, section: space.section || sectionFor(space.kind), icon: space.icon, color: space.color, description: space.description,
+    stages: stages.map(g => [g.name, g.color, g.kind, g.public_label]),
+    fields: [],
+    settings: { ...parse(space.settings), open: false, publish: false },
+  } as any;
+  const name = str(b.name, 80) || `${space.name} (copy)`, year = name.match(/20(\d\d)/)?.[1];
+  const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key) });
+  await env.DB.batch(fields.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .bind(uid(), newId, f.key, f.label, f.type, JSON.stringify(f.options), f.position, f.on_card, f.required, f.public)));
+  await audit(env, req, user.id, 'space.duplicate', newId, { from: id });
+  return json({ id: newId });
 });
 
 on('PUT', '/api/spaces/:id/stages', async ({ env, req, user, params: [id] }) => {
@@ -206,25 +233,6 @@ on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => 
   ]);
   await audit(env, req, user.id, 'space.fields', id, { count: rows.length, removed: removed.length });
   await notify(env, id, { t: 'space' });
-  return json({ ok: true });
-});
-
-on('GET', '/api/spaces/:id/members', async ({ env, user, params: [id] }) => {
-  await requireSpace(env, user, id, 'manage');
-  const { results } = await env.DB.prepare(
-    "SELECT u.id, u.name, u.email, u.role, m.level FROM users u LEFT JOIN space_members m ON m.user_id = u.id AND m.space_id = ? WHERE u.role != 'applicant' AND u.disabled = 0 ORDER BY u.name"
-  ).bind(id).all();
-  return json({ members: results });
-});
-
-on('PUT', '/api/spaces/:id/members', async ({ env, req, user, params: [id] }) => {
-  await requireSpace(env, user, id, 'manage');
-  const { user_id, level } = await body(req);
-  if (level !== null && !LEVELS.includes(level)) throw new HttpError(400, 'Unknown access level');
-  await (level === null
-    ? env.DB.prepare('DELETE FROM space_members WHERE space_id = ? AND user_id = ?').bind(id, str(user_id, 40))
-    : env.DB.prepare('INSERT INTO space_members (space_id,user_id,level) VALUES (?,?,?) ON CONFLICT DO UPDATE SET level = excluded.level').bind(id, str(user_id, 40), level)).run();
-  await audit(env, req, user.id, 'space.member', id, { user_id, level });
   return json({ ok: true });
 });
 
@@ -520,8 +528,8 @@ on('POST', '/api/users', async ({ env, req, user }) => {
   const b = await body(req);
   const email = str(b.email, 254).toLowerCase(), role = b.role;
   if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
-  if (!['admin', 'member', 'viewer'].includes(role) && !(role === 'owner' && user.role === 'owner')) throw new HttpError(400, 'Choose a role');
-  if (role === 'admin' && user.role !== 'owner') throw new HttpError(403, 'Only owners can add admins');
+  requireOwner(user);
+  if (!['owner', 'admin', 'applicant'].includes(role)) throw new HttpError(400, 'Choose a role');
   if (await env.DB.prepare('SELECT 1 FROM users WHERE email = ?').bind(email).first()) throw new HttpError(409, 'This person already has access');
   const id = uid();
   await env.DB.prepare('INSERT INTO users (id,email,name,role,created_at) VALUES (?,?,?,?,?)').bind(id, email, str(b.name, 80) || email.split('@')[0], role, now()).run();
@@ -534,10 +542,10 @@ on('PATCH', '/api/users/:id', async ({ env, req, user, params: [id] }) => {
   const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<any>();
   if (!target) throw new HttpError(404, 'User not found');
   const b = await body(req);
-  if ((target.role === 'owner' || target.role === 'admin' || ['owner', 'admin'].includes(b.role)) && user.role !== 'owner') throw new HttpError(403, 'Only owners can change admins and owners');
+  requireOwner(user);
   if (target.id === user.id && ('role' in b || b.disabled)) throw new HttpError(400, 'You cannot change your own role or turn off your own access');
   const role = 'role' in b ? b.role : target.role;
-  if (!['owner', 'admin', 'member', 'viewer', 'applicant'].includes(role)) throw new HttpError(400, 'Unknown role');
+  if (!['owner', 'admin', 'applicant'].includes(role)) throw new HttpError(400, 'Unknown role');
   const disabled = 'disabled' in b ? +!!b.disabled : target.disabled;
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET role = ?, disabled = ?, name = ? WHERE id = ?').bind(role, disabled, str(b.name ?? target.name, 80), id),
@@ -665,7 +673,7 @@ async function campaignRecipients(env: Env, space: any, filter: any) {
   const seen = new Set<string>();
   return results.filter(r => {
     if (stage && r.stage_id !== stage) return false;
-    if (tag && !(parse(r.data).tags || []).includes(tag)) return false;
+    if (tag) { const d = parse(r.data); if (![...(d.tags || []), ...(d.groups || [])].includes(tag)) return false; }
     if (seen.has(r.email)) return false;   // one email per address even if a contact is listed twice
     seen.add(r.email);
     return true;
@@ -720,3 +728,35 @@ on('POST', '/api/campaigns/:id/cancel', async ({ env, req, user, params: [id] })
   return json({ ok: true });
 });
 
+
+// ---------------------------------------------------------------------------------------------- Public pages
+// No sign-in. Only published directories and open programs; only fields marked public; never records in a stage with no public label.
+
+export async function publicHome(env: Env) {
+  const { results } = await env.DB.prepare("SELECT id, key, name, kind, section, description, settings FROM spaces WHERE archived = 0 ORDER BY position").all<any>();
+  const repositories = [], calls = [];
+  for (const s of results) {
+    const st = parse(s.settings);
+    if (s.kind === 'directory' && st.publish) {
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM items i JOIN stages g ON g.id = i.stage_id WHERE i.space_id = ? AND i.archived = 0 AND g.public_label != ''").bind(s.id).first<any>();
+      repositories.push({ key: s.key, name: s.name, description: s.description, count: n.n });
+    } else if (s.kind === 'program' && st.open) calls.push({ key: s.key, name: s.name, section: s.section || sectionFor(s.kind), description: st.intro || s.description });
+  }
+  return json({ repositories, calls }, 200, { 'cache-control': 'public, max-age=60' });
+}
+
+export async function publicCatalog(env: Env, key: string) {
+  const space = await env.DB.prepare("SELECT * FROM spaces WHERE key = ? AND kind = 'directory' AND archived = 0").bind(key.toUpperCase()).first<any>();
+  if (!space || !parse(space.settings).publish) throw new HttpError(404, 'Not found');
+  const fields = (await loadFields(env, space.id)).filter(f => f.public && f.type !== 'link' && f.type !== 'user');
+  // shortcut: sends the whole catalogue (capped at 5,000) and filters in the browser; page on the server if a repository outgrows that.
+  const { results } = await env.DB.prepare(
+    `SELECT i.seq, i.title, i.data, i.updated_at, g.public_label AS status FROM items i JOIN stages g ON g.id = i.stage_id
+     WHERE i.space_id = ? AND i.archived = 0 AND g.public_label != '' ORDER BY i.title LIMIT 5000`).bind(space.id).all<any>();
+  const items = results.map(r => {
+    const d = parse(r.data);
+    return { id: r.seq, title: r.title, status: r.status, updated_at: r.updated_at, data: Object.fromEntries(fields.map(f => [f.key, d[f.key] ?? null])) };
+  });
+  return json({ name: space.name, key: space.key, description: space.description, titleLabel: parse(space.settings).titleLabel || 'Title',
+    fields: fields.map(({ key, label, type, options }) => ({ key, label, type, options })), items }, 200, { 'cache-control': 'public, max-age=60' });
+}

@@ -4,13 +4,19 @@ import { Check, LogOut } from '../icons';
 import { cx, fail, fullDate, Me, navigate, shortDate } from '../lib';
 import { SignIn } from './Login';
 
-function Frame({ me, children }: { me: Me | null; children: any }) {
+export function Frame({ me, children }: { me: Me | null; children: any }) {
+  const go = (to: string) => (e: Event) => { e.preventDefault(); navigate(to); };
   return (
     <main class="portal">
       <header class="portal-head">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">1</span>OneNasscom</div>
-        {me && <div class="toolbar"><a class="btn ghost" href="/portal" onClick={e => { e.preventDefault(); navigate('/portal'); }}>My applications</a>
-          <button class="btn ghost" onClick={() => post('/auth/logout').then(() => location.assign('/portal'))}><LogOut size={14} /> Sign out</button></div>}
+        <a class="brand" href="/explore" onClick={go('/explore')}><span class="brand-mark" aria-hidden="true">1</span>OneNasscom</a>
+        <div class="toolbar">
+          <a class="btn ghost" href="/explore" onClick={go('/explore')}>Explore</a>
+          {me ? <>
+            {me.role === 'applicant' ? <a class="btn ghost" href="/portal" onClick={go('/portal')}>My applications</a> : <a class="btn ghost" href="/" onClick={go('/')}>Open workspace</a>}
+            <button class="btn ghost" onClick={() => post('/auth/logout').then(() => location.assign('/explore'))}><LogOut size={14} /> Sign out</button>
+          </> : <a class="btn" href="/login" onClick={go('/login')}>Sign in</a>}
+        </div>
       </header>
       {children}
     </main>

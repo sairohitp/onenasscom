@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks';
 import { post } from '../api';
-import { ChevronDown, ChevronRight, House, LogOut, ScrollText, Search, SpaceIcon, Users } from '../icons';
-import { cx, fail, initials, linkClick, Space, useLocation } from '../lib';
+import { ChevronDown, ChevronRight, Globe, House, LogOut, ScrollText, Search, SpaceIcon, Users } from '../icons';
+import { cx, fail, initials, linkClick, ROLE_LABEL, Space, useLocation } from '../lib';
 import { useApp } from '../main';
 
-const GROUPS: [Space['kind'], string][] = [['tracker', 'Trackers'], ['directory', 'Directories'], ['crm', 'Mailing'], ['program', 'Programs']];
+export const SECTIONS: [string, string][] = [['programs', 'Programs'], ['campaigns', 'Campaigns'], ['crm', 'CRM'], ['startups', 'Startups'], ['forms', 'Forms and surveys'], ['repositories', 'Public repositories'], ['trackers', 'Trackers']];
 const KEY = 'nav-collapsed';
 
 export const openPalette = () => dispatchEvent(new CustomEvent('palette'));
@@ -40,14 +40,14 @@ export function Sidebar({ current }: { current?: Space }) {
       <button class="quick-search" onClick={openPalette}><Search size={15} /> Quick search…<kbd>⌘K</kbd></button>
       <Nav to="/" active={path === '/'}><House size={16} /> Home</Nav>
 
-      {GROUPS.map(([kind, label]) => {
-        const list = boot.spaces.filter(s => s.kind === kind);
+      {SECTIONS.map(([kind, label]) => {
+        const list = boot.spaces.filter(s => s.section === kind);
         if (!list.length) return null;
         return (
           <Group key={kind} id={kind} label={label}>
             {list.map(s => (
               <Nav key={s.id} to={`/s/${s.id}`} active={current?.id === s.id}>
-                <SpaceIcon icon={s.icon} color={s.color} size={15} /> <span class="truncate">{s.name}</span>
+                <SpaceIcon icon={s.icon} color={s.color} size={15} /> <span class="truncate" title={s.name}>{s.name}</span>
                 <span class="nav-count">{(s.total ?? 0).toLocaleString('en-IN')}</span>
               </Nav>
             ))}
@@ -59,6 +59,7 @@ export function Sidebar({ current }: { current?: Space }) {
         <Group id="admin" label="Manage">
           <Nav to="/admin/people" active={path === '/admin/people'}><Users size={16} /> People and access</Nav>
           <Nav to="/admin/audit" active={path === '/admin/audit'}><ScrollText size={16} /> Audit log</Nav>
+          <a class="nav" href="/explore" target="_blank" rel="noopener"><Globe size={16} /> Public site</a>
         </Group>
       )}
     </nav>
@@ -72,7 +73,7 @@ export function Topbar() {
       <button class="top-btn" onClick={openPalette}><Search size={15} /> Search</button>
       <span class="top-user" title={me.email}>
         <span class="avatar xs" aria-hidden="true">{initials(me.name)}</span>
-        <span class="truncate">{me.name}</span><small>{me.role}</small>
+        <span class="truncate">{me.name}</span><small>{ROLE_LABEL[me.role]}</small>
       </span>
       <button class="top-btn" title="Sign out" onClick={() => post('/auth/logout').then(() => location.assign('/login')).catch(fail)}><LogOut size={15} /> Sign out</button>
     </header>

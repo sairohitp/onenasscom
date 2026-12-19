@@ -9,8 +9,6 @@ export interface Env {
   APP_ORIGIN: string;
   MAIL_FROM: string;
   MS_TENANT_ID: string;      // the staff Microsoft 365 tenant id
-  STAFF_DOMAINS: string;     // comma-separated email domains allowed to sign in as staff
-  STAFF_DEFAULT_ROLE: string;
   OWNER_EMAILS: string;      // comma-separated; these become owners on first sign-in
   MAIL_PROVIDER: string;     // none | graph
   GOOGLE_CLIENT_ID?: string;

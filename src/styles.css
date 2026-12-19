@@ -268,7 +268,7 @@ dialog::backdrop { background: rgba(10, 10, 25, .35); }
 .code-form { display: flex; flex-direction: column; gap: 8px; }
 .code-form .btn { justify-content: center; height: 38px; }
 .portal { min-height: 100vh; padding: 0 16px 48px; }
-.portal-head { display: flex; align-items: center; max-width: 760px; margin: 0 auto; padding: 16px 0; }
+.portal-head { display: flex; align-items: center; max-width: 1040px; margin: 0 auto; padding: 16px 0; }
 .portal-card { width: auto; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
 .portal-card h1 { font-size: 24px; }
 .portal-card .form { max-width: none; }
@@ -281,6 +281,15 @@ dialog::backdrop { background: rgba(10, 10, 25, .35); }
 details summary { cursor: pointer; color: var(--accent); font-weight: 550; }
 .answers { margin: 10px 0 0; } .answers div { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .answers dt { font-size: 12.5px; color: var(--muted); } .answers dd { margin: 2px 0 0; color: var(--ink); }
+
+/* Public site */
+.public { max-width: 1040px; margin: 0 auto; padding: 24px 0 48px; display: flex; flex-direction: column; gap: 16px; }
+.public header h1 { font-size: 24px; margin-bottom: 6px; }
+.public-filters { padding: 0; border: 0; }
+.public-filters select { height: 32px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--card); padding: 0 8px; max-width: 220px; }
+.catalog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.catalog-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100%; }
+.portal-head .brand { height: auto; margin: 0; padding: 0; border: 0; color: var(--ink); }
 
 /* Narrow screens: sidebar on top, inspector over the page */
 @media (max-width: 900px) {

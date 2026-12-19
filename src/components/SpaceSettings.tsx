@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks';
-import { api, del, patch, put } from '../api';
+import { api, del, patch, post, put } from '../api';
 import { ArrowDown, ArrowUp, Plus, SPACE_ICONS, SpaceIcon, Trash2 } from '../icons';
 import { fail, Field, linkClick, navigate, Space, Stage, toast } from '../lib';
 import { useApp } from '../main';
+import { SECTIONS } from './Sidebar';
 
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
 const TYPE_LABEL: Record<string, string> = { text: 'Short text', longtext: 'Long text', number: 'Number', date: 'Date', select: 'One choice', multiselect: 'Several choices', email: 'Email', phone: 'Phone', url: 'Web link', user: 'Team member', link: 'Link to another space', checkbox: 'Yes / no' };
@@ -10,7 +11,7 @@ const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j =
 
 export function SpaceSettings({ space }: { space: Space }) {
   const { reload, me } = useApp();
-  const [tab, setTab] = useState<'general' | 'stages' | 'fields' | 'access'>('general');
+  const [tab, setTab] = useState<'general' | 'stages' | 'fields'>('general');
   const [d, setD] = useState<{ stages: Stage[]; fields: Field[] } | null>(null);
   const load = () => api(`/api/spaces/${space.id}?archived=1`).then(r => setD({ stages: r.stages, fields: r.fields })).catch(fail);
   useEffect(() => { load(); }, [space.id]);
@@ -21,20 +22,19 @@ export function SpaceSettings({ space }: { space: Space }) {
       <header class="bar-head"><div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} />
         <a href={`/s/${space.id}`} onClick={e => linkClick(e, `/s/${space.id}`)}><h1>{space.name}</h1></a><span class="muted">/ Settings</span></div></header>
       <div class="tabs page-tabs" role="tablist">
-        {(['general', 'stages', 'fields', 'access'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'stages' ? 'Stages' : t === 'fields' ? 'Fields' : t === 'access' ? 'Access' : 'General'}</button>)}
+        {(['general', 'stages', 'fields'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'stages' ? 'Stages' : t === 'fields' ? 'Fields' : 'General'}</button>)}
       </div>
       <div class="settings-body">
-        {tab === 'general' && <General space={space} onSaved={reload} canArchive={me.role === 'owner' || me.role === 'admin'} />}
+        {tab === 'general' && <General space={space} onSaved={reload} canArchive={me.role === 'owner'} />}
         {tab === 'stages' && d && <Stages space={space} initial={d.stages} onSaved={() => { load(); reload(); }} />}
         {tab === 'fields' && d && <Fields space={space} initial={d.fields} onSaved={load} />}
-        {tab === 'access' && <Access space={space} onSaved={reload} />}
       </div>
     </div>
   );
 }
 
 function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => void; canArchive: boolean }) {
-  const [s, setS] = useState({ name: space.name, icon: space.icon, color: space.color, description: space.description, settings: { ...space.settings } });
+  const [s, setS] = useState({ section: space.section, name: space.name, icon: space.icon, color: space.color, description: space.description, settings: { ...space.settings } });
   const set = (k: string, v: any) => setS({ ...s, [k]: v });
   const setting = (k: string, v: any) => setS({ ...s, settings: { ...s.settings, [k]: v } });
   const criteria: any[] = s.settings.criteria || [];
@@ -42,6 +42,7 @@ function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => 
   return (
     <form class="form" onSubmit={save}>
       <label class="field"><span>Name</span><input value={s.name} maxLength={80} onInput={e => set('name', e.currentTarget.value)} required /></label>
+      <label class="field"><span>Sidebar section</span><select value={s.section} onChange={e => set('section', e.currentTarget.value)}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label class="field"><span>Description</span><textarea rows={2} value={s.description} maxLength={500} onInput={e => set('description', e.currentTarget.value)} /></label>
       <fieldset class="field"><legend>Icon</legend><div class="swatches">
         {Object.keys(SPACE_ICONS).map(i => <button type="button" key={i} class="swatch" aria-pressed={s.icon === i} aria-label={i} onClick={() => set('icon', i)}><SpaceIcon icon={i} color={s.color} size={13} /></button>)}
@@ -53,6 +54,12 @@ function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => 
       <label class="field"><span>Opens in</span><select value={s.settings.defaultView || 'kanban'} onChange={e => setting('defaultView', e.currentTarget.value)}><option value="kanban">Board</option><option value="list">List</option></select></label>
 
       {space.kind === 'crm' && <label class="field"><span>Field that holds the email address</span><input value={s.settings.emailField || 'email'} onInput={e => setting('emailField', e.currentTarget.value)} /></label>}
+
+      {space.kind === 'directory' && canArchive && <>
+        <h3>Public page</h3>
+        <label class="check-row"><input type="checkbox" class="switch" checked={!!s.settings.publish} onChange={e => setting('publish', e.currentTarget.checked)} /> Publish on the public site</label>
+        <p class="muted small">Anyone with the link can read it at <code>{location.origin}/r/{space.key}</code>, without signing in. Only fields marked "Public" in Fields are shown, and only records in a stage with a public label.</p>
+      </>}
 
       {space.kind === 'program' && <>
         <h3>Application form</h3>
@@ -71,6 +78,11 @@ function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => 
       </>}
 
       <div class="row-actions">
+        {<button type="button" class="btn ghost" onClick={async () => {
+          const name = prompt('Name for the copy (stages, fields and settings are copied, records are not):', space.name.replace(/\d{4}/, y => String(+y + 1)));
+          if (!name) return;
+          try { const r = await post(`/api/spaces/${space.id}/duplicate`, { name }); await onSaved(); navigate(`/s/${r.id}/settings`); toast('Copy created. It starts closed and unpublished.'); } catch (err) { fail(err); }
+        }}>Duplicate space</button>}
         {canArchive && <button type="button" class="btn ghost danger" onClick={async () => {
           if (!confirm(`Archive ${space.name}? It disappears for everyone. Data is kept and an administrator can restore it from the database.`)) return;
           try { await del(`/api/spaces/${space.id}`); await onSaved(); navigate('/'); } catch (err) { fail(err); }
@@ -89,14 +101,14 @@ function Stages({ space, initial, onSaved }: { space: Space; initial: Stage[]; o
     <div class="form wide">
       <p class="muted">Stages are the columns on the board, in order. <b>Open</b> and <b>Active</b> count as in progress; <b>Done</b> and <b>Closed</b> count as finished. Removing a stage moves its records to the first stage.</p>
       <table class="table compact">
-        <thead><tr><th>Order</th><th>Name</th><th>Color</th><th>Type</th>{space.kind === 'program' && <th>Applicant sees</th>}<th /></tr></thead>
+        <thead><tr><th>Order</th><th>Name</th><th>Color</th><th>Type</th>{(space.kind === 'program' || space.settings.publish) && <th>{space.kind === 'program' ? 'Applicant sees' : 'Public sees'}</th>}<th /></tr></thead>
         <tbody>{rows.map((r, i) => (
           <tr key={r.id || i}>
             <td class="nowrap"><button class="icon-btn" aria-label="Move up" onClick={() => setRows(move(rows, i, -1))}><ArrowUp size={14} /></button><button class="icon-btn" aria-label="Move down" onClick={() => setRows(move(rows, i, 1))}><ArrowDown size={14} /></button></td>
             <td><input aria-label="Stage name" value={r.name} maxLength={60} onInput={e => set(i, 'name', e.currentTarget.value)} /></td>
             <td><select aria-label="Color" value={r.color} onChange={e => set(i, 'color', e.currentTarget.value)}>{COLORS.map(c => <option key={c}>{c}</option>)}</select></td>
             <td><select aria-label="Type" value={r.kind} onChange={e => set(i, 'kind', e.currentTarget.value)}><option value="open">Open</option><option value="active">Active</option><option value="done">Done</option><option value="closed">Closed</option></select></td>
-            {space.kind === 'program' && <td><input aria-label="Label applicants see" value={r.public_label} maxLength={60} onInput={e => set(i, 'public_label', e.currentTarget.value)} /></td>}
+            {(space.kind === 'program' || space.settings.publish) && <td><input aria-label="Label applicants see" placeholder="Hidden" value={r.public_label} maxLength={60} onInput={e => set(i, 'public_label', e.currentTarget.value)} /></td>}
             <td><button class="icon-btn" aria-label="Remove stage" disabled={rows.length < 2} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Trash2 size={14} /></button></td>
           </tr>
         ))}</tbody>
@@ -115,7 +127,7 @@ function Fields({ space, initial, onSaved }: { space: Space; initial: Field[]; o
     <div class="form wide">
       <p class="muted">Every record has a title, stage, owner and due date. Add the other columns your team tracks here. A field's type cannot change once it is saved.</p>
       <table class="table compact">
-        <thead><tr><th>Order</th><th>Label</th><th>Type</th><th>Options</th><th>On card</th><th>Required</th>{space.kind === 'program' && <th>On the form</th>}<th /></tr></thead>
+        <thead><tr><th>Order</th><th>Label</th><th>Type</th><th>Options</th><th>On card</th><th>Required</th>{(space.kind === 'program' || space.settings.publish) && <th>{space.kind === 'program' ? 'On the form' : 'Public'}</th>}<th /></tr></thead>
         <tbody>{rows.map((r, i) => (
           <tr key={r.id || i}>
             <td class="nowrap"><button class="icon-btn" aria-label="Move up" onClick={() => setRows(move(rows, i, -1))}><ArrowUp size={14} /></button><button class="icon-btn" aria-label="Move down" onClick={() => setRows(move(rows, i, 1))}><ArrowDown size={14} /></button></td>
@@ -131,43 +143,12 @@ function Fields({ space, initial, onSaved }: { space: Space; initial: Field[]; o
             </td>
             <td><input type="checkbox" aria-label="Show on card" checked={!!r.on_card} onChange={e => set(i, 'on_card', e.currentTarget.checked)} /></td>
             <td><input type="checkbox" aria-label="Required" checked={!!r.required} onChange={e => set(i, 'required', e.currentTarget.checked)} /></td>
-            {space.kind === 'program' && <td><input type="checkbox" aria-label="On the public form" checked={!!r.public} onChange={e => set(i, 'public', e.currentTarget.checked)} /></td>}
+            {(space.kind === 'program' || space.settings.publish) && <td><input type="checkbox" aria-label="Public" checked={!!r.public} onChange={e => set(i, 'public', e.currentTarget.checked)} /></td>}
             <td><button class="icon-btn" aria-label="Remove field" onClick={() => confirm(`Remove "${r.label}"? Its values stay in history but disappear from records.`) && setRows(rows.filter((_, j) => j !== i))}><Trash2 size={14} /></button></td>
           </tr>
         ))}</tbody>
       </table>
       <div class="row-actions"><button class="btn ghost" onClick={() => setRows([...rows, { id: '', key: '', label: 'New field', type: 'text', options: {}, on_card: 0, required: 0, public: 0, position: rows.length }])}><Plus size={14} /> Add field</button><span class="grow" /><button class="btn primary" onClick={save}>Save fields</button></div>
-    </div>
-  );
-}
-
-function Access({ space, onSaved }: { space: Space; onSaved: () => void }) {
-  const [members, setMembers] = useState<any[] | null>(null);
-  const [def, setDef] = useState(space.default_level);
-  const load = () => api(`/api/spaces/${space.id}/members`).then(r => setMembers(r.members)).catch(fail);
-  useEffect(() => { load(); }, []);
-  return (
-    <div class="form wide">
-      <label class="field"><span>Everyone on the team can</span>
-        <select value={def} onChange={async e => { const v = e.currentTarget.value; try { await patch(`/api/spaces/${space.id}`, { default_level: v }); setDef(v); onSaved(); toast('Saved'); } catch (err) { fail(err); } }}>
-          <option value="edit">View and edit</option><option value="view">View only</option><option value="none">Not see this space</option>
-        </select></label>
-      <p class="muted small">Owners and admins can always manage every space. Viewers can never edit. Set a person below to override the team default.</p>
-      {!members ? <div class="skeleton-rows"><i /><i /></div> : (
-        <table class="table compact">
-          <thead><tr><th>Person</th><th>Role</th><th>Access to this space</th></tr></thead>
-          <tbody>{members.map(m => (
-            <tr key={m.id}><td>{m.name}<div class="muted small">{m.email}</div></td><td>{m.role}</td>
-              <td>{m.role === 'owner' || m.role === 'admin' ? <span class="muted small">Manages everything</span> : (
-                <select aria-label={`Access for ${m.name}`} value={m.level ?? ''} onChange={async e => {
-                  const v = e.currentTarget.value || null;
-                  try { await put(`/api/spaces/${space.id}/members`, { user_id: m.id, level: v }); load(); toast('Access updated'); } catch (err) { fail(err); }
-                }}>
-                  <option value="">Team default</option><option value="none">No access</option><option value="view">View</option><option value="edit">Edit</option><option value="manage">Manage (settings, delete)</option>
-                </select>)}</td></tr>
-          ))}</tbody>
-        </table>
-      )}
     </div>
   );
 }

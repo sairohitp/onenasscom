@@ -46,7 +46,7 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
     <aside class="inspector" aria-label={`${item.ref} details`}>
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
-        {space.kind === 'program' && <button role="tab" aria-selected={tab === 'evaluation'} onClick={() => setTab('evaluation')}>Evaluation</button>}
+        {space.kind === 'program' && !!criteria.length && <button role="tab" aria-selected={tab === 'evaluation'} onClick={() => setTab('evaluation')}>Evaluation</button>}
         <button role="tab" aria-selected={tab === 'history'} onClick={() => setTab('history')}>History</button>
         <button class="icon-btn" aria-label="Close panel" onClick={onClose}><X size={16} /></button>
       </div>

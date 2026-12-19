@@ -11,6 +11,7 @@ import { Campaigns } from './components/Campaigns';
 import { People, AuditLog } from './components/Admin';
 import { Login } from './components/Login';
 import { Apply, Portal } from './components/Portal';
+import { PublicCatalog, PublicHome } from './components/Public';
 import { Palette } from './components/Palette';
 import './styles.css';
 
@@ -36,13 +37,18 @@ function App() {
   const apply = path.match(/^\/apply\/([A-Za-z0-9]+)$/);
 
   // Public and applicant pages
+  const catalog = path.match(/^\/r\/([A-Za-z0-9]+)$/);
   if (apply) return <>{<Apply programKey={apply[1]} me={me ?? null} />}{toastLayer}</>;
   if (me === undefined) return <div class="boot" aria-busy="true" />;
-  if (me === null || path === '/login') {
-    if (me && path === '/login') { navigate(me.role === 'applicant' ? '/portal' : '/', true); return null; }
+  // Public site: open to everyone. Users (front-facing) never see the workspace.
+  if (catalog) return <>{<PublicCatalog catalogKey={catalog[1]} me={me} />}{toastLayer}</>;
+  if (path === '/login') {
+    if (me) { navigate(me.role === 'applicant' ? '/portal' : '/', true); return null; }
     return <>{<Login />}{toastLayer}</>;
   }
-  if (me.role === 'applicant' || path === '/portal') return <>{<Portal me={me} />}{toastLayer}</>;
+  if (me && path === '/portal') return <>{<Portal me={me} />}{toastLayer}</>;
+  if (!me && path === '/portal') { navigate('/login?next=/portal', true); return null; }
+  if (!me || me.role === 'applicant' || path === '/explore') return <>{<PublicHome me={me} />}{toastLayer}</>;
   if (!boot) return <div class="boot" aria-busy="true" />;
 
   const sp = path.match(/^\/s\/([0-9a-f-]{36})(?:\/(settings|import|campaigns))?$/);

@@ -3,7 +3,7 @@ CREATE TABLE users (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK (role IN ('owner','admin','member','viewer','applicant')),
+  role TEXT NOT NULL CHECK (role IN ('owner','admin','applicant')),  -- shown as Superadmin, Admin, User
   disabled INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   last_login INTEGER

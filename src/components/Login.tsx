@@ -55,7 +55,7 @@ export function Login() {
         <div class="brand"><span class="brand-mark" aria-hidden="true">1</span>OneNasscom</div>
         <h1>Sign in</h1>
         {error && <p class="notice error" role="alert">{error}</p>}
-        <SignIn next={next} intro="Use your nasscom Microsoft account. Team members on Google can use Google." />
+        <SignIn next={next} intro="Sign in or create an account with Microsoft, Google or a one-time email code." />
       </div>
     </main>
   );

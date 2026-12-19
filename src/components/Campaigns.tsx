@@ -48,7 +48,7 @@ function Composer({ space, meta, initial, mail, onDone }: { space: Space; meta: 
   const [preview, setPreview] = useState<{ count: number; sample: any } | null>(null);
   const [busy, setBusy] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
-  const tags: string[] = meta.fields.find(f => f.key === 'tags')?.options?.choices || [];
+  const tags: string[] = [...new Set(meta.fields.filter(f => f.key === 'tags' || f.key === 'groups').flatMap(f => f.options?.choices || []))];
 
   const save = async () => { const r = await post(`/api/spaces/${space.id}/campaigns`, c); setC(x => ({ ...x, id: r.id })); return r.id as string; };
   const refresh = async () => { if (!c.subject.trim()) return; try { const id = await save(); setPreview(await post(`/api/campaigns/${id}/preview`)); } catch (e) { fail(e); } };

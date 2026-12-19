@@ -1,6 +1,7 @@
 import { Env, HttpError } from './util';
 
-export type Role = 'owner' | 'admin' | 'member' | 'viewer' | 'applicant';
+// Three roles. Stored values are owner / admin / applicant; the interface calls them Superadmin / Admin / User.
+export type Role = 'owner' | 'admin' | 'applicant';
 export type Level = 'none' | 'view' | 'edit' | 'manage';
 export interface User { id: string; email: string; name: string; role: Role; csrf: string }
 
@@ -8,13 +9,9 @@ const RANK: Record<Level, number> = { none: 0, view: 1, edit: 2, manage: 3 };
 export const isAdmin = (u: User) => u.role === 'owner' || u.role === 'admin';
 export const isStaff = (u: User) => u.role !== 'applicant';
 
-/** The level a user has on one space. Admins manage everything; viewers never edit. */
-export function levelFor(u: User, space: { default_level: string }, member?: string | null): Level {
-  if (isAdmin(u)) return 'manage';
-  if (!isStaff(u)) return 'none';
-  let l = (member || space.default_level) as Level;
-  if (u.role === 'viewer' && RANK[l] > RANK.view) l = 'view';
-  return l;
+/** Admins and the superadmin manage every space; users (front-facing) see none. */
+export function levelFor(u: User, _space?: unknown, _member?: string | null): Level {
+  return isAdmin(u) ? 'manage' : 'none';
 }
 
 export async function spaceLevel(env: Env, u: User, spaceId: string) {
@@ -42,3 +39,4 @@ export async function visibleSpaceIds(env: Env, u: User): Promise<string[]> {
 
 export function requireStaff(u: User) { if (!isStaff(u)) throw new HttpError(403, 'Staff only'); }
 export function requireAdmin(u: User) { if (!isAdmin(u)) throw new HttpError(403, 'Admins only'); }
+export function requireOwner(u: User) { if (u.role !== 'owner') throw new HttpError(403, 'Only the superadmin can do this'); }

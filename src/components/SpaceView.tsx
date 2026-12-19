@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api, patch, post } from '../api';
-import { Archive, ArrowDown, ArrowUp, CalendarDays, ChevronRight, Columns3, Copy, Download, List, Mail, Plus, Search, Settings, SpaceIcon, STAGE_ICON, Trash2, Upload } from '../icons';
+import { Archive, ArrowDown, ArrowUp, CalendarDays, ChevronRight, Columns3, Copy, Download, ExternalLink, List, Mail, Plus, Search, Settings, SpaceIcon, STAGE_ICON, Trash2, Upload } from '../icons';
 import { cx, fail, Field, initials, isOverdue, Item, linkClick, navigate, plural, setQuery, shortDate, Space, Stage, toast, useLocation } from '../lib';
 import { useApp } from '../main';
 import { Refs, Value } from './Fields';
@@ -61,6 +61,7 @@ export function SpaceView({ space }: { space: Space }) {
           <div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} /><h1>{space.name}</h1><ChevronRight size={14} /><span class="muted">{archived ? 'Archive' : view === 'list' ? 'List' : 'Board'}</span></div>
           <div class="toolbar">
             {space.kind === 'crm' && <a class="btn" href={`/s/${space.id}/campaigns`} onClick={e => linkClick(e, `/s/${space.id}/campaigns`)}><Mail size={14} /> Campaigns</a>}
+            {space.settings.publish && <a class="btn" href={`/r/${space.key}`} target="_blank" rel="noopener"><ExternalLink size={14} /> Public page</a>}
             {space.kind === 'program' && <button class="btn" onClick={() => navigator.clipboard.writeText(`${location.origin}/apply/${space.key}`).then(() => toast('Application link copied'))}><Copy size={14} /> Application link</button>}
             {can && <a class="btn" href={`/s/${space.id}/import`} onClick={e => linkClick(e, `/s/${space.id}/import`)}><Upload size={14} /> Import</a>}
             {can && <a class="btn" href={`/api/spaces/${space.id}/export`} download><Download size={14} /> Export</a>}

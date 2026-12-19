@@ -1,4 +1,4 @@
-import { handleApi, publicProgram } from './api';
+import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
 import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
 import { handleUnsubscribe, processCampaigns } from './mail';
@@ -29,7 +29,11 @@ const APPLICANT_PATHS = /^\/api\/(me|portal\/.+)$/;
 
 async function api(env: Env, req: Request, path: string) {
   const program = path.match(/^\/api\/portal\/program\/([A-Za-z0-9]{1,8})$/);
-  if (req.method === 'GET' && program) return publicProgram(env, program[1]);
+  const catalog = path.match(/^\/api\/public\/r\/([A-Za-z0-9]{1,8})$/);
+  if (req.method === 'GET' && (program || catalog || path === '/api/public/home')) {
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + (req.headers.get('cf-connecting-ip') || 'local') })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    return program ? publicProgram(env, program[1]) : catalog ? publicCatalog(env, catalog[1]) : publicHome(env);
+  }
 
   const user = await currentUser(env, req);
   if (!user) throw new HttpError(401, 'Please sign in');
