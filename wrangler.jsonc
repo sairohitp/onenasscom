@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "onenasscom",
+  "workers_dev": false,
+  "routes": [{ "pattern": "onenasscom.in", "custom_domain": true }],
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
