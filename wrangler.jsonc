@@ -20,12 +20,12 @@
     { "name": "API_LIMIT", "namespace_id": "1002", "simple": { "limit": 600, "period": 60 } }
   ],
   "triggers": { "crons": ["* * * * *"] },
+  // Secrets (wrangler secret put): SESSION_SECRET, OWNER_EMAILS, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, MS_CLIENT_ID, MS_CLIENT_SECRET
   "vars": {
     "APP_NAME": "OneNasscom",
     "APP_ORIGIN": "https://onenasscom.in",
     "MAIL_FROM": "no-reply@onenasscom.in",
     "MS_TENANT_ID": "",
-    "OWNER_EMAILS": "",
     "MAIL_PROVIDER": "none"
   },
   "observability": { "enabled": true }

@@ -3,26 +3,13 @@ import { api, post } from '../api';
 import { FileUp, SpaceIcon } from '../icons';
 import { fail, Field, linkClick, plural, Space, Stage } from '../lib';
 import { useApp } from '../main';
+import { parseCsv } from '../csv';
 
 type Sheet = { sheet: string; data: unknown[][] };
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const BATCH = 200;
 
 /** Small RFC 4180 CSV reader: quoted cells, escaped quotes, CRLF. */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = []; let row: string[] = [], cell = '', q = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
-    else if (c === '"') q = true;
-    else if (c === ',') { row.push(cell); cell = ''; }
-    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
-    else cell += c;
-  }
-  if (cell || row.length) { row.push(cell); rows.push(row); }
-  return rows;
-}
-
 function guess(header: string, fields: Field[], titleLabel: string): string {
   const h = norm(header), base = h.replace(/\d+$/, '');
   if (!h) return '';

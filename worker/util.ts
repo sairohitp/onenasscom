@@ -9,7 +9,7 @@ export interface Env {
   APP_ORIGIN: string;
   MAIL_FROM: string;
   MS_TENANT_ID: string;      // the staff Microsoft 365 tenant id
-  OWNER_EMAILS: string;      // comma-separated; these become owners on first sign-in
+  OWNER_EMAILS?: string;    // secret: comma-separated superadmin emails; they become Superadmin on first sign-in
   MAIL_PROVIDER: string;     // none | graph
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;

@@ -6,7 +6,7 @@
     "dev": "vite build && wrangler dev",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "test": "esbuild test/*.test.ts --bundle --platform=node --format=esm --outdir=.test --log-level=warning --jsx=automatic --jsx-import-source=preact --out-extension:.js=.mjs && node --test .test/*.mjs",
     "db:migrate:local": "wrangler d1 migrations apply onenasscom --local",
     "db:migrate:remote": "wrangler d1 migrations apply onenasscom --remote",
     "deploy": "vite build && wrangler d1 migrations apply onenasscom --remote && wrangler deploy"
@@ -20,6 +20,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261217.1",
     "@preact/preset-vite": "^2.10.6",
+    "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",
     "wrangler": "^4.176.0"
