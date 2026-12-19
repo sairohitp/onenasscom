@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, post } from '../api';
-import { Plus, Send, SpaceIcon } from '../icons';
-import { fail, Field, fullDate, linkClick, plural, Space, Stage, toast } from '../lib';
+import { Plus, Send, SpaceIcon, X } from '../icons';
+import { fail, Field, fullDate, linkClick, plural, Space, Stage, toast, homeOf } from '../lib';
 
 type Campaign = { id: string; subject: string; body: string; filter: any; status: string; author: string; created_at: number; total: number; sent: number; failed: number };
 
@@ -17,10 +17,11 @@ export function Campaigns({ space }: { space: Space }) {
 
   return (
     <div class="settings-page">
-      <header class="bar-head"><div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} />
-        <a href={`/s/${space.id}`} onClick={e => linkClick(e, `/s/${space.id}`)}><h1>{space.name}</h1></a><span class="muted">/ Campaigns</span></div>
+      <header class="bar-head"><div class="crumb big">
+        <a href={homeOf(space)} onClick={e => linkClick(e, homeOf(space))}><h1>{space.name}</h1></a><span class="muted">/ Campaigns</span></div>
         {can && !editing && <div class="toolbar"><button class="btn primary" onClick={() => setEditing({ subject: '', body: 'Dear {{name}},\n\n', filter: {} })}><Plus size={15} /> New email</button></div>}
-      </header>
+      
+        <a class="btn icon" href={homeOf(space)} aria-label="Close" title="Close" onClick={e => linkClick(e, homeOf(space))}><X size={16} /></a></header>
       <div class="settings-body">
         {!mail && <p class="notice">Sending is switched off until the mail sender is approved and connected. You can write, preview and save emails now; they can be sent once it is on.</p>}
         {editing && meta ? <Composer space={space} meta={meta} initial={editing} mail={mail} onDone={() => { setEditing(null); load(); }} />

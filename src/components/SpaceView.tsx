@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api, patch, post } from '../api';
 import { Archive, ArrowDown, ArrowUp, CalendarDays, ChevronRight, Columns3, Copy, Download, ExternalLink, List, Mail, Plus, Search, Settings, SpaceIcon, STAGE_ICON, Trash2, Upload } from '../icons';
-import { cx, fail, Field, initials, isOverdue, Item, linkClick, navigate, plural, setQuery, shortDate, Space, Stage, toast, useLocation } from '../lib';
+import { cx, fail, Field, initials, isOverdue, Item, linkClick, navigate, plural, recordPath, setQuery, shortDate, Space, Stage, toast, useLocation } from '../lib';
 import { useApp } from '../main';
 import { Refs, Value } from './Fields';
 import { Inspector } from './Inspector';
@@ -9,7 +9,7 @@ import { Inspector } from './Inspector';
 type Data = { space: Space; level: string; stages: Stage[]; fields: Field[]; items: Item[]; refs: Refs };
 const PAGE = 100;
 
-export function SpaceView({ space }: { space: Space }) {
+export function SpaceView({ space, embedded }: { space: Space; embedded?: boolean }) {
   const { boot, reload } = useApp();
   const { query } = useLocation();
   const [d, setD] = useState<Data | null>(null);
@@ -17,7 +17,8 @@ export function SpaceView({ space }: { space: Space }) {
   const [filter, setFilter] = useState('');
   const [adding, setAdding] = useState<string | null>(null);   // stage id the add dialog opens in
   const [version, setVersion] = useState(0);
-  const view = query.get('view') || space.settings.defaultView || 'kanban';
+  const listOnly = !!space.settings.listOnly;
+  const view = listOnly ? 'list' : query.get('view') || space.settings.defaultView || 'kanban';
   const openId = query.get('item');
 
   const load = () => api<Data>(`/api/spaces/${space.id}${archived ? '?archived=1' : ''}`).then(setD).catch(fail);
@@ -43,36 +44,38 @@ export function SpaceView({ space }: { space: Space }) {
     const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return d.items;
     return d.items.filter(i => {
-      const hay = `${i.ref} ${i.title} ${JSON.stringify(i.data)} ${Object.values(i.data).flat().map(v => d.refs[v as string]?.title || '').join(' ')}`.toLowerCase();
+      const hay = `${i.title} ${JSON.stringify(i.data)} ${Object.values(i.data).flat().map(v => d.refs[v as string]?.title || '').join(' ')}`.toLowerCase();
       return words.every(w => hay.includes(w));
     });
   }, [d, filter]);
 
   if (!d) return <div class="space-loading" aria-busy="true"><div class="skeleton-rows"><i /><i /><i /><i /><i /></div></div>;
+  const hideStages = !!space.settings.hideStages;
   const can = d.level === 'edit' || d.level === 'manage';
   const titleLabel = space.settings.titleLabel || 'record';
   const cardFields = d.fields.filter(f => f.on_card);
-  const open = (id: string | null) => setQuery('item', id);
+  // Startups and corporates open as full profiles; other records open in the side panel.
+  const open = (id: string | null) => id && (space.role === 'startups' || space.role === 'corporates') ? navigate(recordPath(space, id)) : setQuery('item', id);
 
   return (
     <div class={cx('space', openId && 'with-inspector')}>
       <div class="space-main">
-        <header class="bar-head">
-          <div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} /><h1>{space.name}</h1><ChevronRight size={14} /><span class="muted">{archived ? 'Archive' : view === 'list' ? 'List' : 'Board'}</span></div>
+        <header class={cx('bar-head', embedded && 'embedded')}>
+          {embedded ? <span class="muted small">{plural(d.items.length, (titleLabel || 'record').toLowerCase())}</span>
+            : <div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} /><h1>{space.name}</h1></div>}
           <div class="toolbar">
             {space.kind === 'crm' && <a class="btn" href={`/s/${space.id}/campaigns`} onClick={e => linkClick(e, `/s/${space.id}/campaigns`)}><Mail size={14} /> Campaigns</a>}
             {space.settings.publish && <a class="btn" href={`/r/${space.key}`} target="_blank" rel="noopener"><ExternalLink size={14} /> Public page</a>}
-            {space.kind === 'program' && <button class="btn" onClick={() => navigator.clipboard.writeText(`${location.origin}/apply/${space.key}`).then(() => toast('Application link copied'))}><Copy size={14} /> Application link</button>}
             {can && <a class="btn" href={`/s/${space.id}/import`} onClick={e => linkClick(e, `/s/${space.id}/import`)}><Upload size={14} /> Import</a>}
             {can && <a class="btn" href={`/api/spaces/${space.id}/export`} download><Download size={14} /> Export</a>}
             {d.level === 'manage' && <a class="btn icon" href={`/s/${space.id}/settings`} aria-label="Space settings" title="Space settings" onClick={e => linkClick(e, `/s/${space.id}/settings`)}><Settings size={15} /></a>}
           </div>
         </header>
         <div class="subbar">
-          <div class="seg" role="group" aria-label="View">
+          {!listOnly && <div class="seg" role="group" aria-label="View">
             <button aria-pressed={view !== 'list'} onClick={() => setQuery('view', 'kanban')}><Columns3 size={14} /> Board</button>
             <button aria-pressed={view === 'list'} onClick={() => setQuery('view', 'list')}><List size={14} /> List</button>
-          </div>
+          </div>}
           <label class="filter"><Search size={14} /><input placeholder={`Filter ${plural(d.items.length, 'record')}`} value={filter} onInput={e => setFilter(e.currentTarget.value)} aria-label="Filter records" /></label>
           <button class={cx('btn ghost', archived && 'on')} aria-pressed={archived} onClick={() => setArchived(!archived)}><Archive size={14} /> Archived</button>
           <span class="grow" />
@@ -89,12 +92,12 @@ export function SpaceView({ space }: { space: Space }) {
             </div>}
           </div>
         ) : view === 'list'
-          ? <ListView d={d} items={shown} cardFields={cardFields} can={can} open={open} openId={openId} titleLabel={titleLabel} onChanged={load} />
+          ? <ListView d={d} items={shown} cardFields={cardFields} can={can} open={open} openId={openId} titleLabel={titleLabel} onChanged={load} hideStages={hideStages} />
           : <Board d={d} items={shown} cardFields={cardFields} can={can && !archived} open={open} openId={openId} onAdd={setAdding} setD={setD} />}
       </div>
 
-      {openId && <Inspector key={openId} id={openId} space={space} stages={d.stages} fields={d.fields} version={version} onClose={() => open(null)} />}
-      {adding !== null && <AddDialog space={space} stages={d.stages} stageId={adding} titleLabel={titleLabel} onClose={() => setAdding(null)} onCreated={id => { setAdding(null); open(id); }} />}
+      {openId && <Inspector key={openId} id={openId} space={space} stages={d.stages} fields={d.fields} version={version} hideStages={hideStages} onClose={() => open(null)} />}
+      {adding !== null && <AddDialog space={space} stages={hideStages ? [] : d.stages} stageId={adding} titleLabel={titleLabel} onClose={() => setAdding(null)} onCreated={id => { setAdding(null); open(id); }} />}
     </div>
   );
 }
@@ -122,15 +125,15 @@ function useLive(spaceId: string, onMessage: (m: any) => void) {
 function Card({ i, d, cardFields, active, can, open }: { i: Item; d: Data; cardFields: Field[]; active: boolean; can: boolean; open: (id: string) => void }) {
   const { boot } = useApp();
   const owner = boot.users.find(u => u.id === i.owner_id);
+  const same = (id: string) => d.refs[id]?.title?.trim().toLowerCase() === i.title.trim().toLowerCase();
   return (
     <li class={cx('card', active && 'active')} draggable={can} data-id={i.id}
       onDragStart={e => { e.dataTransfer!.setData('text/plain', i.id); e.dataTransfer!.effectAllowed = 'move'; (e.currentTarget as HTMLElement).classList.add('dragging'); }}
       onDragEnd={e => (e.currentTarget as HTMLElement).classList.remove('dragging')}>
-      <button class="card-hit" onClick={() => open(i.id)} aria-label={`Open ${i.ref} ${i.title}`} />
-      <div class="card-top"><span class="ref">{i.ref}</span>{owner && <span class="avatar xs" title={owner.name}>{initials(owner.name)}</span>}</div>
-      <div class="card-title">{i.title}</div>
+      <button class="card-hit" onClick={() => open(i.id)} aria-label={`Open ${i.title}`} />
+      <div class="card-top"><div class="card-title">{i.title}</div>{owner && <span class="avatar xs" title={owner.name}>{initials(owner.name)}</span>}</div>
       <div class="chips">
-        {cardFields.map(f => <Value key={f.id} f={f} v={i.data[f.key]} refs={d.refs} users={boot.users} compact />)}
+        {cardFields.map(f => <Value key={f.id} f={f} v={f.type === 'link' ? (i.data[f.key] || []).filter((x: string) => !same(x)) : i.data[f.key]} refs={d.refs} users={boot.users} compact />)}
         {i.due_date && <span class={cx('chip', isOverdue(i.due_date) && 'danger')}><CalendarDays size={11} />{shortDate(i.due_date)}</span>}
         {i.score && <span class="chip num" title={`Average of ${i.score.n} evaluator(s) this round`}>Score {i.score.avg}</span>}
       </div>
@@ -189,7 +192,7 @@ function Board({ d, items, cardFields, can, open, openId, onAdd, setD }: { d: Da
 
 // ---------------------------------------------------------------------------------------------- list
 
-function ListView({ d, items, cardFields, can, open, openId, titleLabel, onChanged }: { d: Data; items: Item[]; cardFields: Field[]; can: boolean; open: (id: string) => void; openId: string | null; titleLabel: string; onChanged: () => void }) {
+function ListView({ d, items, cardFields, can, open, openId, titleLabel, onChanged, hideStages }: { d: Data; items: Item[]; cardFields: Field[]; can: boolean; open: (id: string) => void; openId: string | null; titleLabel: string; onChanged: () => void; hideStages?: boolean }) {
   const { boot } = useApp();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<{ k: string; dir: 1 | -1 }>({ k: 'seq', dir: -1 });
@@ -220,8 +223,8 @@ function ListView({ d, items, cardFields, can, open, openId, titleLabel, onChang
       {sel.size > 0 && (
         <div class="bulkbar" role="region" aria-label="Selected records">
           <b>{plural(sel.size, 'selected', 'selected')}</b>
-          <label>Move to <select onChange={e => { if (e.currentTarget.value) bulk('move', e.currentTarget.value); e.currentTarget.value = ''; }}>
-            <option value="">Choose stage…</option>{d.stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          {!hideStages && <label>Move to <select onChange={e => { if (e.currentTarget.value) bulk('move', e.currentTarget.value); e.currentTarget.value = ''; }}>
+            <option value="">Choose stage…</option>{d.stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
           <button class="btn ghost" onClick={() => bulk(items[0]?.archived ? 'unarchive' : 'archive')}><Archive size={14} /> {items[0]?.archived ? 'Restore' : 'Archive'}</button>
           {d.level === 'manage' && <button class="btn ghost danger" onClick={() => bulk('delete')}><Trash2 size={14} /> Delete</button>}
           <button class="btn ghost" onClick={() => setSel(new Set())}>Clear</button>
@@ -230,7 +233,7 @@ function ListView({ d, items, cardFields, can, open, openId, titleLabel, onChang
       <table class="table">
         <thead><tr>
           {can && <th class="check"><input type="checkbox" aria-label="Select all" checked={all} onChange={() => setSel(all ? new Set() : new Set(rows.map(r => r.id)))} /></th>}
-          <Th k="seq" cls="id">ID</Th><Th k="title">{titleLabel}</Th><Th k="stage">Stage</Th>
+          <Th k="title">{titleLabel}</Th>{!hideStages && <Th k="stage">Stage</Th>}
           {cols.map(f => <Th key={f.id} k={f.key}>{f.label}</Th>)}
           {d.space.kind === 'program' ? <Th k="score" cls="num">Score</Th> : <><th>Owner</th><Th k="due">Due</Th></>}
         </tr></thead>
@@ -239,10 +242,9 @@ function ListView({ d, items, cardFields, can, open, openId, titleLabel, onChang
             const s = stageOf(i), owner = boot.users.find(u => u.id === i.owner_id);
             return (
               <tr key={i.id} class={cx(i.id === openId && 'active')} onClick={e => { if (!(e.target as HTMLElement).closest('input,a,button')) open(i.id); }}>
-                {can && <td class="check"><input type="checkbox" aria-label={`Select ${i.ref}`} checked={sel.has(i.id)} onChange={() => { const x = new Set(sel); x.has(i.id) ? x.delete(i.id) : x.add(i.id); setSel(x); }} /></td>}
-                <td class="ref id">{i.ref}</td>
+                {can && <td class="check"><input type="checkbox" aria-label={`Select ${i.title}`} checked={sel.has(i.id)} onChange={() => { const x = new Set(sel); x.has(i.id) ? x.delete(i.id) : x.add(i.id); setSel(x); }} /></td>}
                 <td class="title-cell"><button class="link-btn" onClick={() => open(i.id)}>{i.title}</button></td>
-                <td>{s && <span class={`chip dot c-${s.color}`}>{s.name}</span>}</td>
+                {!hideStages && <td>{s && <span class="chip">{s.name}</span>}</td>}
                 {cols.map(f => <td key={f.id} class="cell"><Value f={f} v={i.data[f.key]} refs={d.refs} users={boot.users} compact /></td>)}
                 {d.space.kind === 'program' ? <td class="num">{i.score ? i.score.avg : ''}</td>
                   : <><td>{owner && <span class="avatar xs" title={owner.name}>{initials(owner.name)}</span>}</td>
@@ -277,7 +279,7 @@ function AddDialog({ space, stages, stageId, titleLabel, onClose, onCreated }: {
         <h2 id="add-title">New {titleLabel.toLowerCase()} in {space.name}</h2>
         <label class="field"><span>{titleLabel}{optional && <small class="muted"> (optional, filled from the fields you link)</small>}</span>
           <input autoFocus required={!optional} value={title} onInput={e => setTitle(e.currentTarget.value)} maxLength={300} /></label>
-        <label class="field"><span>Stage</span><select value={stage} onChange={e => setStage(e.currentTarget.value)}>{stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        {stages.length > 0 && <label class="field"><span>Stage</span><select value={stage} onChange={e => setStage(e.currentTarget.value)}>{stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>}
         <p class="muted small">You can fill in the other details in the panel that opens next.</p>
         <div class="row-actions"><button type="button" class="btn" onClick={() => ref.current?.close()}>Cancel</button><button class="btn primary" disabled={busy}>Create</button></div>
       </form>

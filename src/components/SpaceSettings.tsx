@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, del, patch, post, put } from '../api';
-import { ArrowDown, ArrowUp, Plus, SPACE_ICONS, SpaceIcon, Trash2 } from '../icons';
-import { fail, Field, linkClick, navigate, Space, Stage, toast } from '../lib';
+import { ArrowDown, ArrowUp, Plus, SPACE_ICONS, SpaceIcon, Trash2, X } from '../icons';
+import { fail, Field, linkClick, navigate, Space, Stage, toast, homeOf } from '../lib';
 import { useApp } from '../main';
 import { SECTIONS } from './Sidebar';
 
@@ -19,8 +19,9 @@ export function SpaceSettings({ space }: { space: Space }) {
 
   return (
     <div class="settings-page">
-      <header class="bar-head"><div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} />
-        <a href={`/s/${space.id}`} onClick={e => linkClick(e, `/s/${space.id}`)}><h1>{space.name}</h1></a><span class="muted">/ Settings</span></div></header>
+      <header class="bar-head"><div class="crumb big">
+        <a href={homeOf(space)} onClick={e => linkClick(e, homeOf(space))}><h1>{space.name}</h1></a><span class="muted">/ Settings</span></div>
+        <a class="btn icon" href={homeOf(space)} aria-label="Close" title="Close" onClick={e => linkClick(e, homeOf(space))}><X size={16} /></a></header>
       <div class="tabs page-tabs" role="tablist">
         {(['general', 'stages', 'fields'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'stages' ? 'Stages' : t === 'fields' ? 'Fields' : 'General'}</button>)}
       </div>
@@ -42,7 +43,6 @@ function General({ space, onSaved, canArchive }: { space: Space; onSaved: () => 
   return (
     <form class="form" onSubmit={save}>
       <label class="field"><span>Name</span><input value={s.name} maxLength={80} onInput={e => set('name', e.currentTarget.value)} required /></label>
-      <label class="field"><span>Sidebar section</span><select value={s.section} onChange={e => set('section', e.currentTarget.value)}>{SECTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label class="field"><span>Description</span><textarea rows={2} value={s.description} maxLength={500} onInput={e => set('description', e.currentTarget.value)} /></label>
       <fieldset class="field"><legend>Icon</legend><div class="swatches">
         {Object.keys(SPACE_ICONS).map(i => <button type="button" key={i} class="swatch" aria-pressed={s.icon === i} aria-label={i} onClick={() => set('icon', i)}><SpaceIcon icon={i} color={s.color} size={13} /></button>)}

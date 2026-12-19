@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, del, patch, put } from '../api';
-import { Archive, ChevronRight, Copy, SpaceIcon, Trash2, X } from '../icons';
-import { cx, fail, Field, fullDate, Item, linkClick, shortDate, Space, Stage, toast, useKey } from '../lib';
+import { Archive, Copy, SpaceIcon, Trash2, X } from '../icons';
+import { cx, fail, Field, fullDate, Item, linkClick, recordPath, shortDate, Space, Stage, toast, useKey } from '../lib';
 import { useApp } from '../main';
-import { Editor, Refs } from './Fields';
+import { DateInput, Editor, Refs } from './Fields';
 
 type Detail = { item: Item; level: string; history: any[]; backlinks: any[]; refs: Refs; evaluations: any[] };
 
-export function Inspector({ id, space, stages, fields, onClose, version }: { id: string; space: Space; stages: Stage[]; fields: Field[]; onClose: () => void; version: number }) {
+export function Inspector({ id, space, stages, fields, onClose, version, hideStages }: { id: string; space: Space; stages: Stage[]; fields: Field[]; onClose: () => void; version: number; hideStages?: boolean }) {
   const { boot, me } = useApp();
   const [d, setD] = useState<Detail | null>(null);
   const [tab, setTab] = useState<'details' | 'history' | 'evaluation'>('details');
@@ -16,7 +16,11 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
   useEffect(() => { if (d) load(); }, [version]);   // a live update touched this record
   useKey(e => { if (e.key === 'Escape' && !(e.target as HTMLElement).closest('input,textarea,select')) onClose(); }, [onClose]);
 
-  if (!d) return <aside class="inspector" aria-busy="true"><div class="skeleton-rows"><i /><i /><i /><i /></div></aside>;
+  const shell = (body: any, label = 'Loading record') => <>
+    <div class="scrim" onClick={onClose} aria-hidden="true" />
+    <aside class="inspector" aria-label={label}>{body}</aside>
+  </>;
+  if (!d) return shell(<div class="inspector-body" aria-busy="true"><div class="skeleton-title" /><div class="skeleton-rows"><i /><i /><i /><i /><i /><i /></div></div>);
   const { item } = d;
   const can = d.level === 'edit' || d.level === 'manage';
   const save = async (body: any) => {
@@ -42,8 +46,7 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
   };
   const criteria: { key: string; label: string; max: number }[] = space.settings.criteria || [];
 
-  return (
-    <aside class="inspector" aria-label={`${item.ref} details`}>
+  return shell(<>
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
         {space.kind === 'program' && !!criteria.length && <button role="tab" aria-selected={tab === 'evaluation'} onClick={() => setTab('evaluation')}>Evaluation</button>}
@@ -51,7 +54,7 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
         <button class="icon-btn" aria-label="Close panel" onClick={onClose}><X size={16} /></button>
       </div>
       <div class="inspector-body">
-        <div class="crumb"><SpaceIcon icon={space.icon} color={space.color} size={11} /> {space.name} <ChevronRight size={12} /> <span class="ref">{item.ref}</span>
+        <div class="crumb"><SpaceIcon icon={space.icon} color={space.color} size={11} /> {space.name}
           <button class="icon-btn" title="Copy link" aria-label="Copy link" onClick={() => navigator.clipboard.writeText(`${location.origin}/s/${space.id}?item=${item.id}`).then(() => toast('Link copied'))}><Copy size={14} /></button>
         </div>
         <textarea class="title-edit" rows={1} value={item.title} disabled={!can} aria-label="Title"
@@ -60,16 +63,16 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
 
         {tab === 'details' && <>
           <div class="props">
-            <label class="prop"><span>Stage</span>
+            {!hideStages && <label class="prop"><span>{space.role === 'campaign' ? 'Round' : 'Status'}</span>
               <select value={item.stage_id ?? ''} disabled={!can} onChange={e => save({ stage_id: e.currentTarget.value })}>
                 {stages.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select></label>
+              </select></label>}
             {space.kind !== 'program' && <>
               <label class="prop"><span>Owner</span>
                 <select value={item.owner_id ?? ''} disabled={!can} onChange={e => save({ owner_id: e.currentTarget.value || null })}>
                   <option value="">Nobody</option>{boot.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
                 </select></label>
-              <label class="prop"><span>Due date</span><input type="date" value={item.due_date ?? ''} disabled={!can} onChange={e => save({ due_date: e.currentTarget.value || null })} /></label>
+              {!hideStages && <div class="prop"><label for="f-due">{space.role === 'tasks' ? 'Due' : 'Follow up on'}</label><DateInput id="f-due" v={item.due_date} disabled={!can} onSave={v => save({ due_date: v })} /></div>}
             </>}
             {fields.map(f => (
               <div class={cx('prop', f.type === 'longtext' && 'stack')} key={f.id}>
@@ -80,18 +83,19 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
           </div>
 
           {d.backlinks.length > 0 && <div class="section">
-            <h3>Linked from</h3>
-            <ul class="rows">{d.backlinks.map(b => (
-              <li key={b.id}><a class="row-link" href={`/s/${b.space_id}?item=${b.id}`} onClick={e => linkClick(e, `/s/${b.space_id}?item=${b.id}`)}>
-                <span class="ref">{b.ref}</span><span class="truncate grow">{b.title}</span><span class="muted small">{b.via}</span></a></li>
-            ))}</ul>
+            <h3>Linked records</h3>
+            <ul class="rows">{d.backlinks.slice(0, 50).map(b => {
+              const s = boot.spaces.find(x => x.id === b.space_id), to = recordPath(s, b.id, b.space_id);
+              return <li key={b.id}><a class="row-link" href={to} onClick={e => linkClick(e, to)}>
+                <span class="truncate grow">{b.title}</span><span class="muted small">{s?.name}</span></a></li>;
+            })}</ul>
           </div>}
 
           <p class="meta muted small">Created {fullDate(item.created_at)} · Updated {fullDate(item.updated_at)}</p>
           {can && <div class="danger-zone">
             <button class="btn ghost" onClick={() => save({ archived: !item.archived }).then(() => toast(item.archived ? 'Restored' : 'Archived'))}><Archive size={14} /> {item.archived ? 'Restore' : 'Archive'}</button>
             {d.level === 'manage' && <button class="btn ghost danger" onClick={async () => {
-              if (!confirm(`Delete ${item.ref} permanently? Its history goes too. Archive keeps it instead.`)) return;
+              if (!confirm(`Delete "${item.title}" permanently? Its history goes too. Archive keeps it instead.`)) return;
               try { await del(`/api/items/${id}`); toast('Deleted'); onClose(); } catch (e) { fail(e); }
             }}><Trash2 size={14} /> Delete</button>}
           </div>}
@@ -110,8 +114,7 @@ export function Inspector({ id, space, stages, fields, onClose, version }: { id:
           ))}
         </ol>}
       </div>
-    </aside>
-  );
+    </>, item.title);
 }
 
 function Evaluation({ id, criteria, evals, stage, meId, can, onSaved }: { id: string; criteria: any[]; evals: any[]; stage?: Stage; meId: string; can: boolean; onSaved: () => void }) {

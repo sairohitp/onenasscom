@@ -63,11 +63,30 @@ export function useKey(handler: (e: KeyboardEvent) => void, deps: unknown[] = []
   useEffect(() => { addEventListener('keydown', handler); return () => removeEventListener('keydown', handler); }, deps);
 }
 
-export type Space = { id: string; key: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program'; section: string; icon: string; color: string; description: string; default_level: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number };
+export type Space = { id: string; key: string; program_id: string | null; role: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program'; section: string; icon: string; color: string; description: string; default_level: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number };
 export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number };
 export type Field = { id: string; key: string; label: string; type: string; options: any; on_card: number; required: number; public: number; position: number };
-export type Item = { id: string; space_id: string; seq: number; ref: string; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null; due_date: string | null; archived: number; created_at: number; updated_at: number; applicant_id?: string | null; score?: { avg: number; n: number } };
+export type Item = { id: string; space_id: string; seq: number; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null; due_date: string | null; archived: number; created_at: number; updated_at: number; applicant_id?: string | null; score?: { avg: number; n: number } };
+export type Program = { id: string; name: string; short: string; description: string; lead_id: string | null };
 export type Person = { id: string; name: string; email: string; role: string };
 export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant' };
 // Stored role values and what the interface calls them.
 export const ROLE_LABEL: Record<string, string> = { owner: 'Superadmin', admin: 'Admin', applicant: 'User' };
+
+export const money = (paise: number) => paise ? `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })}` : 'Free';
+export const isoDay = (d = new Date()) => d.toISOString().slice(0, 10);
+export const dateTime = (s: string | null) => s ? `${shortDate(s.slice(0, 10))}${s.length > 10 ? `, ${s.slice(11, 16)}` : ''}` : 'Date to be announced';
+/** Where a record opens: directory records get a full profile page, everything else opens in its tracker. */
+export function recordPath(space: { id: string; role?: string } | undefined, itemId: string, spaceId?: string) {
+  if (space?.role === 'startups') return `/startups/${itemId}`;
+  if (space?.role === 'corporates') return `/corporates/${itemId}`;
+  return `/s/${space?.id ?? spaceId}?item=${itemId}`;
+}
+/** The page a space lives on, for back and close buttons. */
+export function homeOf(s: { id: string; role?: string; program_id?: string | null }) {
+  const dir: Record<string, string> = { startups: '/startups', corporates: '/corporates', mailing: '/mail', grants: '/grants', usecases: '/usecases' };
+  if (s.role === 'campaign') return `/campaigns/${s.id}`;
+  if (s.role && dir[s.role]) return dir[s.role];
+  if (s.program_id) return `/programs/${s.program_id}?tab=${s.id}`;
+  return `/s/${s.id}`;
+}

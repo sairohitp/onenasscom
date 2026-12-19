@@ -1,53 +1,40 @@
 import { Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
+import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 
-type Ctx = { env: Env; req: Request; user: User; params: string[] };
-type Handler = (c: Ctx) => Promise<Response>;
-const routes: [string, RegExp, Handler][] = [];
-const on = (method: string, path: string, h: Handler) =>
-  routes.push([method, new RegExp('^' + path.replace(/:[a-z]+/g, '([A-Za-z0-9-]+)') + '$'), h]);
-
-export async function handleApi(env: Env, req: Request, user: User, path: string) {
-  for (const [m, re, h] of routes) {
-    const match = req.method === m && path.match(re);
-    if (match) return h({ env, req, user, params: match.slice(1) });
-  }
-  throw new HttpError(404, 'Not found');
-}
-
-const parse = (s: string | null) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+export { handleApi } from './router';
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
-const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
 
 /** Tells everyone watching a space that something changed. Only ids travel; clients re-fetch through access checks. */
-async function notify(env: Env, spaceId: string, msg: Record<string, unknown>) {
+export async function notify(env: Env, spaceId: string, msg: Record<string, unknown>) {
   try { await (env.ROOMS.get(env.ROOMS.idFromName(spaceId)) as any).broadcast(JSON.stringify(msg)); } catch { /* live updates are best-effort */ }
 }
 
-async function loadFields(env: Env, spaceId: string): Promise<Field[]> {
+export async function loadFields(env: Env, spaceId: string): Promise<Field[]> {
   const { results } = await env.DB.prepare('SELECT * FROM fields WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>();
   return results.map(f => ({ ...f, options: parse(f.options) }));
 }
-async function loadStages(env: Env, spaceId: string) {
+export async function loadStages(env: Env, spaceId: string) {
   return (await env.DB.prepare('SELECT * FROM stages WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>()).results;
 }
-const outItem = (i: any, key: string) => ({ ...i, data: parse(i.data), ref: `${key}-${i.seq}` });
+// Record numbers (seq) stay in the database; the interface never shows them.
+export const outItem = (i: any, _key?: string) => ({ ...i, data: parse(i.data) });
 
 /** Titles of linked records the user may see, keyed by id. */
-async function refsFor(env: Env, user: User, ids: string[]) {
+export async function refsFor(env: Env, user: User, ids: string[]) {
   if (!ids.length) return {};
   const visible = new Set(await visibleSpaceIds(env, user));
   const { results } = await env.DB.prepare(
-    'SELECT i.id, i.title, i.seq, i.space_id, s.key FROM items i JOIN spaces s ON s.id = i.space_id WHERE i.id IN (SELECT value FROM json_each(?))'
+    'SELECT i.id, i.title, i.space_id FROM items i WHERE i.id IN (SELECT value FROM json_each(?))'
   ).bind(JSON.stringify([...new Set(ids)])).all<any>();
-  return Object.fromEntries(results.map(r => [r.id, visible.has(r.space_id) ? { title: r.title, ref: `${r.key}-${r.seq}`, space_id: r.space_id } : { title: 'Restricted', ref: '' }]));
+  return Object.fromEntries(results.map(r => [r.id, visible.has(r.space_id) ? { title: r.title, space_id: r.space_id } : { title: 'Restricted' }]));
 }
-const linkIds = (fields: Field[], data: any) => fields.filter(f => f.type === 'link').flatMap(f => data[f.key] || []);
+export const linkIds = (fields: Field[], data: any) => fields.filter(f => f.type === 'link').flatMap(f => data[f.key] || []);
 
-function composeTitle(space: any, fields: Field[], data: any, refs: Record<string, any>) {
+export function composeTitle(space: any, fields: Field[], data: any, refs: Record<string, any>) {
   const keys: string[] = parse(space.settings).titleFrom || [];
   return keys.map(k => {
     const f = fields.find(x => x.key === k), v = data[k];
@@ -55,7 +42,7 @@ function composeTitle(space: any, fields: Field[], data: any, refs: Record<strin
   }).filter(Boolean).join(' x ').slice(0, 300);
 }
 
-function linkStatements(env: Env, fields: Field[], itemId: string, data: any, changedKeys?: string[]) {
+export function linkStatements(env: Env, fields: Field[], itemId: string, data: any, changedKeys?: string[]) {
   return fields.filter(f => f.type === 'link' && (!changedKeys || changedKeys.includes(f.key))).flatMap(f => [
     env.DB.prepare('DELETE FROM links WHERE from_item = ? AND field_id = ?').bind(itemId, f.id),
     env.DB.prepare('INSERT OR IGNORE INTO links (from_item, field_id, to_item) SELECT ?, ?, value FROM json_each(?) WHERE value IN (SELECT id FROM items)')
@@ -87,7 +74,8 @@ on('GET', '/api/bootstrap', async ({ env, user }) => {
   ).bind(user.id).all<any>();
   const spaces = results.map(s => ({ ...s, section: s.section || sectionFor(s.kind), settings: parse(s.settings), level: levelFor(user, s, s.member_level) })).filter(s => s.level !== 'none');
   const users = (await env.DB.prepare("SELECT id, name, email, role FROM users WHERE role != 'applicant' AND disabled = 0 ORDER BY name").all()).results;
-  return json({ spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
+  const programs = (await env.DB.prepare('SELECT id, name, short, description, lead_id, position FROM programs WHERE archived = 0 ORDER BY position, name').all()).results;
+  return json({ programs, spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
 });
 
 // ---------------------------------------------------------------------------------------------- spaces
@@ -173,10 +161,10 @@ on('POST', '/api/spaces/:id/duplicate', async ({ env, req, user, params: [id] })
     id: 'copy', name: space.name, key: space.key, kind: space.kind, section: space.section || sectionFor(space.kind), icon: space.icon, color: space.color, description: space.description,
     stages: stages.map(g => [g.name, g.color, g.kind, g.public_label]),
     fields: [],
-    settings: { ...parse(space.settings), open: false, publish: false },
+    settings: { ...parse(space.settings), open: false, publish: false, evalForm: undefined },
   } as any;
   const name = str(b.name, 80) || `${space.name} (copy)`, year = name.match(/20(\d\d)/)?.[1];
-  const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key) });
+  const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key), programId: space.program_id, role: space.role });
   await env.DB.batch(fields.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(uid(), newId, f.key, f.label, f.type, JSON.stringify(f.options), f.position, f.on_card, f.required, f.public)));
   await audit(env, req, user.id, 'space.duplicate', newId, { from: id });
@@ -225,11 +213,12 @@ on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => 
     return { id: prev?.id || uid(), key, label: str(f.label, 60) || key, type, options: JSON.stringify(options), position: i, on_card: +!!f.on_card, required: +!!f.required, public: +!!f.public };
   });
   const removed = old.filter(o => !rows.some((r: any) => r.id === o.id)).map(o => o.id);
+  // Removals first, so a new field may reuse a removed field's key.
   await env.DB.batch([
-    ...rows.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label, options=excluded.options, position=excluded.position, on_card=excluded.on_card, required=excluded.required, public=excluded.public')
-      .bind(f.id, id, f.key, f.label, f.type, f.options, f.position, f.on_card, f.required, f.public)),
     env.DB.prepare('DELETE FROM fields WHERE space_id = ? AND id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(removed)),
     env.DB.prepare('DELETE FROM links WHERE field_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(removed)),
+    ...rows.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET label=excluded.label, options=excluded.options, position=excluded.position, on_card=excluded.on_card, required=excluded.required, public=excluded.public')
+      .bind(f.id, id, f.key, f.label, f.type, f.options, f.position, f.on_card, f.required, f.public)),
   ]);
   await audit(env, req, user.id, 'space.fields', id, { count: rows.length, removed: removed.length });
   await notify(env, id, { t: 'space' });
@@ -238,7 +227,7 @@ on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => 
 
 // ---------------------------------------------------------------------------------------------- items
 
-async function itemWithSpace(env: Env, user: User, itemId: string, need: Level) {
+export async function itemWithSpace(env: Env, user: User, itemId: string, need: Level) {
   const item = await env.DB.prepare('SELECT * FROM items WHERE id = ?').bind(itemId).first<any>();
   if (!item) throw new HttpError(404, 'Record not found');
   const { space, level } = await requireSpace(env, user, item.space_id, need);
@@ -262,23 +251,24 @@ on('POST', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => 
     ...linkStatements(env, fields, itemId, data),
   ]);
   await notify(env, id, { t: 'item', id: itemId });
-  return json({ id: itemId, ref: `${space.key}-${seq}` });
+  return json({ id: itemId });
 });
 
 on('GET', '/api/items/:id', async ({ env, user, params: [id] }) => {
   const { item, space, level } = await itemWithSpace(env, user, id, 'view');
-  const fields = await loadFields(env, space.id);
+  const [fields, stages] = await Promise.all([loadFields(env, space.id), loadStages(env, space.id)]);
   const [history, back, evals] = await Promise.all([
     env.DB.prepare('SELECT h.*, u.name AS user_name FROM history h LEFT JOIN users u ON u.id = h.user_id WHERE h.item_id = ? ORDER BY h.at DESC, h.id DESC LIMIT 200').bind(id).all(),
-    env.DB.prepare('SELECT l.from_item AS id, f.label AS via FROM links l JOIN fields f ON f.id = l.field_id WHERE l.to_item = ? LIMIT 300').bind(id).all<any>(),
+    env.DB.prepare(`SELECT l.from_item AS id, f.label AS via, i.created_at, i.updated_at, g.name AS stage_name, i.data FROM links l JOIN fields f ON f.id = l.field_id JOIN items i ON i.id = l.from_item
+      LEFT JOIN stages g ON g.id = i.stage_id WHERE l.to_item = ? AND i.archived = 0 ORDER BY i.updated_at DESC LIMIT 500`).bind(id).all<any>(),
     space.kind === 'program'
       ? env.DB.prepare('SELECT e.*, u.name AS user_name, g.name AS stage_name FROM evaluations e LEFT JOIN users u ON u.id = e.user_id LEFT JOIN stages g ON g.id = e.stage_id WHERE e.item_id = ? ORDER BY e.at DESC').bind(id).all<any>()
       : Promise.resolve({ results: [] as any[] }),
   ]);
   const out = outItem(item, space.key);
   const refs = await refsFor(env, user, [...linkIds(fields, out.data), ...back.results.map(b => b.id)]);
-  const backlinks = back.results.filter(b => refs[b.id]?.ref).map(b => ({ ...b, ...refs[b.id] }));
-  return json({ item: out, level, history: history.results, backlinks, refs, evaluations: evals.results.map(e => ({ ...e, scores: parse(e.scores) })) });
+  const backlinks = back.results.filter(b => refs[b.id]?.space_id).map(b => { const d = parse(b.data); return { ...b, ...refs[b.id], data: undefined, date: d.date || d.connect_date || d.start_date || null }; });
+  return json({ item: out, level, fields, stages, history: history.results, backlinks, refs, evaluations: evals.results.map(e => ({ ...e, scores: parse(e.scores) })) });
 });
 
 on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
@@ -320,7 +310,7 @@ on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
 on('DELETE', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
   const { item, space } = await itemWithSpace(env, user, id, 'manage');
   await env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
-  await audit(env, req, user.id, 'item.delete', `${space.key}-${item.seq}`, item.title);
+  await audit(env, req, user.id, 'item.delete', space.name, item.title);
   await notify(env, space.id, { t: 'removed', id });
   return json({ ok: true });
 });
@@ -463,10 +453,10 @@ on('GET', '/api/spaces/:id/export', async ({ env, req, user, params: [id] }) => 
   const st = new Map(stages.map(s => [s.id, s.name]));
   // Prefix cells that a spreadsheet would run as a formula (CSV injection).
   const cell = (v: unknown) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
-  const head = ['ID', parse(space.settings).titleLabel || 'Title', 'Stage', 'Owner', 'Due date', ...fields.map(f => f.label)];
+  const head = [parse(space.settings).titleLabel || 'Title', 'Stage', 'Owner', 'Due date', ...fields.map(f => f.label)];
   const lines = results.map(i => {
     const d = parse(i.data);
-    return [`${space.key}-${i.seq}`, i.title, st.get(i.stage_id), users.get(i.owner_id), i.due_date, ...fields.map(f => {
+    return [i.title, st.get(i.stage_id), users.get(i.owner_id), i.due_date, ...fields.map(f => {
       const v = d[f.key];
       if (f.type === 'link') return (v || []).map((x: string) => refs[x]?.title).join('; ');
       if (f.type === 'user') return users.get(v) || '';
@@ -485,16 +475,17 @@ on('GET', '/api/home', async ({ env, user }) => {
   requireStaff(user);
   const ids = JSON.stringify(await visibleSpaceIds(env, user));
   const today = new Date().toISOString().slice(0, 10), week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
-  const base = `SELECT i.id, i.title, i.seq, i.due_date, i.space_id, i.owner_id, s.key, g.name AS stage_name, g.color AS stage_color
+  const base = `SELECT i.id, i.title, i.due_date, i.space_id, i.owner_id, g.name AS stage_name, json_extract(i.data, '$.priority') AS priority
     FROM items i JOIN spaces s ON s.id = i.space_id LEFT JOIN stages g ON g.id = i.stage_id
-    WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND (g.kind IS NULL OR g.kind NOT IN ('done','closed'))`;
-  const [overdue, soon, mine] = await Promise.all([
-    env.DB.prepare(`${base} AND i.due_date < ? ORDER BY i.due_date LIMIT 50`).bind(ids, today).all<any>(),
-    env.DB.prepare(`${base} AND i.due_date BETWEEN ? AND ? ORDER BY i.due_date LIMIT 50`).bind(ids, today, week).all<any>(),
-    env.DB.prepare(`${base} AND i.owner_id = ? AND g.kind = 'active' ORDER BY i.updated_at DESC LIMIT 50`).bind(ids, user.id).all<any>(),
+    WHERE i.archived = 0 AND s.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND (g.kind IS NULL OR g.kind NOT IN ('done','closed'))`;
+  const [tasks, due, events, activity] = await Promise.all([
+    env.DB.prepare(`${base} AND s.role = 'tasks' AND i.owner_id = ? ORDER BY i.due_date IS NULL, i.due_date, i.updated_at DESC LIMIT 50`).bind(ids, user.id).all<any>(),
+    env.DB.prepare(`${base} AND s.role != 'tasks' AND i.owner_id = ? AND i.due_date <= ? ORDER BY i.due_date LIMIT 50`).bind(ids, user.id, week).all<any>(),
+    env.DB.prepare("SELECT e.id, e.title, e.starts_at, e.venue, e.status, (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status IN ('confirmed','checked_in')) AS registered FROM events e WHERE e.status != 'closed' AND (e.starts_at IS NULL OR e.starts_at >= ?) ORDER BY e.starts_at LIMIT 6").bind(today).all<any>(),
+    env.DB.prepare(`SELECT h.item_id AS id, h.field, h.at, u.name AS user_name, i.title, i.space_id FROM history h JOIN items i ON i.id = h.item_id LEFT JOIN users u ON u.id = h.user_id
+      WHERE i.space_id IN (SELECT value FROM json_each(?)) AND h.field NOT IN ('imported') AND h.at > ? ORDER BY h.at DESC LIMIT 15`).bind(ids, Date.now() - 14 * 864e5).all<any>(),
   ]);
-  const fix = (r: any[]) => r.map(i => ({ ...i, ref: `${i.key}-${i.seq}` }));
-  return json({ overdue: fix(overdue.results), soon: fix(soon.results), mine: fix(mine.results) });
+  return json({ today, tasks: tasks.results, due: due.results, events: events.results, activity: activity.results });
 });
 
 on('GET', '/api/search', async ({ env, req, user }) => {
@@ -503,17 +494,17 @@ on('GET', '/api/search', async ({ env, req, user }) => {
   if (q.length < 2) return json({ results: [] });
   const visible = await visibleSpaceIds(env, user), only = new URL(req.url).searchParams.get('space');
   const ids = JSON.stringify(only ? visible.filter(v => v === only) : visible);
-  const ref = q.match(/^([A-Za-z0-9]{2,6})-(\d+)$/);
   // shortcut: LIKE scan is fine for tens of thousands of rows; switch to an FTS5 table past that.
   const words = q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
-  const where = words.map(() => '(LOWER(i.title) LIKE ? OR LOWER(i.data) LIKE ?)').join(' AND ');
-  const args = words.flatMap(w => { const p = `%${w.replace(/[%_\\]/g, '\\$&')}%`; return [p, p]; });
+  const titleOnly = new URL(req.url).searchParams.get('title') === '1';
+  const where = words.map(() => titleOnly ? "LOWER(i.title) LIKE ? ESCAPE '\\'" : "(LOWER(i.title) LIKE ? ESCAPE '\\' OR LOWER(i.data) LIKE ? ESCAPE '\\')").join(' AND ');
+  const args = words.flatMap(w => { const p = `%${w.replace(/[%_\\]/g, '\\$&')}%`; return titleOnly ? [p] : [p, p]; });
   const { results } = await env.DB.prepare(
-    `SELECT i.id, i.title, i.seq, i.space_id, s.key, s.name AS space_name, s.icon, s.color FROM items i JOIN spaces s ON s.id = i.space_id
-     WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND ((${where.replace(/LIKE \?/g, "LIKE ? ESCAPE '\\'")}) ${ref ? 'OR (s.key = ? AND i.seq = ?)' : ''})
-     ORDER BY CASE WHEN LOWER(i.title) LIKE ? THEN 0 ELSE 1 END, i.updated_at DESC LIMIT 30`
-  ).bind(ids, ...args, ...(ref ? [ref[1].toUpperCase(), +ref[2]] : []), `${words[0]}%`).all<any>();
-  return json({ results: results.map(r => ({ ...r, ref: `${r.key}-${r.seq}` })) });
+    `SELECT i.id, i.title, i.space_id, s.name AS space_name, s.role FROM items i JOIN spaces s ON s.id = i.space_id
+     WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND ${where}
+     ORDER BY CASE WHEN LOWER(i.title) = ? THEN 0 WHEN LOWER(i.title) LIKE ? THEN 1 ELSE 2 END, i.updated_at DESC LIMIT 30`
+  ).bind(ids, ...args, q.toLowerCase(), `${words[0]}%`).all<any>();
+  return json({ results });
 });
 
 // ---------------------------------------------------------------------------------------------- people and audit

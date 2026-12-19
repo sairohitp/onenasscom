@@ -1,4 +1,8 @@
 import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
+import './programs';
+import { publicForm, submitForm } from './forms';
+import { paymentReturn, publicEvent } from './events';
+import { runUpgrade } from './upgrade';
 import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
 import { handleUnsubscribe, processCampaigns } from './mail';
@@ -35,6 +39,22 @@ async function api(env: Env, req: Request, path: string) {
     return program ? publicProgram(env, program[1]) : catalog ? publicCatalog(env, catalog[1]) : publicHome(env);
   }
 
+  // Forms and events: open to everyone; a signed-in person is recognised when present.
+  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})$/);
+  if (form || event) {
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    const who = await currentUser(env, req);
+    if (event && req.method === 'GET') return publicEvent(env, event[1]);
+    if (form && !form[2] && req.method === 'GET') return publicForm(env, form[1], who);
+    if (form && form[2] && req.method === 'POST') {
+      if (!sameOrigin(req) || (who && req.headers.get('x-csrf') !== who.csrf)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
+      if (!who && env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: 'form:' + ip })).success) throw new HttpError(429, 'Too many submissions. Wait a minute and try again.');
+      return submitForm(env, req, form[1], who);
+    }
+    throw new HttpError(405, 'Method not allowed');
+  }
+
   const user = await currentUser(env, req);
   if (!user) throw new HttpError(401, 'Please sign in');
   if (req.method !== 'GET' && (!sameOrigin(req) || req.headers.get('x-csrf') !== user.csrf)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
@@ -56,6 +76,7 @@ export default {
     try {
       if (path.startsWith('/api/')) return secure(await api(env, req, path));
       if (path.startsWith('/u/')) return secure(await handleUnsubscribe(env, req, path));
+      if (path === '/pay/return' && req.method === 'GET') return secure(await paymentReturn(env, req));
       if (path.startsWith('/auth/')) {
         if (req.method === 'POST' && !sameOrigin(req)) throw new HttpError(403, 'Request blocked');
         if (req.method === 'POST' && env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success)
@@ -75,5 +96,6 @@ export default {
 
   async scheduled(_: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(processCampaigns(env));
+    ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', e)));
   },
 } satisfies ExportedHandler<Env>;

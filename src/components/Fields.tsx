@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api } from '../api';
-import { ExternalLink, X } from '../icons';
-import { Field, Person, shortDate } from '../lib';
+import { api, post } from '../api';
+import { ExternalLink, Plus, X } from '../icons';
+import { fail, Field, linkClick, Person, recordPath, shortDate, toast } from '../lib';
+import { useApp } from '../main';
 
-export type Refs = Record<string, { title: string; ref: string; space_id?: string }>;
+export type Refs = Record<string, { title: string; space_id?: string }>;
 
 /** Read-only rendering of a field value: plain text, chips for lists and links. */
 export function Value({ f, v, refs, users, compact }: { f: Field; v: any; refs: Refs; users: Person[]; compact?: boolean }) {
@@ -34,7 +35,7 @@ export function Editor({ f, v, refs, users, onSave, disabled }: { f: Field; v: a
   switch (f.type) {
     case 'longtext': return <textarea {...textProps} rows={3} />;
     case 'number': return <input {...textProps} type="number" inputMode="decimal" />;
-    case 'date': return <input id={id} type="date" value={v ?? ''} disabled={disabled} onChange={e => onSave(e.currentTarget.value || null)} />;
+    case 'date': return <DateInput id={id} v={v} disabled={disabled} onSave={onSave} />;
     case 'email': return <div class="with-action"><input {...textProps} type="email" />{v && <a class="icon-btn" href={`mailto:${v}`} aria-label="Write email"><ExternalLink size={14} /></a>}</div>;
     case 'url': return <div class="with-action"><input {...textProps} type="url" />{v && <a class="icon-btn" href={v} target="_blank" rel="noopener noreferrer" aria-label="Open link"><ExternalLink size={14} /></a>}</div>;
     case 'phone': return <input {...textProps} type="tel" />;
@@ -73,23 +74,54 @@ export function Editor({ f, v, refs, users, onSave, disabled }: { f: Field; v: a
   }
 }
 
+/** Empty dates read "Not set" (some browsers otherwise draw today's date in grey, which looks like a real value). */
+export function DateInput({ id, v, disabled, onSave }: { id: string; v: string | null; disabled?: boolean; onSave: (v: string | null) => void }) {
+  const [editing, setEditing] = useState(false);
+  if (!v && !editing) return <button id={id} type="button" class="unset" disabled={disabled} onClick={() => setEditing(true)}>Not set</button>;
+  return (
+    <div class="with-action">
+      <input id={id} type="date" value={v ?? ''} disabled={disabled} autoFocus={editing}
+        onChange={e => { setEditing(false); onSave(e.currentTarget.value || null); }} onBlur={e => { if (!e.currentTarget.value) setEditing(false); }} />
+      {v && !disabled && <button type="button" class="icon-btn" aria-label="Clear date" onClick={() => onSave(null)}><X size={14} /></button>}
+    </div>
+  );
+}
+
+/** Pick a record from the linked directory, or create it there when it does not exist yet: one record, used everywhere. */
 function LinkEditor({ id, f, v, refs, onSave, disabled }: { id: string; f: Field; v: string[]; refs: Refs; onSave: (v: string[]) => void; disabled?: boolean }) {
+  const { boot } = useApp();
   const [q, setQ] = useState('');
-  const [hits, setHits] = useState<any[]>([]);
+  const [hits, setHits] = useState<any[] | null>(null);
   const timer = useRef<number>(0);
+  const target = boot.spaces.find(s => s.id === f.options.space);
   useEffect(() => {
     clearTimeout(timer.current);
-    if (q.trim().length < 2) { setHits([]); return; }
-    timer.current = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q)}&space=${f.options.space}`).then(r => setHits(r.results.filter((x: any) => !v.includes(x.id)).slice(0, 8))).catch(() => {}), 200) as any;
+    if (q.trim().length < 2) { setHits(null); return; }
+    timer.current = setTimeout(() => api(`/api/search?title=1&q=${encodeURIComponent(q)}&space=${f.options.space}`).then(r => setHits(r.results.filter((x: any) => !v.includes(x.id)).slice(0, 8))).catch(() => {}), 200) as any;
   }, [q]);
-  const add = (h: any) => { refs[h.id] = { title: h.title, ref: h.ref }; onSave(f.options.multiple ? [...v, h.id] : [h.id]); setQ(''); };
+  const add = (h: { id: string; title: string }) => { refs[h.id] = { title: h.title, space_id: f.options.space }; onSave(f.options.multiple ? [...v, h.id] : [h.id]); setQ(''); };
+  const exact = hits?.some(h => h.title.trim().toLowerCase() === q.trim().toLowerCase());
+  const create = async () => {
+    try {
+      const r = await post(`/api/spaces/${f.options.space}/items`, { title: q.trim() });
+      add({ id: r.id, title: q.trim() });
+      toast(`Added ${q.trim()} to ${target?.name ?? 'the directory'}`);
+    } catch (e) { fail(e); }
+  };
   return (
     <div class="chips-edit">
-      {v.map(x => <span key={x} class="chip link-chip">{refs[x]?.title ?? '…'}{!disabled && <button aria-label="Remove link" onClick={() => onSave(v.filter(y => y !== x))}><X size={11} /></button>}</span>)}
+      {v.map(x => {
+        const to = recordPath(boot.spaces.find(s => s.id === (refs[x]?.space_id ?? f.options.space)), x, f.options.space);
+        return <span key={x} class="chip link-chip"><a href={to} onClick={e => linkClick(e, to)}>{refs[x]?.title ?? '…'}</a>{!disabled && <button aria-label="Remove link" onClick={() => onSave(v.filter(y => y !== x))}><X size={11} /></button>}</span>;
+      })}
       {!disabled && (f.options.multiple || !v.length) && (
         <div class="link-search">
-          <input id={id} class="chip-input" placeholder="Search to link…" value={q} onInput={e => setQ(e.currentTarget.value)} autocomplete="off" />
-          {hits.length > 0 && <ul class="menu">{hits.map(h => <li key={h.id}><button onClick={() => add(h)}><span class="ref">{h.ref}</span> {h.title}</button></li>)}</ul>}
+          <input id={id} class="chip-input" placeholder={`Type to find ${target ? target.name.toLowerCase() : 'a record'}…`} value={q} onInput={e => setQ(e.currentTarget.value)} autocomplete="off"
+            onKeyDown={e => { if (e.key === 'Escape') setQ(''); }} />
+          {hits && <ul class="menu">
+            {hits.map(h => <li key={h.id}><button onClick={() => add(h)}>{h.title}</button></li>)}
+            {!exact && target && (target.level === 'edit' || target.level === 'manage') && <li><button class="create" onClick={create}><Plus size={13} /> Create “{q.trim()}” in {target.name}</button></li>}
+          </ul>}
         </div>
       )}
     </div>

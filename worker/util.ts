@@ -17,6 +17,8 @@ export interface Env {
   MS_CLIENT_SECRET?: string;
   SESSION_SECRET?: string;
   DEV_LOGIN?: string;        // local development only, see auth.ts
+  RAZORPAY_KEY_ID?: string;      // secret: paid event tickets; without it paid tickets show "payments not set up"
+  RAZORPAY_KEY_SECRET?: string;  // secret
 }
 
 export class HttpError extends Error {

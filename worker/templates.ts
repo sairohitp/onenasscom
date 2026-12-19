@@ -157,16 +157,33 @@ function challenge(id: string, name: string, key: string, open: boolean): Templa
 }
 
 /** Creates a space from a template. Link fields point at the space whose key matches, if it exists. */
-export async function createFromTemplate(env: Env, t: Template, o: { name?: string; key?: string } = {}) {
+export const TASKS_TEMPLATE: Template = {
+  id: 'tasks', section: 'trackers', name: 'Team tasks', key: 'TSK', kind: 'tracker', icon: 'clipboard-list', color: 'gray',
+  description: 'What the team is working on this week. Drag cards across as work moves.',
+  stages: [['To do', 'gray', 'open'], ['In progress', 'gray', 'active'], ['Waiting on others', 'gray', 'active'], ['Done', 'gray', 'done']],
+  fields: [['Priority', 'select', sel(['High', 'Medium', 'Low']), 'c'], ['Labels', 'multiselect', sel(['Follow-up', 'Event', 'Report', 'Partner', 'Startup', 'Internal']), 'c'], ['Notes', 'longtext']],
+  settings: { titleLabel: 'Task', defaultView: 'kanban' },
+};
+
+/** A new campaign (pipeline) for a program: rounds as stages, the application form fields, scoring criteria. */
+export const campaignTemplate = (name: string): Template => ({ ...challenge('campaign', name, 'CMP', false), section: 'campaigns' });
+export const trackerTemplate = (name: string): Template => ({
+  id: 'tracker', section: 'trackers', name, key: 'TRK', kind: 'tracker', icon: 'layers', color: 'gray', description: '',
+  stages: [['Open', 'gray', 'open'], ['In progress', 'gray', 'active'], ['Done', 'gray', 'done']], fields: [['Notes', 'longtext']],
+  settings: { titleLabel: 'Record', defaultView: 'list' },
+});
+
+export async function createFromTemplate(env: Env, t: Template, o: { name?: string; key?: string; programId?: string | null; role?: string } = {}) {
   const spaceId = uid();
   let key = (o.key || t.key).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6) || 'SPACE';
-  for (let n = 2; await env.DB.prepare('SELECT 1 FROM spaces WHERE key = ?').bind(key).first(); n++) key = `${(o.key || t.key).slice(0, 5)}${n}`;
+  // Keys are internal (never shown); a few random tries keep this to a handful of queries however many spaces exist.
+  for (let n = 0; n < 8 && await env.DB.prepare('SELECT 1 FROM spaces WHERE key = ?').bind(key).first(); n++) key = `${(o.key || t.key).slice(0, 2)}${Math.floor(1000 + Math.random() * 9000)}`;
   const pos = (await env.DB.prepare('SELECT COALESCE(MAX(position),0)+1 AS p FROM spaces').first<any>())!.p;
   const { results: spaces } = await env.DB.prepare('SELECT id, key FROM spaces').all<any>();
   const byKey = Object.fromEntries(spaces.map(s => [s.key, s.id]));
   const stmts: D1PreparedStatement[] = [
-    env.DB.prepare('INSERT INTO spaces (id,key,name,kind,section,icon,color,description,settings,position,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-      .bind(spaceId, key, o.name || t.name, t.kind, t.section || sectionFor(t.kind), t.icon, t.color, t.description, JSON.stringify(t.settings || {}), pos, now()),
+    env.DB.prepare('INSERT INTO spaces (id,key,name,kind,section,icon,color,description,settings,position,created_at,program_id,role) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(spaceId, key, o.name || t.name, t.kind, t.section || sectionFor(t.kind), t.icon, t.color, t.description, JSON.stringify(t.settings || {}), pos, now(), o.programId ?? null, o.role ?? ''),
   ];
   t.stages.forEach(([name, color, kind = 'open', pub], i) => stmts.push(
     env.DB.prepare('INSERT INTO stages (id,space_id,name,color,kind,public_label,position) VALUES (?,?,?,?,?,?,?)').bind(uid(), spaceId, name, color, kind, pub ?? name, i)));

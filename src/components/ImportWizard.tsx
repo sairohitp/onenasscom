@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api, post } from '../api';
-import { FileUp, SpaceIcon } from '../icons';
-import { fail, Field, linkClick, plural, Space, Stage } from '../lib';
+import { FileUp, SpaceIcon, X } from '../icons';
+import { fail, Field, linkClick, plural, Space, Stage, homeOf } from '../lib';
 import { useApp } from '../main';
 import { parseCsv } from '../csv';
 
@@ -105,8 +105,9 @@ export function ImportWizard({ space }: { space: Space }) {
 
   return (
     <div class="settings-page">
-      <header class="bar-head"><div class="crumb big"><SpaceIcon icon={space.icon} color={space.color} size={15} />
-        <a href={`/s/${space.id}`} onClick={e => linkClick(e, `/s/${space.id}`)}><h1>{space.name}</h1></a><span class="muted">/ Import</span></div></header>
+      <header class="bar-head"><div class="crumb big">
+        <a href={homeOf(space)} onClick={e => linkClick(e, homeOf(space))}><h1>{space.name}</h1></a><span class="muted">/ Import</span></div>
+        <a class="btn icon" href={homeOf(space)} aria-label="Close" title="Close" onClick={e => linkClick(e, homeOf(space))}><X size={16} /></a></header>
       <div class="settings-body form wide">
         {result ? (
           <section class="panel">

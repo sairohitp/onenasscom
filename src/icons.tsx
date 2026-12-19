@@ -19,4 +19,6 @@ export function SpaceIcon({ icon, color, size = 16 }: { icon: string; color: str
 export {
   Archive, ArrowDown, ArrowUp, CalendarDays, Check, ChevronDown, ChevronRight, ChevronsUpDown, CircleAlert, Columns3, Copy, Download, FileUp, House, Link2, List, LogOut, Mail, Plus, Search, Send, Settings,
   ShieldCheck, Trash2, Upload, Users, X, ScrollText, ExternalLink, Gauge, Timer, Layers, Globe,
+  Rocket, Building2, BookOpen, Target, Trophy, ClipboardList, Briefcase, Handshake, Contact, Inbox, Star, Flag,
 };
+export { ArrowLeft, Ticket, QrCode, GripVertical, Eye, Pencil, Activity, UserPlus, CircleCheck, Filter, MapPin, Clock } from 'lucide-preact';
