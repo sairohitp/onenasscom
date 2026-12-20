@@ -4,6 +4,8 @@ import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { nameKey } from './dirmove';
+import { createOrganization, searchDirectory } from './directory';
 
 export { handleApi } from './router';
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
@@ -23,14 +25,20 @@ export async function loadStages(env: Env, spaceId: string) {
 // Record numbers (seq) stay in the database; the interface never shows them.
 export const outItem = (i: any, _key?: string) => ({ ...i, data: parse(i.data) });
 
-/** Titles of linked records the user may see, keyed by id. */
+/** Titles of linked records, organisations and people the user may see, keyed by id. */
 export async function refsFor(env: Env, user: User, ids: string[]) {
   if (!ids.length) return {};
-  const visible = new Set(await visibleSpaceIds(env, user));
-  const { results } = await env.DB.prepare(
-    'SELECT i.id, i.title, i.space_id FROM items i WHERE i.id IN (SELECT value FROM json_each(?))'
-  ).bind(JSON.stringify([...new Set(ids)])).all<any>();
-  return Object.fromEntries(results.map(r => [r.id, visible.has(r.space_id) ? { title: r.title, space_id: r.space_id } : { title: 'Restricted' }]));
+  const visible = new Set(await visibleSpaceIds(env, user)), J = JSON.stringify([...new Set(ids)]);
+  const [items, dir] = await Promise.all([
+    env.DB.prepare('SELECT i.id, i.title, i.space_id FROM items i WHERE i.id IN (SELECT value FROM json_each(?))').bind(J).all<any>(),
+    env.DB.prepare(`SELECT id, name AS title, 'organization' AS type FROM organizations WHERE id IN (SELECT value FROM json_each(?1))
+      UNION ALL SELECT id, full_name, 'person' FROM people WHERE id IN (SELECT value FROM json_each(?1))`).bind(J).all<any>(),
+  ]);
+  const staff = user.role !== 'applicant';
+  return Object.fromEntries([
+    ...items.results.map(r => [r.id, visible.has(r.space_id) ? { title: r.title, space_id: r.space_id } : { title: 'Restricted' }]),
+    ...dir.results.map(r => [r.id, staff ? { title: r.title, type: r.type } : { title: r.type === 'organization' ? r.title : 'Restricted' }]),
+  ]);
 }
 export const linkIds = (fields: Field[], data: any) => fields.filter(f => f.type === 'link').flatMap(f => data[f.key] || []);
 
@@ -45,7 +53,7 @@ export function composeTitle(space: any, fields: Field[], data: any, refs: Recor
 export function linkStatements(env: Env, fields: Field[], itemId: string, data: any, changedKeys?: string[]) {
   return fields.filter(f => f.type === 'link' && (!changedKeys || changedKeys.includes(f.key))).flatMap(f => [
     env.DB.prepare('DELETE FROM links WHERE from_item = ? AND field_id = ?').bind(itemId, f.id),
-    env.DB.prepare('INSERT OR IGNORE INTO links (from_item, field_id, to_item) SELECT ?, ?, value FROM json_each(?) WHERE value IN (SELECT id FROM items)')
+    env.DB.prepare('INSERT OR IGNORE INTO links (from_item, field_id, to_item) SELECT ?, ?, value FROM json_each(?) WHERE value IN (SELECT id FROM items UNION ALL SELECT id FROM organizations UNION ALL SELECT id FROM people)')
       .bind(itemId, f.id, JSON.stringify(data[f.key] || [])),
   ]);
 }
@@ -121,6 +129,59 @@ on('GET', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
     items: items.results.map(i => ({ ...outItem(i, space.key), score: scores[i.id] })),
     refs: await refsFor(env, user, linkRows.map(r => r.to_item)),
   });
+});
+
+/** Space structure without its records: stages with counts, fields, access. Rows come from /items. */
+on('GET', '/api/spaces/:id/meta', async ({ env, user, params: [id] }) => {
+  const { space, level } = await requireSpace(env, user, id, 'view');
+  const [stages, fields, counts] = await Promise.all([loadStages(env, id), loadFields(env, id),
+    env.DB.prepare('SELECT stage_id, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 GROUP BY stage_id').bind(id).all<any>()]);
+  const by = Object.fromEntries(counts.results.map(r => [r.stage_id ?? '', r.n]));
+  return json({ space: { ...space, settings: parse(space.settings), member_level: undefined }, level, fields,
+    stages: stages.map((g: any) => ({ ...g, count: by[g.id] || 0 })), total: counts.results.reduce((a, r) => a + r.n, 0) });
+});
+
+/** Records of a space, one page at a time (cursor over a unique ordered key: A5). Search, stage filter and sort run on the server. */
+on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
+  const { space } = await requireSpace(env, user, id, 'view');
+  const p = new URL(req.url).searchParams;
+  const limit = Math.min(Math.max(Number(p.get('limit')) || 100, 1), 200);
+  const fields = await loadFields(env, id);
+  const where = ['i.space_id = ?', 'i.archived = ?'], args: unknown[] = [id, p.get('archived') === '1' ? 1 : 0];
+  const stage = p.get('stage');
+  if (stage) { where.push('i.stage_id = ?'); args.push(stage); }
+  if (p.get('mine') === '1') { where.push('i.owner_id = ?'); args.push(user.id); }
+  const term = str(p.get('q'), 100).toLowerCase();
+  if (term) for (const w of term.split(/\s+/).slice(0, 5)) { const pat = `%${w.replace(/[%_\\]/g, '\\$&')}%`; where.push("(LOWER(i.title) LIKE ? ESCAPE '\\' OR LOWER(i.data) LIKE ? ESCAPE '\\')"); args.push(pat, pat); }
+  for (const [k, v] of p.entries()) {
+    const m = k.match(/^f\.([a-z0-9_]{1,60})$/);
+    const f = m && fields.find(x => x.key === m[1]);
+    if (f && v) {
+      if (f.type === 'link' || f.type === 'multiselect') { where.push(`EXISTS (SELECT 1 FROM json_each(i.data, '$.${f.key}') j WHERE j.value = ?)`); args.push(v); }
+      else { where.push(`json_extract(i.data, '$.${f.key}') = ?`); args.push(f.type === 'checkbox' ? (v === '1' ? 1 : 0) : v); }
+    }
+  }
+  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM items i WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;
+  // Sort key: a column, or a field (validated against the space's own field keys: S3).
+  const sortParam = p.get('sort') || 'updated', desc = p.get('dir') !== 'asc';
+  const sf = fields.find(f => f.key === sortParam && !['link', 'multiselect', 'longtext'].includes(f.type));
+  const expr = sortParam === 'title' ? 'LOWER(i.title)' : sortParam === 'created' ? 'i.created_at' : sortParam === 'position' ? 'i.position' : sf ? `COALESCE(json_extract(i.data, '$.${sf.key}'), '')` : 'i.updated_at';
+  const asc = sortParam === 'title' || sortParam === 'position' ? p.get('dir') !== 'desc' : !desc;
+  let cur: any[] | null = null;
+  try { const a = p.get('after'); cur = a ? JSON.parse(decodeURIComponent(escape(atob(a)))) : null; } catch { cur = null; }
+  if (Array.isArray(cur) && cur.length === 2) { where.push(`(${expr} ${asc ? '>' : '<'} ? OR (${expr} = ? AND i.id > ?))`); args.push(cur[0], cur[0], cur[1]); }
+  const { results } = await env.DB.prepare(`SELECT i.*, ${expr} AS _k FROM items i WHERE ${where.join(' AND ')} ORDER BY ${expr} ${asc ? 'ASC' : 'DESC'}, i.id LIMIT ?`).bind(...args, limit + 1).all<any>();
+  const more = results.length > limit, rows = results.slice(0, limit);
+  let scores: Record<string, any> = {};
+  if (space.kind === 'program' && rows.length) {
+    const { results: sc } = await env.DB.prepare(`SELECT e.item_id, AVG(e.total) AS avg, COUNT(*) AS n FROM evaluations e JOIN items i ON i.id = e.item_id
+      WHERE e.item_id IN (SELECT value FROM json_each(?)) AND e.stage_id = i.stage_id GROUP BY e.item_id`).bind(JSON.stringify(rows.map(r => r.id))).all<any>();
+    scores = Object.fromEntries(sc.map(r => [r.item_id, { avg: Math.round(r.avg * 10) / 10, n: r.n }]));
+  }
+  const items = rows.map(({ _k, ...i }) => ({ ...outItem(i), score: scores[i.id] }));
+  const last = rows[rows.length - 1];
+  return json({ rows: items, total, refs: await refsFor(env, user, items.flatMap(i => linkIds(fields, i.data))),
+    next: more && last ? btoa(unescape(encodeURIComponent(JSON.stringify([last._k, last.id])))) : null });
 });
 
 on('PATCH', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
@@ -361,6 +422,29 @@ on('POST', '/api/spaces/:id/import', async ({ env, req, user, params: [id] }) =>
 
   // Link fields: resolve names to records in the target space, creating missing ones if asked.
   const linkMaps = new Map<string, Map<string, string>>();
+  // Directory links: match organisations and people by their alternate key (normalised name), creating missing ones if asked.
+  for (const f of fields.filter(f => f.type === 'link' && (f.options.target === 'organizations' || f.options.target === 'people'))) {
+    const names = [...new Set(rows.flatMap(r => splitNames(r.data?.[f.key])))];
+    const m = new Map<string, string>();
+    const keys = JSON.stringify(names.map(nameKey));
+    const { results } = f.options.target === 'organizations'
+      ? await env.DB.prepare('SELECT id, name_key FROM organizations WHERE name_key IN (SELECT value FROM json_each(?))').bind(keys).all<any>()
+      : await env.DB.prepare('SELECT id, name_key FROM people WHERE name_key IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC').bind(keys).all<any>();
+    for (const r of results) if (!m.has(r.name_key)) m.set(r.name_key, r.id);
+    for (const n of names.filter(n => !m.has(nameKey(n)))) {
+      if (!opt.createMissingLinks) continue;
+      if (f.options.target === 'organizations') {
+        const k = f.options.kind;
+        const o = await createOrganization(env, user, { name: n, kind: k || 'other', startup: k === 'startup' ? {} : undefined, corporate: k === 'corporate' ? {} : undefined });
+        m.set(nameKey(n), o.id); if (!o.existing) createdLinks++;
+      } else {
+        const pid = uid(), t = now();
+        await env.DB.prepare('INSERT OR IGNORE INTO people (id,full_name,name_key,source,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?)').bind(pid, n.slice(0, 200), nameKey(n), `Import into ${space.name}`, user.id, t, t).run();
+        m.set(nameKey(n), pid); createdLinks++;
+      }
+    }
+    linkMaps.set(f.key, new Map(names.filter(n => m.has(nameKey(n))).map(n => [n.toLowerCase(), m.get(nameKey(n))!] as [string, string])));
+  }
   for (const f of fields.filter(f => f.type === 'link' && f.options.space)) {
     const target = f.options.space;
     const lvl = await requireSpace(env, user, target, 'view').then(r => r.level).catch(() => 'none');
@@ -504,7 +588,8 @@ on('GET', '/api/search', async ({ env, req, user }) => {
      WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND ${where}
      ORDER BY CASE WHEN LOWER(i.title) = ? THEN 0 WHEN LOWER(i.title) LIKE ? THEN 1 ELSE 2 END, i.updated_at DESC LIMIT 30`
   ).bind(ids, ...args, q.toLowerCase(), `${words[0]}%`).all<any>();
-  return json({ results });
+  const directory = only ? [] : await searchDirectory(env, q, 'all', undefined, 10);
+  return json({ results: [...directory, ...results] });
 });
 
 // ---------------------------------------------------------------------------------------------- people and audit

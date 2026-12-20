@@ -1,5 +1,6 @@
 import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
 import './programs';
+import './directory';
 import { publicForm, submitForm } from './forms';
 import { paymentReturn, publicEvent } from './events';
 import { runUpgrade } from './upgrade';
@@ -13,7 +14,7 @@ export { Room } from './room';
 // Applied to every response the Worker produces; static files get the same set from public/_headers.
 const SECURITY_HEADERS: Record<string, string> = {
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains; preload',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
@@ -28,6 +29,7 @@ function secure(res: Response) {
   return r;
 }
 
+const CODES: Record<number, string> = { 400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 412: 'stale', 413: 'too_large', 415: 'unsupported_media_type', 429: 'rate_limited', 500: 'server_error', 503: 'unavailable' };
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
 const APPLICANT_PATHS = /^\/api\/(me|portal\/.+)$/;
 
@@ -90,7 +92,7 @@ export default {
       const status = known ? e.status : 500, message = known ? e.message : 'Something went wrong. Please try again.';
       // Browser navigations during sign-in land back on the sign-in page with the reason.
       if (req.method === 'GET' && path.startsWith('/auth/')) return secure(Response.redirect(`${new URL(req.url).origin}/login?error=${encodeURIComponent(message)}`, 302));
-      return secure(json({ error: message }, status));
+      return secure(json({ error: message, code: CODES[status] || 'error' }, status));
     }
   },
 

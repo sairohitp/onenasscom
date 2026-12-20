@@ -1,5 +1,6 @@
 import { createFromTemplate, TASKS_TEMPLATE } from './templates';
 import { Env, now, uid } from './util';
+import { DIRECTORY_STEPS } from './dirmove';
 
 // One-time reshaping of the version 1 data into programs. Runs one step per cron tick (every minute) so each
 // invocation stays far below D1's per-invocation query limit; every step is safe to run twice.
@@ -94,6 +95,7 @@ const STEPS: ((env: Env) => Promise<void>)[] = [
       q(env, "UPDATE spaces SET section = CASE role WHEN 'campaign' THEN 'campaigns' WHEN 'startups' THEN 'startups' WHEN 'grants' THEN 'repositories' WHEN 'usecases' THEN 'repositories' ELSE section END"),
     ]);
   },
+  ...DIRECTORY_STEPS,   // 9-13. master directory as relations (migration 0004)
 ];
 
 /** Moves one team's records out of the shared engagements tracker into that program's own copy. */
