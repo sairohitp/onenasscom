@@ -20,3 +20,9 @@ export async function handleApi(env: Env, req: Request, user: User, path: string
 
 export const parse = (s: string | null) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
 export const str = (v: unknown, max = 200) => String(v ?? '').trim().slice(0, max);
+
+/** Keyset cursors: the last row's sort key, base64 JSON, opaque to the browser. */
+export const encCursor = (v: unknown[]) => btoa(unescape(encodeURIComponent(JSON.stringify(v))));
+export const decCursor = (s: string | null): any[] | null => { if (!s) return null; try { const v = JSON.parse(decodeURIComponent(escape(atob(s)))); return Array.isArray(v) ? v : null; } catch { return null; } };
+export const pageSize = (p: URLSearchParams, def = 100) => Math.max(1, Math.min(200, Number(p.get('limit')) || def));
+export const like = (term: string) => `%${term.replace(/[\\%_]/g, m => '\\' + m)}%`;

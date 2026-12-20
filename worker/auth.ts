@@ -111,6 +111,7 @@ async function login(env: Env, req: Request, user: any, next: string, via: strin
     env.DB.prepare('INSERT INTO sessions (id,user_id,csrf,expires_at,created_at,ip,ua) VALUES (?,?,?,?,?,?,?)')
       .bind(await sha256(token), user.id, csrf, now() + SESSION_MS, now(), clientIp(req), (req.headers.get('user-agent') || '').slice(0, 200)),
     env.DB.prepare('UPDATE users SET last_login = ? WHERE id = ?').bind(now(), user.id),
+    env.DB.prepare('INSERT INTO logins (user_id,method,ua,ip,at) VALUES (?,?,?,?,?)').bind(user.id, via, (req.headers.get('user-agent') || '').slice(0, 200), clientIp(req), now()),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()),
     env.DB.prepare('DELETE FROM auth_flows WHERE expires_at < ?').bind(now()),
   ]);

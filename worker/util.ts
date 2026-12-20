@@ -3,6 +3,7 @@ export interface Env {
   DB: D1Database;
   ROOMS: DurableObjectNamespace;
   EMAIL?: SendEmail;
+  FILES?: R2Bucket;         // documents, attachments, banners; features that need it say so when it is missing
   AUTH_LIMIT?: RateLimit;
   API_LIMIT?: RateLimit;
   APP_NAME: string;
@@ -11,6 +12,7 @@ export interface Env {
   MS_TENANT_ID: string;      // the staff Microsoft 365 tenant id
   OWNER_EMAILS?: string;    // secret: comma-separated superadmin emails; they become Superadmin on first sign-in
   MAIL_PROVIDER: string;     // none | graph
+  MAIL_SENDER?: string;      // the Microsoft 365 mailbox announcements are sent from; defaults to the person sending
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   MS_CLIENT_ID?: string;

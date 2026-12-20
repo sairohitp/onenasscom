@@ -29,6 +29,12 @@ const Forms = lazy(() => import('@/pages/forms'));
 const Events = lazy(() => import('@/pages/events'));
 const SpacePage = lazy(() => import('@/pages/space'));
 const Admin = lazy(() => import('@/pages/admin'));
+const Announcements = lazy(() => import('@/pages/announcements'));
+const Groups = lazy(() => import('@/pages/groups'));
+const MailTemplates = lazy(() => import('@/pages/mail-templates'));
+const Tasks = lazy(() => import('@/pages/me').then(m => ({ default: m.Tasks })));
+const Inbox = lazy(() => import('@/pages/me').then(m => ({ default: m.Inbox })));
+const Notifications = lazy(() => import('@/pages/me').then(m => ({ default: m.Notifications })));
 
 const UUID = '([0-9a-f-]{36})';
 
@@ -85,6 +91,12 @@ function App() {
   else if (path === '/events' || path.startsWith('/events/')) page = <Events path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;
   else if (path.startsWith('/admin/')) page = <Admin path={path} />;
+  else if (path === '/announcements' || path.startsWith('/announcements/')) page = <Announcements key={path} path={path} />;
+  else if (path === '/groups' || path.startsWith('/groups/')) page = <Groups key={path} path={path} />;
+  else if (path === '/mail-templates' || path.startsWith('/mail-templates/')) page = <MailTemplates key={path} path={path} />;
+  else if (path === '/tasks') page = <Tasks />;
+  else if (path === '/inbox' || path.startsWith('/inbox/')) page = <Inbox path={path} />;
+  else if (path === '/notifications') page = <Notifications />;
   else page = <NotFound />;
 
   return (

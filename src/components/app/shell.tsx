@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  BookOpen, Building2, CalendarDays, ChevronRight, ClipboardList, Copy, Globe, House, Layers, LogOut, Mail, Plus, ScrollText, Search, ShieldCheck,
-  Target, Trophy, UserRound, UsersRound,
+  Bell, BookOpen, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, LogOut, Mail, Megaphone,
+  Plus, ScrollText, Search, ShieldCheck, Target, Trophy, UserRound, UsersRound,
 } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
@@ -58,6 +58,11 @@ function navGroups(admin: boolean): NavGroup[] {
       { label: 'People', to: '/people', icon: UserRound },
       { label: 'Teams', to: '/teams', icon: UsersRound },
       { label: 'Mailing list', to: '/mail', icon: Mail },
+    ] },
+    { label: 'Communicate', items: [
+      { label: 'Announcements', to: '/announcements', icon: Megaphone },
+      { label: 'Groups', to: '/groups', icon: Contact },
+      { label: 'Mail templates', to: '/mail-templates', icon: LayoutTemplate },
     ] },
     { label: 'Public', items: [
       { label: 'Grants', to: '/grants', icon: BookOpen },
@@ -167,6 +172,7 @@ export function SiteHeader() {
         <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
       </Button>
       <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Search" onClick={openPalette}><Search /></Button>
+      <HeaderLinks />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
@@ -192,6 +198,26 @@ export function SiteHeader() {
       </DropdownMenu>
     </header>
   );
+}
+
+/** Tasks, Inbox and Notifications (FR-GEN-03); the bell shows unread notifications, up to 9+. */
+function HeaderLinks() {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const load = () => api('/api/me/notifications?limit=1').then(r => setUnread(r.unread)).catch(() => {});
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), 60_000);
+    addEventListener('notifications', load); addEventListener('focus', load);
+    return () => { clearInterval(t); removeEventListener('notifications', load); removeEventListener('focus', load); };
+  }, []);
+  const link = (to: string, label: string, Icon: typeof Bell, badge = 0) => (
+    <Button variant="ghost" size="icon" className="relative" asChild>
+      <a href={to} onClick={e => linkClick(e, to)} aria-label={badge ? `${label}, ${badge} unread` : label} title={label}>
+        <Icon />{badge > 0 && <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground tabular-nums">{badge > 9 ? '9+' : badge}</span>}
+      </a>
+    </Button>
+  );
+  return <div className="flex items-center">{link('/tasks', 'Tasks', ListTodo)}{link('/inbox', 'Inbox', Inbox)}{link('/notifications', 'Notifications', Bell, unread)}</div>;
 }
 
 // ------------------------------------------------------------------------------------------- command palette

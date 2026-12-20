@@ -24,6 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { FacetFilter } from '@/components/app/filters';
+import { MultiChoice } from '@/components/app/fields';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, NotFound, useConfirm } from '@/components/app/states';
 
@@ -41,7 +42,7 @@ const ROLE_HELP: Record<string, string> = {
   admin: 'The nasscom team: every program, the directory, imports, mailings and evaluations.',
   owner: 'Everything, including roles, publishing and archiving.',
 };
-type U = { id: string; email: string; name: string; role: string; disabled: number; created_at: number; last_login: number | null };
+type U = { id: string; email: string; name: string; role: string; roles: string[]; disabled: number; created_at: number; last_login: number | null };
 
 function Access() {
   const { me, reload } = useApp();
@@ -55,8 +56,14 @@ function Access() {
   const show = query.get('show') === 'users' ? 'users' : 'team';
   const superadmin = me.role === 'owner';
   useCrumbs([{ label: 'Manage' }, { label: 'Access' }]);
+  const [roleList, setRoleList] = useState<string[]>([]);
+  const [roleFilter, setRoleFilter] = useState<string | null>(null);
   const load = () => api('/api/users').then(r => setUsers(r.users)).catch(e => setErr(e.message));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); api('/api/roles').then(r => setRoleList(r.roles.map((x: { role: string }) => x.role))).catch(() => {}); }, []);
+  const setRoles = async (u: U, roles: string[]) => {
+    setUsers(list => list && list.map(x => x.id === u.id ? { ...x, roles } : x));
+    try { await patch(`/api/users/${u.id}`, { roles }); ok('Roles saved'); } catch (e) { fail(e); load(); }
+  };
   const update = async (u: U, body: { role?: string; disabled?: boolean }, what: string) => {
     if (!await confirm({ title: what, description: `${u.name || u.email} is signed out everywhere and signs in again with the new access.`, action: 'Change access', destructive: body.disabled === true })) return;
     try { await patch(`/api/users/${u.id}`, body); await load(); reload(); ok('Access changed'); } catch (e) { fail(e); }
@@ -66,7 +73,7 @@ function Access() {
     try { await post('/api/users', inv); setInv({ email: '', name: '', role: 'admin' }); await load(); reload(); ok('Added. They sign in with Microsoft, Google or an email code.'); } catch (err) { fail(err); }
   };
   const all = users ?? [];
-  const rows = all.filter(u => (u.role === 'applicant') === (show === 'users') && (!dq || `${u.name} ${u.email}`.toLowerCase().includes(dq)));
+  const rows = all.filter(u => (u.role === 'applicant') === (show === 'users') && (!roleFilter || (u.roles || []).includes(roleFilter)) && (!dq || `${u.name} ${u.email}`.toLowerCase().includes(dq)));
 
   return (
     <Page>
@@ -89,6 +96,8 @@ function Access() {
         </ToggleGroup>
         <InputGroup className="h-8 w-full sm:w-72"><InputGroupAddon><Search /></InputGroupAddon>
           <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or email" aria-label="Search people" /></InputGroup>
+        <FacetFilter title="Role" value={roleFilter} onChange={setRoleFilter}
+          options={roleList.map(r => ({ value: r, label: r, count: all.filter(u => (u.role === 'applicant') === (show === 'users') && (u.roles || []).includes(r)).length }))} />
       </div>
       {err ? <LoadError message={err} retry={load} /> : !users ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><ShieldCheck /></EmptyMedia><EmptyTitle>{q ? 'Nobody matches' : show === 'team' ? 'No team members yet' : 'No one has signed up yet'}</EmptyTitle>
@@ -96,8 +105,8 @@ function Access() {
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
-            <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Person</TableHead><TableHead className="w-44">Role</TableHead>
-              <TableHead className="hidden md:table-cell">Joined</TableHead><TableHead className="hidden md:table-cell">Last sign-in</TableHead><TableHead className="pe-4 text-end">Access</TableHead></TableRow></TableHeader>
+            <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Person</TableHead><TableHead className="w-44">Access</TableHead><TableHead className="hidden lg:table-cell">Roles</TableHead>
+              <TableHead className="hidden md:table-cell">Joined</TableHead><TableHead className="hidden md:table-cell">Last sign-in</TableHead><TableHead className="pe-4 text-end">Sign-in</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map(u => {
               const locked = !superadmin || u.id === me.id;
               return (
@@ -105,6 +114,7 @@ function Access() {
                   <TableCell className="ps-4"><div className="font-medium">{u.name || u.email}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
                   <TableCell>{locked ? <Badge variant="outline" className="font-normal">{ROLE_LABEL[u.role]}</Badge>
                     : <RoleSelect id={`role-${u.id}`} label={`Role for ${u.name || u.email}`} value={u.role} onChange={role => update(u, { role }, `Make ${u.name || u.email} ${ROLE_LABEL[role]}?`)} />}</TableCell>
+                  <TableCell className="hidden max-w-72 lg:table-cell"><MultiChoice value={u.roles || []} choices={roleList} onChange={v => setRoles(u, v)} placeholder="Add role" /></TableCell>
                   <TableCell className="hidden md:table-cell">{date(u.created_at)}</TableCell>
                   <TableCell className="hidden md:table-cell">{u.last_login ? ago(u.last_login) : 'Never'}</TableCell>
                   <TableCell className="pe-4 text-end">{u.disabled ? <Button variant="outline" size="sm" disabled={locked} onClick={() => update(u, { disabled: false }, `Turn ${u.name || u.email} back on?`)}>Turn on</Button>
@@ -115,6 +125,7 @@ function Access() {
           </Table>
         </div>
       )}
+      <p className="text-sm text-muted-foreground">Access decides what someone can open. Roles (Mentor, Evaluator, Startup owner and others) do not change access; they address announcements and assignments.</p>
       <dl className="grid gap-3 text-sm sm:grid-cols-3">{Object.entries(ROLE_HELP).map(([k, v]) => <div key={k}><dt className="font-medium">{ROLE_LABEL[k]}</dt><dd className="text-muted-foreground">{v}</dd></div>)}</dl>
       {confirmDialog}
     </Page>

@@ -1,3 +1,4 @@
+import { fill } from './comms';
 import { Env, HttpError, hmac, now, safeEqual } from './util';
 
 /** Sign-in codes go through Cloudflare Email Sending (transactional mail only). */
@@ -63,11 +64,15 @@ async function graph(env: Env) {
   return graphToken.value;
 }
 
-async function deliver(env: Env, sender: string, to: string, subject: string, text: string) {
+type Extra = { html?: boolean; cc?: string[]; bcc?: string[]; attachment?: { name: string; type: string; b64: string } | null };
+const addr = (list: string[] = []) => list.map(address => ({ emailAddress: { address } }));
+async function deliver(env: Env, sender: string, to: string, subject: string, content: string, x: Extra = {}) {
   if (!mailConfigured(env)) throw new Error('Mail sender is not configured');
+  const message: any = { subject, body: { contentType: x.html ? 'HTML' : 'Text', content }, toRecipients: addr([to]), ccRecipients: addr(x.cc), bccRecipients: addr(x.bcc) };
+  if (x.attachment) message.attachments = [{ '@odata.type': '#microsoft.graph.fileAttachment', name: x.attachment.name, contentType: x.attachment.type, contentBytes: x.attachment.b64 }];
   const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(sender)}/sendMail`, {
     method: 'POST', headers: { authorization: `Bearer ${await graph(env)}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { subject, body: { contentType: 'Text', content: text }, toRecipients: [{ emailAddress: { address: to } }] }, saveToSentItems: true }),
+    body: JSON.stringify({ message, saveToSentItems: true }), signal: AbortSignal.timeout(20_000),
   });
   if (r.status !== 202) throw new Error(`Graph ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
@@ -104,4 +109,61 @@ export async function processCampaigns(env: Env) {
 
 export async function sendTest(env: Env, sender: string, subject: string, text: string) {
   await deliver(env, sender, sender, `[Test] ${subject}`, text);
+}
+
+// ---- Announcements -----------------------------------------------------------------------------
+
+const b64 = (buf: ArrayBuffer) => { let s = ''; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode(...a.subarray(i, i + 0x8000)); return btoa(s); };
+
+/** The message one recipient gets: merge fields, an unsubscribe link (added when the design has none, FR-ANN-03), tracked links and an open pixel. */
+export async function personalise(env: Env, html: string, vars: Record<string, unknown>, email: string, token: string) {
+  const unsub = await unsubscribeLink(env, email);
+  let out = fill(html, vars, true);
+  out = /\{\{\s*unsubscribe\s*\}\}/i.test(out) ? out.replace(/\{\{\s*unsubscribe\s*\}\}/gi, unsub)
+    : out + `<p style="font:12px sans-serif;color:#777;text-align:center;margin:24px 0">You received this from ${env.APP_NAME}. <a href="${unsub}" style="color:#777">Unsubscribe</a></p>`;
+  out = out.replace(/href="(https?:\/\/[^"]+)"/g, (m, u: string) => u === unsub ? m : `href="${env.APP_ORIGIN}/m/c/${token}?u=${encodeURIComponent(u.replace(/&amp;/g, '&'))}"`);
+  return out + `<img src="${env.APP_ORIGIN}/m/o/${token}" width="1" height="1" alt="" style="display:block;border:0">`;
+}
+
+/** Cron: the next batch of every announcement that is sending. */
+export async function processAnnouncements(env: Env) {
+  const { results: list } = await env.DB.prepare("SELECT * FROM announcements WHERE status = 'sending'").all<any>();
+  for (const a of list) {
+    const { results } = await env.DB.prepare("SELECT * FROM announcement_recipients WHERE announcement_id = ? AND status = 'pending' LIMIT ?").bind(a.id, PER_TICK).all<any>();
+    if (!results.length) { await env.DB.prepare("UPDATE announcements SET status = 'sent' WHERE id = ?").bind(a.id).run(); continue; }
+    let attachment: Extra['attachment'] = null;
+    if (a.attachment_id && env.FILES) {
+      const f = await env.DB.prepare('SELECT name, type FROM files WHERE id = ?').bind(a.attachment_id).first<any>();
+      const obj = f && await env.FILES.get(a.attachment_id);
+      if (obj) attachment = { name: f.name, type: f.type, b64: b64(await obj.arrayBuffer()) };
+    }
+    const cc = JSON.parse(a.cc || '[]'), bcc = JSON.parse(a.bcc || '[]');
+    for (const r of results) {
+      let status = 'sent', error: string | null = null;
+      try {
+        if (await env.DB.prepare('SELECT 1 FROM unsubscribes WHERE email = ?').bind(r.email).first()) status = 'suppressed';
+        else {
+          const vars = JSON.parse(r.vars || '{}');
+          await deliver(env, a.sender, r.email, fill(a.subject, vars, false), await personalise(env, a.html, vars, r.email, r.token), { html: true, cc, bcc, attachment });
+        }
+      } catch (e) { status = 'failed'; error = String((e as Error).message).slice(0, 300); }
+      await env.DB.prepare('UPDATE announcement_recipients SET status = ?, error = ?, sent_at = ? WHERE announcement_id = ? AND email = ?').bind(status, error, now(), a.id, r.email).run();
+    }
+  }
+}
+
+const PIXEL = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), c => c.charCodeAt(0));
+/** /m/o/:token records an open; /m/c/:token?u= records a click and redirects, only to a link that is in that announcement. */
+export async function handleTracking(env: Env, req: Request, path: string) {
+  const m = path.match(/^\/m\/(o|c)\/([A-Za-z0-9_-]{10,40})$/);
+  if (!m) return new Response('Not found', { status: 404 });
+  const r = await env.DB.prepare('SELECT r.announcement_id, r.email, a.html FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id WHERE r.token = ?').bind(m[2]).first<any>();
+  if (m[1] === 'o') {
+    if (r) await env.DB.prepare('UPDATE announcement_recipients SET opened_at = COALESCE(opened_at, ?) WHERE token = ?').bind(now(), m[2]).run();
+    return new Response(PIXEL, { headers: { 'content-type': 'image/gif', 'cache-control': 'no-store' } });
+  }
+  const u = new URL(req.url).searchParams.get('u') || '';
+  if (!r || !/^https?:\/\//.test(u) || !r.html.replace(/&amp;/g, '&').includes(u)) return new Response('This link is not valid.', { status: 404 });
+  await env.DB.prepare('UPDATE announcement_recipients SET clicked_at = COALESCE(clicked_at, ?), opened_at = COALESCE(opened_at, ?) WHERE token = ?').bind(now(), now(), m[2]).run();
+  return Response.redirect(u, 302);
 }

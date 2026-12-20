@@ -5,6 +5,7 @@ import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 import { nameKey } from './dirmove';
+import { ROLES } from './comms';
 import { createOrganization, searchDirectory } from './directory';
 
 export { handleApi } from './router';
@@ -610,7 +611,8 @@ on('GET', '/api/search', async ({ env, req, user }) => {
 
 on('GET', '/api/users', async ({ env, user }) => {
   requireAdmin(user);
-  return json({ users: (await env.DB.prepare('SELECT id, email, name, role, disabled, created_at, last_login FROM users ORDER BY role = \'applicant\', name').all()).results });
+  const { results } = await env.DB.prepare('SELECT id, email, name, role, roles, disabled, created_at, last_login FROM users ORDER BY role = \'applicant\', name').all<any>();
+  return json({ users: results.map(u => ({ ...u, roles: parse(u.roles) })) });
 });
 
 on('POST', '/api/users', async ({ env, req, user }) => {
@@ -632,6 +634,13 @@ on('PATCH', '/api/users/:id', async ({ env, req, user, params: [id] }) => {
   const target = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<any>();
   if (!target) throw new HttpError(404, 'User not found');
   const b = await body(req);
+  if ('roles' in b) {
+    // Roles are audience labels, not access, so any admin may set them.
+    const roles = [...new Set((Array.isArray(b.roles) ? b.roles : []).map((r: unknown) => str(r, 40)).filter((r: string) => ROLES.includes(r)))];
+    await env.DB.prepare('UPDATE users SET roles = ? WHERE id = ?').bind(JSON.stringify(roles), id).run();
+    await audit(env, req, user.id, 'user.roles', target.email, { roles });
+    if (!('role' in b) && !('disabled' in b) && !('name' in b)) return json({ ok: true });
+  }
   requireOwner(user);
   if (target.id === user.id && ('role' in b || b.disabled)) throw new HttpError(400, 'You cannot change your own role or turn off your own access');
   const role = 'role' in b ? b.role : target.role;

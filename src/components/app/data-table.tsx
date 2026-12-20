@@ -302,3 +302,14 @@ export function Clamp({ children, className, lines = 2 }: { children: ReactNode;
   if (!cut) return body;
   return <Tooltip><TooltipTrigger asChild>{body}</TooltipTrigger><TooltipContent className="max-w-sm whitespace-pre-line">{children}</TooltipContent></Tooltip>;
 }
+
+/** Endless lists outside a table: loads the next page as this marker scrolls into view. */
+export function LoadMore({ source }: { source: { next: string | null; loading: boolean; loadMore: () => void } }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el || !source.next) return;
+    const io = new IntersectionObserver(e => { if (e[0].isIntersecting) source.loadMore(); }, { rootMargin: '400px' });
+    io.observe(el); return () => io.disconnect();
+  }, [source.next, source.loadMore]);
+  return source.next ? <div ref={ref} className="flex justify-center py-4">{source.loading && <Spinner />}</div> : null;
+}

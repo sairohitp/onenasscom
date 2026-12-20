@@ -32,3 +32,12 @@ export const post = <T = any>(path: string, body: unknown = {}) => api<T>(path, 
 export const patch = <T = any>(path: string, body: unknown, ifMatch?: number) => api<T>(path, { method: 'PATCH', body, ifMatch });
 export const put = <T = any>(path: string, body: unknown) => api<T>(path, { method: 'PUT', body });
 export const del = <T = any>(path: string) => api<T>(path, { method: 'DELETE' });
+
+/** Uploads one file to the FILES bucket; `owner` says what it belongs to. */
+export async function upload(file: File, owner: string, ownerId = '', folder = '') {
+  const q = new URLSearchParams({ owner, name: file.name, ...(ownerId ? { owner_id: ownerId } : {}), ...(folder ? { folder } : {}) });
+  const res = await fetch(`/api/files?${q}`, { method: 'POST', credentials: 'same-origin', headers: { 'x-csrf': csrf, 'content-type': file.type || 'application/octet-stream' }, body: file });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error || 'The upload failed. Try again.', data?.code);
+  return data as { id: string; name: string; size: number; type: string };
+}

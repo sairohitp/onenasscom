@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Archive, ArchiveRestore, Download, ExternalLink, Inbox, KanbanSquare, Mail, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, ExternalLink, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { ago, date, isOverdue, num, plural } from '@/lib/format';
-import { setQuery, useLocation } from '@/lib/router';
+import { navigate, setQuery, useLocation } from '@/lib/router';
 import { cn } from '@/lib/utils';
 import { useDebounced } from '@/hooks/use-debounced';
 import { useLive } from '@/hooks/use-live';
@@ -31,7 +31,7 @@ import { useConfirm } from '@/components/app/states';
 import { PageHeader } from '@/components/app/shell';
 import { ImportPanel } from '@/components/app/space-import';
 import { SpaceSettings } from '@/components/app/space-settings';
-import { MailCampaigns } from '@/components/app/mail-campaigns';
+import { Announce } from '@/components/app/announce';
 
 export type Meta = { space: Space; level: 'view' | 'edit' | 'manage'; fields: F[]; stages: Stage[]; total: number };
 
@@ -55,7 +55,13 @@ export function SpaceView({ space, embedded, intro }: { space: Space; embedded?:
   const close = () => setQuery({ panel: null });
   if (panel === 'import' && meta.level !== 'view') return <ImportPanel space={space} meta={meta} onClose={() => { close(); loadMeta(); }} />;
   if (panel === 'settings' && meta.level === 'manage') return <SpaceSettings space={space} meta={meta} onClose={() => { close(); loadMeta(); }} />;
-  if (panel === 'mail' && space.kind === 'crm') return <MailCampaigns space={space} meta={meta} onClose={close} />;
+  if ((panel === 'announce' || panel === 'mail') && meta.level !== 'view') {
+    // The pipeline composer (SRS 5.3): the selection travels in session storage, the filters in the URL.
+    const ids = JSON.parse(sessionStorage.getItem(`announce:${space.id}`) || '[]') as string[];
+    const stage = query.get('stage');
+    return <Announce preset={{ kind: 'space', id: space.id, label: space.name, ids, filter: stage ? { stage_id: stage } : undefined }}
+      onClose={() => { sessionStorage.removeItem(`announce:${space.id}`); close(); }} onSent={id => navigate(`/announcements/${id}`)} />;
+  }
   return <Records space={space} meta={meta} embedded={embedded} intro={intro} reloadMeta={loadMeta} />;
 }
 
@@ -148,7 +154,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
         {can && <DropdownMenuItem onSelect={() => setQuery({ panel: 'import' })}><Upload /> Import from Excel or CSV</DropdownMenuItem>}
         <DropdownMenuItem asChild><a href={`/api/spaces/${space.id}/export`} download><Download /> Export all as CSV</a></DropdownMenuItem>
         {s.publish && <DropdownMenuItem asChild><a href={`/r/${space.key}`} target="_blank" rel="noopener"><ExternalLink /> Open public page</a></DropdownMenuItem>}
-        {space.kind === 'crm' && <DropdownMenuItem onSelect={() => setQuery({ panel: 'mail' })}><Mail /> Mail campaigns</DropdownMenuItem>}
+        {can && <DropdownMenuItem onSelect={() => { sessionStorage.removeItem(`announce:${space.id}`); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</DropdownMenuItem>}
         {manage && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setQuery({ panel: 'settings' })}><Settings /> Fields and stages</DropdownMenuItem></>}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -186,6 +192,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
                 <SelectContent>{meta.stages.map(g => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}</SelectContent>
               </Select>
             )}
+            <Button variant="outline" size="sm" onClick={() => { sessionStorage.setItem(`announce:${space.id}`, JSON.stringify(ids)); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</Button>
             <Button variant="outline" size="sm" onClick={() => bulk(archived ? 'unarchive' : 'archive', ids, clear)}>{archived ? <ArchiveRestore /> : <Archive />}{archived ? 'Restore' : 'Archive'}</Button>
             {manage && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => bulk('delete', ids, clear)}><Trash2 /> Delete</Button>}
           </>}

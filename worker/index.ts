@@ -6,7 +6,8 @@ import { paymentReturn, publicEvent } from './events';
 import { runUpgrade } from './upgrade';
 import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
-import { handleUnsubscribe, processCampaigns } from './mail';
+import { handleTracking, handleUnsubscribe, processAnnouncements, processCampaigns } from './mail';
+import './comms';
 import { Env, HttpError, json } from './util';
 
 export { Room } from './room';
@@ -31,7 +32,7 @@ function secure(res: Response) {
 
 const CODES: Record<number, string> = { 400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 412: 'stale', 413: 'too_large', 415: 'unsupported_media_type', 429: 'rate_limited', 500: 'server_error', 503: 'unavailable' };
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
-const APPLICANT_PATHS = /^\/api\/(me|portal\/.+)$/;
+const APPLICANT_PATHS = /^\/api\/(me(\/.+)?|portal\/.+|files\/[0-9a-f-]{36})$/;
 
 async function api(env: Env, req: Request, path: string) {
   const program = path.match(/^\/api\/portal\/program\/([A-Za-z0-9]{1,8})$/);
@@ -78,6 +79,7 @@ export default {
     try {
       if (path.startsWith('/api/')) return secure(await api(env, req, path));
       if (path.startsWith('/u/')) return secure(await handleUnsubscribe(env, req, path));
+      if (path.startsWith('/m/') && req.method === 'GET') return secure(await handleTracking(env, req, path));
       if (path === '/pay/return' && req.method === 'GET') return secure(await paymentReturn(env, req));
       if (path.startsWith('/auth/')) {
         if (req.method === 'POST' && !sameOrigin(req)) throw new HttpError(403, 'Request blocked');
@@ -98,6 +100,7 @@ export default {
 
   async scheduled(_: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(processCampaigns(env));
+    ctx.waitUntil(processAnnouncements(env));
     ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', e)));
   },
 } satisfies ExportedHandler<Env>;

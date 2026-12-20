@@ -29,3 +29,17 @@ export function parseCsv(text: string): string[][] {
   if (cell || row.length) { row.push(cell); rows.push(row); }
   return rows.filter(r => r.some(c => c.trim()));
 }
+
+/** First sheet of a .csv or .xlsx file as objects keyed by its header row. Legacy .xls is not readable in the browser. */
+export async function readSheet(f: File): Promise<{ columns: string[]; rows: Record<string, string>[] }> {
+  let data: unknown[][];
+  if (/\.csv$/i.test(f.name)) data = parseCsv(await f.text());
+  else if (/\.xlsx$/i.test(f.name)) {
+    const { default: readExcel } = await import('read-excel-file/universal-single-thread');
+    data = ((await readExcel(await f.arrayBuffer())) as { data: unknown[][] }[])[0]?.data ?? [];
+  } else throw new Error('Use a .csv or .xlsx file. Save .xls files as .xlsx first.');
+  const columns = (data[0] || []).map(h => String(h ?? '').trim()).filter(Boolean);
+  const rows = data.slice(1).filter(r => r.some(c => String(c ?? '').trim()))
+    .map(r => Object.fromEntries(columns.map((c, i) => [c, String(r[i] ?? '').trim()])));
+  return { columns, rows };
+}
