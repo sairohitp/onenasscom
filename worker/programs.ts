@@ -1,7 +1,7 @@
 import { requireAdmin, requireOwner, requireStaff } from './access';
 import { notify } from './api';
 import { on, str } from './router';
-import { campaignTemplate, createFromTemplate, TASKS_TEMPLATE, trackerTemplate } from './templates';
+import { campaignTemplate, cohortTemplate, createFromTemplate, TASKS_TEMPLATE, trackerTemplate } from './templates';
 import { audit, body, HttpError, json, now, uid } from './util';
 
 // A program is a team (members) that owns pipelines (campaigns) and trackers (engagements, deliverables, partnerships, tasks).
@@ -67,9 +67,9 @@ on('POST', '/api/programs/:id/spaces', async ({ env, req, user, params: [id] }) 
   const b = await body(req);
   const name = str(b.name, 80);
   if (!name) throw new HttpError(400, 'Give it a name');
-  const role = ['campaign', 'tasks', 'engagements', 'deliverables', 'partnerships', 'tracker'].includes(b.role) ? b.role : 'tracker';
-  const t = role === 'campaign' ? campaignTemplate(name) : role === 'tasks' ? TASKS_TEMPLATE : trackerTemplate(name);
-  const sid = await createFromTemplate(env, t, { name, key: role === 'campaign' ? 'CMP' : 'TRK', programId: id, role });
+  const role = ['campaign', 'cohort', 'tasks', 'engagements', 'deliverables', 'partnerships', 'tracker'].includes(b.role) ? b.role : 'tracker';
+  const t = role === 'campaign' ? campaignTemplate(name) : role === 'cohort' ? cohortTemplate(name) : role === 'tasks' ? TASKS_TEMPLATE : trackerTemplate(name);
+  const sid = await createFromTemplate(env, t, { name, key: role === 'campaign' ? 'CMP' : role === 'cohort' ? 'STP' : 'TRK', programId: id, role });
   await audit(env, req, user.id, 'space.create', name, { program: id, role });
   return json({ id: sid });
 });

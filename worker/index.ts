@@ -8,6 +8,8 @@ import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
 import { handleTracking, handleUnsubscribe, processAnnouncements, processCampaigns } from './mail';
 import './comms';
+import './startups';
+import './mentoring';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
 
@@ -33,7 +35,10 @@ function secure(res: Response) {
 
 const CODES: Record<number, string> = { 400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 412: 'stale', 413: 'too_large', 415: 'unsupported_media_type', 429: 'rate_limited', 500: 'server_error', 503: 'unavailable' };
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
-const APPLICANT_PATHS = /^\/api\/(me(\/.+)?|portal\/.+|files\/[0-9a-f-]{36})$/;
+// Founders and mentors also reach their own startup and mentoring records; each route checks ownership itself.
+const ID = '[0-9a-f-]{36}';
+const APPLICANT_PATHS = new RegExp(`^/api/(me(/.+)?|portal/.+|files(/${ID})?|items/${ID}/(startup|milestones|tickets|connects|files)|milestones/${ID}|tickets/${ID}(/replies)?`
+  + `|relationships/${ID}/(wall|meetings)|mentoring-meetings/${ID}(/feedback)?)$`);
 
 async function api(env: Env, req: Request, path: string) {
   const program = path.match(/^\/api\/portal\/program\/([A-Za-z0-9]{1,8})$/);

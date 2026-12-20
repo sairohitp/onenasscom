@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, Printer, UserCheck, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, LayoutGrid, List, Printer, UserCheck, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { ago, date, isOverdue, num, plural } from '@/lib/format';
@@ -33,6 +33,8 @@ import { ImportPanel } from '@/components/app/space-import';
 import { SpaceSettings } from '@/components/app/space-settings';
 import { Announce } from '@/components/app/announce';
 import { PipelineBulk, StatusBadge, STATUS_LABEL } from '@/components/app/pipeline';
+import { CohortBulk, MilestoneProgress, StartupStatusSelect, STARTUP_STATUS } from '@/components/app/startups';
+import { LoadMore } from '@/components/app/data-table';
 
 export type Meta = { space: Space; level: 'view' | 'edit' | 'manage'; fields: F[]; stages: Stage[]; total: number };
 
@@ -74,7 +76,8 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const titleLabel: string = s.titleLabel || 'Record';
   const noun: [string, string] = [titleLabel.toLowerCase(), titleLabel.toLowerCase().endsWith('s') ? titleLabel.toLowerCase() : `${titleLabel.toLowerCase()}s`];
   const hideStages = !!s.hideStages, titleFrom: string[] = s.titleFrom || [];
-  const view = s.listOnly ? 'table' : query.get('view') ?? (s.defaultView === 'kanban' ? 'board' : 'table');
+  const cohort = space.role === 'cohort';
+  const view = cohort ? (query.get('view') === 'grid' ? 'grid' : 'table') : s.listOnly ? 'table' : query.get('view') ?? (s.defaultView === 'kanban' ? 'board' : 'table');
   const openId = query.get('item');
 
   const [q, setQ] = useState(query.get('q') ?? '');
@@ -98,13 +101,13 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   if (dq) params.set('q', dq);
   if (stage) params.set('stage', stage);
   if (archived) params.set('archived', '1');
-  if (pipeline && status) params.set('status', status);
+  if ((pipeline || cohort) && status) params.set('status', status);
   if (pipeline && tag) params.set('tag', tag);
   if (pipeline && mineEval) params.set('evaluator', 'me');
   for (const f of facets) { const v = query.get(`f.${f.key}`); if (v) params.set(`f.${f.key}`, v); }
   const sortId = sorting[0]?.id ?? 'updated';
   params.set('sort', sortId); params.set('dir', sorting[0]?.desc ? 'desc' : 'asc');
-  const source = useCursor<Item>(view === 'table' ? `/api/spaces/${space.id}/items?${params}` : null, { onPage: p => setRefs(r => ({ ...r, ...p.refs })) });
+  const source = useCursor<Item>(view === 'table' || view === 'grid' ? `/api/spaces/${space.id}/items?${params}` : null, { onPage: p => setRefs(r => ({ ...r, ...p.refs })) });
 
   // Live: patch the changed row in place so the reader keeps their scroll position; structure changes reload.
   useLive(space.id, async m => {
@@ -129,10 +132,19 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
           <Clamp lines={1} className="font-medium">{i.data[a.key]?.length ? <RefList ids={i.data[a.key]} refs={refs} max={1} /> : i.title}</Clamp>
           {!!i.data[b.key]?.length && <Clamp lines={1} className="text-xs text-muted-foreground">with <RefList ids={i.data[b.key]} refs={refs} max={2} /></Clamp>}
         </div>
+      ) : cohort ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <Avatar className="size-7 rounded-md"><AvatarFallback className="rounded-md text-xs leading-none">{i.title.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+          <Clamp lines={1} className="font-medium">{i.title}</Clamp>
+        </div>
       ) : <Clamp className="font-medium">{i.title}</Clamp>,
     }];
     if (!hideStages) cols.push({ id: 'stage', header: space.role === 'campaign' ? 'Round' : 'Stage', size: 150, enableSorting: false, meta: { priority: true },
       cell: ({ row: { original: i } }) => { const g = stageOf(i); return g ? <Badge variant={g.kind === 'done' ? 'secondary' : 'outline'} className="max-w-full truncate font-normal">{g.name}</Badge> : null; } });
+    if (cohort) cols.push(
+      { id: 'status', header: 'Status', size: 150, enableSorting: false, cell: ({ row: { original: i } }) => <StartupStatusSelect id={i.id} value={i.status} disabled={!can} onChanged={st => source.update(i.id, { ...i, status: st as Item['status'] })} /> },
+      { id: 'milestones', header: 'Milestones', size: 140, enableSorting: false, cell: ({ row: { original: i } }) => <MilestoneProgress m={i.milestones} /> },
+    );
     if (pipeline) cols.push(
       { id: 'status', header: 'Status', size: 110, enableSorting: false, cell: ({ row: { original: i } }) => <StatusBadge status={i.status} /> },
       { id: 'tags', header: 'Tags', size: 180, enableSorting: false, cell: ({ row: { original: i } }) => i.tags?.length ? <Clamp lines={1} className="text-muted-foreground">{i.tags.join(', ')}</Clamp> : null },
@@ -142,7 +154,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
       id: f.key, header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
       cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
     });
-    if (space.kind === 'program') cols.push({ id: 'score', header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
+    if (space.kind === 'program' && !cohort) cols.push({ id: 'score', header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
       cell: ({ row: { original: i } }) => i.score ? <span className="tabular-nums">{i.score.avg}</span> : null });
     if (space.role === 'tasks') cols.push(
       { id: 'owner', header: 'Owner', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => { const u = boot.users.find(x => x.id === i.owner_id); return u ? <Clamp lines={1}>{u.name}</Clamp> : null; } },
@@ -175,7 +187,12 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
       </DropdownMenuContent>
     </DropdownMenu>
   );
-  const viewSwitch = !s.listOnly && (
+  const viewSwitch = cohort ? (
+    <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setQuery({ view: v === 'grid' ? 'grid' : null })} aria-label="Layout">
+      <ToggleGroupItem value="table" aria-label="List"><List /> List</ToggleGroupItem>
+      <ToggleGroupItem value="grid" aria-label="Grid"><LayoutGrid /> Grid</ToggleGroupItem>
+    </ToggleGroup>
+  ) : !s.listOnly && (
     <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setQuery({ view: v })} aria-label="View">
       <ToggleGroupItem value="table" aria-label="Table"><Table2 /> Table</ToggleGroupItem>
       <ToggleGroupItem value="board" aria-label="Board"><KanbanSquare /> Board</ToggleGroupItem>
@@ -212,6 +229,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
               </Select>
             )}
             {pipeline && !archived && <PipelineBulk space={space} ids={ids} clear={clear} onDone={() => { source.reload(); reloadMeta(); }} />}
+            {cohort && !archived && <CohortBulk space={space} ids={ids} clear={clear} onDone={() => { source.reload(); reloadMeta(); }} />}
             <Button variant="outline" size="sm" onClick={() => { sessionStorage.setItem(`announce:${space.id}`, JSON.stringify(ids)); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</Button>
             <Button variant="outline" size="sm" onClick={() => bulk(archived ? 'unarchive' : 'archive', ids, clear)}>{archived ? <ArchiveRestore /> : <Archive />}{archived ? 'Restore' : 'Archive'}</Button>
             {manage && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => bulk('delete', ids, clear)}><Trash2 /> Delete</Button>}
@@ -227,6 +245,34 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
             action: can && !archived ? <div className="flex gap-2"><Button size="sm" onClick={() => setAdding(meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button><Button size="sm" variant="outline" onClick={() => setQuery({ panel: 'import' })}><Upload /> Import</Button></div> : undefined,
           }}
         />
+      ) : view === 'grid' ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="h-8 w-full sm:w-72">
+              <InputGroupAddon><Search /></InputGroupAddon>
+              <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${noun[1]}`} aria-label={`Search ${noun[1]}`} />
+            </InputGroup>
+            {filters}
+            <div className="ms-auto flex items-center gap-2">{viewSwitch}{embedded && toolMenu}{addButton}</div>
+          </div>
+          {!source.rows.length && !source.loading ? <p className="text-muted-foreground">No {noun[1]} match.</p> : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{source.rows.map(i => (
+              <div key={i.id} role="button" tabIndex={0} onClick={() => open(i.id)} onKeyDown={e => e.key === 'Enter' && open(i.id)}
+                className={cn('flex cursor-pointer flex-col gap-2 rounded-lg border p-3 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50', openId === i.id && 'border-foreground/30')}>
+                <div className="flex items-center gap-2">
+                  <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md text-xs leading-none">{i.title.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
+                  <div className="min-w-0"><Clamp lines={1} className="font-medium">{i.title}</Clamp><Clamp lines={1} className="text-muted-foreground">{[i.data.founder_name, i.data.email].filter(Boolean).join(', ') || 'No founder yet'}</Clamp></div>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  {cohort ? <StartupStatusSelect id={i.id} value={i.status} disabled={!can} onChanged={st => source.update(i.id, { ...i, status: st as Item['status'] })} /> : null}
+                  <MilestoneProgress m={i.milestones} />
+                </div>
+                {i.data.onboarding_date && <span className="text-muted-foreground">Onboarded {date(i.data.onboarding_date)}</span>}
+              </div>
+            ))}</div>
+          )}
+          <LoadMore source={source} />
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">

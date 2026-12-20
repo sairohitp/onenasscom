@@ -61,7 +61,7 @@ function ProgramList() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {boot.programs.map(p => {
-            const sp = spacesOf(p), campaigns = sp.filter(s => s.role === 'campaign'), trackers = sp.filter(s => s.role !== 'campaign');
+            const sp = spacesOf(p), campaigns = sp.filter(s => s.role === 'campaign'), trackers = sp.filter(s => s.role !== 'campaign' && s.role !== 'cohort');
             const team = members[p.id], lead = team?.find(m => m.role === 'lead') ?? boot.users.find(u => u.id === p.lead_id);
             return (
               <Card key={p.id} className="gap-4 transition-colors hover:bg-muted/30">
@@ -137,12 +137,12 @@ function ProgramPage({ id }: { id: string }) {
   const { query } = useLocation();
   const program = boot.programs.find(p => p.id === id);
   const [detail, setDetail] = useState<Detail | null>(null);
-  const [adding, setAdding] = useState<'tracker' | 'campaign' | null>(null);
+  const [adding, setAdding] = useState<'tracker' | 'campaign' | 'cohort' | null>(null);
   const load = () => api<Detail>(`/api/programs/${id}`).then(setDetail).catch(fail);
   useEffect(() => { load(); }, [id]);
 
   const spaces = boot.spaces.filter(s => s.program_id === id);
-  const trackers = spaces.filter(s => s.role !== 'campaign').sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
+  const trackers = spaces.filter(s => s.role !== 'campaign' && s.role !== 'cohort').sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role));
   const campaigns = spaces.filter(s => s.role === 'campaign');
   const admin = isAdmin(me);
   const tabs: [string, string][] = [['overview', 'Overview'], ...trackers.map(s => [s.id, tabName(s)] as [string, string]), ['campaigns', 'Campaigns'], ['people', 'People'], ...(admin ? [['settings', 'Settings'] as [string, string]] : [])];
@@ -168,6 +168,7 @@ function ProgramPage({ id }: { id: string }) {
         description={program.name !== program.short ? program.name : program.description}
         actions={admin && <div className="flex gap-2">
           <Button variant="outline" onClick={() => setAdding('tracker')}><Plus /> Tracker</Button>
+          <Button variant="outline" onClick={() => setAdding('cohort')}><Plus /> Startup pipeline</Button>
           <Button onClick={() => setAdding('campaign')}><Plus /> Campaign</Button>
         </div>}
       />
@@ -187,7 +188,7 @@ function ProgramPage({ id }: { id: string }) {
       </Tabs>
 
       {adding && <NewSpace programId={id} role={adding} onClose={() => setAdding(null)}
-        onCreated={async sid => { await reload(); setAdding(null); navigate(adding === 'campaign' ? `/campaigns/${sid}` : `/programs/${id}?tab=${sid}`); }} />}
+        onCreated={async sid => { await reload(); setAdding(null); navigate(adding === 'campaign' ? `/campaigns/${sid}` : adding === 'cohort' ? `/startups/${sid}` : `/programs/${id}?tab=${sid}`); }} />}
     </Page>
   );
 }
@@ -265,23 +266,28 @@ const TRACKER_KINDS: [string, string, string][] = [
   ['tracker', 'General tracker', 'A blank board to shape with your own fields and stages.'],
 ];
 
-function NewSpace({ programId, role, onClose, onCreated }: { programId: string; role: 'tracker' | 'campaign'; onClose: () => void; onCreated: (id: string) => void }) {
+const NEW_SPACE = {
+  campaign: { title: 'New campaign', done: 'Campaign created', hint: 'Mobility Innovation Challenge 2027', description: 'Starts with rounds, application fields and scoring criteria. Change any of them in its settings.' },
+  cohort: { title: 'New startup pipeline', done: 'Startup pipeline created', hint: 'NIPP cohort 2027', description: 'Holds startups onboarded from a campaign, with their profile, documents, milestones, fundings and mentoring.' },
+  tracker: { title: 'New tracker', done: 'Tracker created', hint: 'Startup engagements', description: undefined },
+};
+function NewSpace({ programId, role, onClose, onCreated }: { programId: string; role: 'tracker' | 'campaign' | 'cohort'; onClose: () => void; onCreated: (id: string) => void }) {
   const [name, setName] = useState('');
-  const [kind, setKind] = useState(role === 'campaign' ? 'campaign' : 'engagements');
+  const [kind, setKind] = useState(role === 'tracker' ? 'engagements' : role);
+  const t = NEW_SPACE[role];
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
-    try { const r = await post<{ id: string }>(`/api/programs/${programId}/spaces`, { name: name.trim(), role: kind }); ok(role === 'campaign' ? 'Campaign created' : 'Tracker created'); onCreated(r.id); }
+    try { const r = await post<{ id: string }>(`/api/programs/${programId}/spaces`, { name: name.trim(), role: kind }); ok(t.done); onCreated(r.id); }
     catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={role === 'campaign' ? 'New campaign' : 'New tracker'} className="sm:max-w-lg"
-      description={role === 'campaign' ? 'Starts with rounds, application fields and scoring criteria. Change any of them in its settings.' : undefined}>
+    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={t.title} className="sm:max-w-lg" description={t.description}>
       <form onSubmit={submit} className="pb-4 sm:pb-0">
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="ns-name">Name</FieldLabel>
-            <Input id="ns-name" autoFocus required maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder={role === 'campaign' ? 'Mobility Innovation Challenge 2027' : 'Startup engagements'} />
+            <Input id="ns-name" autoFocus required maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder={t.hint} />
           </Field>
           {role === 'tracker' && (
             <Field>
@@ -397,11 +403,11 @@ function ProgramSettings({ program, spaces, onSaved }: { program: Program; space
             <Table>
               <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Kind</TableHead><TableHead className="text-end">Records</TableHead><TableHead className="w-44"><span className="sr-only">Settings</span></TableHead></TableRow></TableHeader>
               <TableBody>{spaces.map(s => {
-                const to = s.role === 'campaign' ? `/campaigns/${s.id}?panel=settings` : `/programs/${program.id}?tab=${s.id}&panel=settings`;
+                const to = s.role === 'campaign' ? `/campaigns/${s.id}?panel=settings` : s.role === 'cohort' ? `/startups/${s.id}?panel=settings` : `/programs/${program.id}?tab=${s.id}&panel=settings`;
                 return (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-muted-foreground">{s.role === 'campaign' ? 'Campaign' : ROLE_TAB[s.role] || 'Tracker'}</TableCell>
+                    <TableCell className="text-muted-foreground">{s.role === 'campaign' ? 'Campaign' : s.role === 'cohort' ? 'Startup pipeline' : ROLE_TAB[s.role] || 'Tracker'}</TableCell>
                     <TableCell className="text-end tabular-nums">{num(s.total ?? 0)}</TableCell>
                     <TableCell className="text-end">{s.level === 'manage' && <Button variant="ghost" size="sm" asChild><a href={to} onClick={e => linkClick(e, to)}><Settings /> Fields and stages</a></Button>}</TableCell>
                   </TableRow>

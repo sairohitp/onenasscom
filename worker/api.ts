@@ -188,7 +188,13 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
       WHERE e.item_id IN (SELECT value FROM json_each(?)) AND e.stage_id = i.stage_id GROUP BY e.item_id`).bind(JSON.stringify(rows.map(r => r.id))).all<any>();
     scores = Object.fromEntries(sc.map(r => [r.item_id, { avg: Math.round(r.avg * 10) / 10, n: r.n }]));
   }
-  const items = rows.map(({ _k, ...i }) => ({ ...outItem(i), score: scores[i.id] }));
+  let ms: Record<string, any> = {};
+  if (space.role === 'cohort' && rows.length) {
+    const { results: m } = await env.DB.prepare(`SELECT item_id, COUNT(*) AS total, SUM(status = 'done') AS done FROM milestones WHERE item_id IN (SELECT value FROM json_each(?)) GROUP BY item_id`)
+      .bind(JSON.stringify(rows.map(r => r.id))).all<any>();
+    ms = Object.fromEntries(m.map(r => [r.item_id, { done: r.done, total: r.total }]));
+  }
+  const items = rows.map(({ _k, ...i }) => ({ ...outItem(i), score: scores[i.id], milestones: space.role === 'cohort' ? ms[i.id] ?? { done: 0, total: 0 } : undefined }));
   const last = rows[rows.length - 1];
   return json({ rows: items, total, refs: await refsFor(env, user, items.flatMap(i => linkIds(fields, i.data))),
     next: more && last ? btoa(unescape(encodeURIComponent(JSON.stringify([last._k, last.id])))) : null });
@@ -746,7 +752,7 @@ on('GET', '/api/portal/mine', async ({ env, user }) => {
   const { results } = await env.DB.prepare(
     `SELECT i.id, i.title, i.data, i.created_at, i.stage_id, i.status AS app_status, i.edit_until, s.id AS space_id, s.key, s.name AS program,
        (SELECT status FROM edit_requests r WHERE r.item_id = i.id ORDER BY r.at DESC LIMIT 1) AS request FROM items i JOIN spaces s ON s.id = i.space_id
-     WHERE i.applicant_id = ? AND s.archived = 0 ORDER BY i.created_at DESC`).bind(user.id).all<any>();
+     WHERE i.applicant_id = ? AND s.archived = 0 AND s.role != 'cohort' ORDER BY i.created_at DESC`).bind(user.id).all<any>();
   const apps = [];
   for (const r of results) {
     const [stages, fields] = await Promise.all([loadStages(env, r.space_id), loadFields(env, r.space_id)]);

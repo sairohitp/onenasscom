@@ -14,13 +14,13 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Language and region | FR-GEN-03, NFR-07 | Missing | 4 | English (India) only for now |
 | Skip link, collapsible rail, phone drawer | FR-GEN-05, 07 | Have | | |
 | Home: actions required, pending evaluations, recent activity chips | FR-HOME-01..03 | Have | 2 | |
-| Roles as audiences (38 in Accubate) | 2.3 | Missing | 1 | Access stays Superadmin, Admin, User; roles are labels for audiences and assignment |
-| Groups (existing users or spreadsheet), group workspace | 9.2 | Missing | 1 | |
-| Mail templates | 9.5 | Missing | 1 | |
-| Announcement composer: scope, sender, CC, BCC, de-duplication, data-file merge, template, designer, attachment, unsubscribe | FR-ANN-01..05, 11.1 | Partial | 1 | Mailing-list campaigns exist |
-| Announcements list, resend, delivery report | 10.1 | Missing | 1 | Opens and clicks tracked; bounces depend on the mail provider |
+| Roles as audiences (38 in Accubate) | 2.3 | Have | 1 | Access stays Superadmin, Admin, User; roles are labels for audiences and assignment |
+| Groups (existing users or spreadsheet), group workspace | 9.2 | Have | 1 | |
+| Mail templates | 9.5 | Have | 1 | |
+| Announcement composer: scope, sender, CC, BCC, de-duplication, data-file merge, template, designer, attachment, unsubscribe | FR-ANN-01..05, 11.1 | Have | 1 | |
+| Announcements list, resend, delivery report | 10.1 | Have | 1 | Opens and clicks tracked; bounces depend on the mail provider |
 | Programs | 9.3 | Have | | |
-| Cohorts | 9.3 | Missing | 1 | |
+| Cohorts | 9.3 | Missing | 4 | Startup pipelines stand in for cohorts until then |
 | Pipelines with rounds | 5, 9.4 | Have | | Campaigns with rounds |
 | Change pipeline with search, status filter, favourites | 202 | Have | 2 | |
 | Round quick settings and automated round mails | 5.2 | Have | 2 | Five mails per round; "draft saved" mail not built (forms have no drafts) |
@@ -28,9 +28,9 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Filters on system fields and form answers, edit columns | FR-APP-06, 07 | Have | 2 | Single-choice answers, up to six filters |
 | Application record: journey, documents, evaluations, announcements, comments with visibility | FR-REC-01..05 | Have | 2 | |
 | Meetings, analytics, marketing link visits, payments, document builder, mail log, edit requests | 5.5 | Partial | 2 | All but application payments (phase 4, with Razorpay keys) |
-| Startup pipelines, tasks with checklist, milestones, inline status | FR-STU-01..04 | Missing | 3 | |
-| Startup profile completion, documentation checklist, engagements, help tickets | 6.1 | Partial | 3 | Directory profile exists |
-| Mentoring relationships, meetings, mentors, mentees, feedback, analytics | FR-MEN-01..05 | Missing | 3 | |
+| Startup pipelines, tasks with checklist, milestones, inline status | FR-STU-01..04 | Have | 3 | List and grid, status chips, bulk status, move, tags, freeze and unfreeze scope |
+| Startup profile completion, documentation checklist, engagements, help tickets | 6.1 | Have | 3 | Also fundings (nominations, recipients), connect requests, evaluations, analytics, announcement log; founders act from the portal |
+| Mentoring relationships, meetings, mentors, mentees, feedback, analytics | FR-MEN-01..05 | Have | 3 | Anchor and one-time; founders request meetings and rate them, mentors confirm and complete them from the portal |
 | Events: card list, map link, attendee limit | FR-EVT-01..03 | Partial | 4 | Tickets, payments, check-in exist |
 | Events: category, banner, visibility, external link, approval, time zone | FR-EVT-01, 04 | Missing | 4 | |
 | Learning: sessions, courses, library | 8.2 | Missing | 4 | |
@@ -40,7 +40,7 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Setup hub, site settings, site usage, login history, calendar | 9, 9.6 | Partial | 4 | Access and audit exist |
 | Tools: noticeboard, survey, grievances, documents, resources, mappings, accounting, invoices | 10.2 | Missing | 4 | Surveys exist as forms |
 | Export to Excel, print to PDF | NFR-11 | Have | 2 | .xlsx and CSV; print uses the browser's Save as PDF |
-| MFA for all users | NFR-02 | Not needed | | Sign-in is Microsoft, Google or a one-time email code |
+| MFA for all users | NFR-02 | Not needed | | Sign-in is email and password, Microsoft, Google, or a one-time email code |
 
 ## Outliers carried from the SRS
 
@@ -52,3 +52,8 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 - Reject and withdraw keep the application in its round with a status, so reports still show where it stopped.
 - Automated mails reach applicants by email only once the mail sender is connected; until then they get an in-app notification only.
 - Link visits count every load of an application link, including reloads; they are a trend, not unique visitors.
+- Startup documents use six SRS categories with fixed document types (General per FIG. 25a; the other five lists are onenasscom's choice, since the SRS shows only General). Uploads are capped at 10 MB.
+- Profile completion counts the cohort's profile fields and the six General documents equally.
+- Team members beyond the founder (the record's applicant) are not modelled; a startup has one portal account.
+- Grievances (as opposed to help tickets) and the public support form remain phase 4; they will reuse the tickets table.
+- Feedback reminders are in-app notifications to everyone on a completed meeting who has not rated it.

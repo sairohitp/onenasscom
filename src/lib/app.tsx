@@ -13,7 +13,8 @@ export type Field = { id: string; key: string; label: string; type: string; opti
 export type Item = {
   id: string; space_id: string; seq: number; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null;
   due_date: string | null; archived: number; created_at: number; updated_at: number; applicant_id?: string | null; score?: { avg: number; n: number };
-  status?: 'active' | 'rejected' | 'withdrawn' | 'onboarded'; tags?: string[]; edit_until?: number | null;
+  status?: 'active' | 'rejected' | 'withdrawn' | 'onboarded' | 'graduated' | 'dropped' | 'closed'; tags?: string[]; edit_until?: number | null;
+  milestones?: { done: number; total: number }; scope_frozen?: number; source_item_id?: string | null;
 };
 export type Program = { id: string; name: string; short: string; description: string; lead_id: string | null };
 export type User = { id: string; name: string; email: string; role: string };

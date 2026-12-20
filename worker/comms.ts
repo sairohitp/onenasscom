@@ -444,7 +444,9 @@ const taskRow = (t: any) => ({ ...t, checklist: parse(t.checklist) });
 on('GET', '/api/me/tasks', async ({ env, req, user }) => {
   const p = new URL(req.url).searchParams, scope = p.get('scope'), status = p.get('status'), item = p.get('item'), q = str(p.get('q'), 100);
   const where: string[] = [], args: unknown[] = [];
+  const space = p.get('space');
   if (item && isStaff(user)) { where.push('t.item_id = ?'); args.push(str(item, 40)); }
+  else if (space && isStaff(user)) { await requireSpace(env, user, str(space, 40), 'view'); where.push('t.item_id IN (SELECT id FROM items WHERE space_id = ?)'); args.push(str(space, 40)); }
   else if (scope === 'assigned') { where.push('t.assignee_id = ?'); args.push(user.id); }
   else if (scope === 'created') { where.push('t.created_by = ?'); args.push(user.id); }
   else { where.push('(t.assignee_id = ? OR t.created_by = ?)'); args.push(user.id, user.id); }
@@ -506,6 +508,15 @@ on('POST', '/api/files', async ({ env, req, user }) => {
   const kind = p.get('owner') || '';
   if (!OWNER_KINDS.includes(kind)) throw new HttpError(400, 'Unknown file owner');
   if (!isStaff(user) && kind !== 'item') throw new HttpError(403, 'Not available');
+  const ownerId = str(p.get('owner_id'), 40) || null;
+  if (kind === 'item') {
+    // A record's files: its founder or applicant, or staff who can edit the record's space.
+    if (!ownerId) throw new HttpError(400, 'Choose the record');
+    const it = await env.DB.prepare('SELECT space_id, applicant_id FROM items WHERE id = ?').bind(ownerId).first<any>();
+    if (!it) throw new HttpError(404, 'Record not found');
+    if (isStaff(user)) await requireSpace(env, user, it.space_id, 'edit');
+    else if (it.applicant_id !== user.id) throw new HttpError(404, 'Record not found');
+  }
   const size = Number(req.headers.get('content-length') || 0);
   if (!size) throw new HttpError(400, 'The file is empty');
   if (size > MAX_FILE) throw new HttpError(413, 'Files can be up to 10 MB');
@@ -513,13 +524,16 @@ on('POST', '/api/files', async ({ env, req, user }) => {
   const type = (req.headers.get('content-type') || 'application/octet-stream').slice(0, 100);
   await env.FILES.put(id, req.body, { httpMetadata: { contentType: type } });
   await env.DB.prepare('INSERT INTO files (id,name,type,size,owner_kind,owner_id,folder,uploaded_by,at) VALUES (?,?,?,?,?,?,?,?,?)')
-    .bind(id, name, type, size, kind, str(p.get('owner_id'), 40) || null, str(p.get('folder'), 120), user.id, now()).run();
+    .bind(id, name, type, size, kind, ownerId, str(p.get('folder'), 120), user.id, now()).run();
   return json({ id, name, size, type });
 });
 
 on('GET', '/api/files/:id', async ({ env, user, params: [id] }) => {
   const f = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(id).first<any>();
-  if (!f || (!isStaff(user) && f.uploaded_by !== user.id)) throw new HttpError(404, 'File not found');
+  // Applicants read their own uploads, and every file on a record they are the applicant or founder of.
+  const own = f && (isStaff(user) || f.uploaded_by === user.id
+    || (f.owner_kind === 'item' && await env.DB.prepare('SELECT 1 FROM items WHERE id = ? AND applicant_id = ?').bind(f.owner_id, user.id).first()));
+  if (!own) throw new HttpError(404, 'File not found');
   const obj = env.FILES && await env.FILES.get(id);
   if (!obj) throw new HttpError(404, 'File not found');
   return new Response(obj.body, { headers: { 'content-type': f.type, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, max-age=0' } });

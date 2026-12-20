@@ -140,7 +140,7 @@ export function EvaluatorsDialog({ title, initial = [], busy, onClose, onSave }:
 
 function OnboardDialog({ space, count, busy, onClose, onSave }: { space: Space; count: number; busy: boolean; onClose: () => void; onSave: (target: string) => void }) {
   const { boot } = useApp();
-  const targets = boot.spaces.filter(s => s.id !== space.id && s.role !== 'campaign' && (s.kind === 'tracker' || s.kind === 'program') && s.level !== 'view');
+  const targets = boot.spaces.filter(s => s.id !== space.id && s.role === 'cohort' && s.level !== 'view');
   const [target, setTarget] = useState('');
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Onboard into a startup pipeline" description={`${plural(count, 'application')} are copied with their answers and marked onboarded here. Withdrawn ones are skipped.`} className="sm:max-w-md">
@@ -148,7 +148,7 @@ function OnboardDialog({ space, count, busy, onClose, onSave }: { space: Space; 
         <Field><FieldLabel htmlFor="ob-t">Pipeline</FieldLabel>
           <Select value={target} onValueChange={setTarget}><SelectTrigger id="ob-t" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
             <SelectContent>{targets.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-          {!targets.length && <FieldDescription>No startup pipeline exists yet. Create one under Programs first.</FieldDescription>}
+          {!targets.length && <FieldDescription>No startup pipeline exists yet. Open a program and choose Startup pipeline.</FieldDescription>}
         </Field>
         <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => onSave(target)}>{busy && <Spinner />} Onboard</Button></div>
       </FieldGroup>
@@ -330,9 +330,10 @@ export function PipelineAnalytics({ space, stages }: { space: Space; stages: Sta
 
 // ------------------------------------------------------------------------------------------- meetings, edit requests, mail log
 
-type Meeting = { id: string; item_id: string; item_title?: string; title: string; starts_at: number; minutes: number; link: string; notes: string; user_name: string | null };
+type Meeting = { id: string; item_id: string; item_title?: string; title: string; starts_at: number; minutes: number; link: string; notes: string; user_name: string | null; status?: string };
+const MEETING_STATUS: Record<string, string> = { scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled', not_happened: 'Not happened' };
 
-function MeetingRow({ m, onRemove, onOpen }: { m: Meeting; onRemove?: () => void; onOpen?: () => void }) {
+function MeetingRow({ m, onRemove, onOpen, onStatus }: { m: Meeting; onRemove?: () => void; onOpen?: () => void; onStatus?: (s: string) => void }) {
   return (
     <li className="flex flex-wrap items-start gap-3 px-3 py-2 text-sm">
       <div className="min-w-0 flex-1">
@@ -340,22 +341,29 @@ function MeetingRow({ m, onRemove, onOpen }: { m: Meeting; onRemove?: () => void
         <p className="text-xs text-muted-foreground">{dateTime(m.starts_at)}, {m.minutes} minutes{m.user_name ? `, set by ${m.user_name}` : ''}</p>
         {m.notes && <p className="mt-1 text-xs whitespace-pre-line text-muted-foreground">{m.notes}</p>}
       </div>
+      {onStatus && <Select value={m.status ?? 'scheduled'} onValueChange={onStatus}><SelectTrigger size="sm" className="h-7 w-36" aria-label="Meeting status"><SelectValue /></SelectTrigger>
+        <SelectContent>{Object.entries(MEETING_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>}
       {m.link && <Button variant="outline" size="sm" asChild><a href={m.link} target="_blank" rel="noopener noreferrer">Join</a></Button>}
       {onRemove && <Button variant="ghost" size="icon-sm" aria-label="Remove meeting" onClick={onRemove}><Trash2 /></Button>}
     </li>
   );
 }
 
-export function PipelineMeetings({ space, onOpen }: { space: Space; onOpen: (itemId: string) => void }) {
+/** Meetings across a pipeline. With `statuses` (startup pipelines) the chips follow the meeting's status and each row can change it. */
+export function PipelineMeetings({ space, onOpen, statuses }: { space: Space; onOpen: (itemId: string) => void; statuses?: boolean }) {
   const [when, setWhen] = useState('upcoming');
-  const src = useCursor<Meeting>(`/api/spaces/${space.id}/meetings?when=${when}`, { pageSize: 50 });
+  const q = when === 'upcoming' || when === 'past' ? `when=${when}` : `status=${when}`;
+  const src = useCursor<Meeting>(`/api/spaces/${space.id}/meetings?${q}`, { pageSize: 50 });
+  const setStatus = (m: Meeting, s: string) => put(`/api/meetings/${m.id}/status`, { status: s }).then(() => { ok('Meeting updated'); src.reload(); }).catch(fail);
   return (
     <div className="flex max-w-3xl flex-col gap-3">
       <ToggleGroup type="single" variant="outline" size="sm" value={when} onValueChange={v => v && setWhen(v)} aria-label="When" className="self-start">
-        <ToggleGroupItem value="upcoming">Upcoming</ToggleGroupItem><ToggleGroupItem value="past">Past</ToggleGroupItem>
+        <ToggleGroupItem value="upcoming">Upcoming</ToggleGroupItem>
+        {statuses ? <><ToggleGroupItem value="completed">Completed</ToggleGroupItem><ToggleGroupItem value="cancelled">Cancelled</ToggleGroupItem><ToggleGroupItem value="not_happened">Not happened</ToggleGroupItem><ToggleGroupItem value="past">All past</ToggleGroupItem></>
+          : <ToggleGroupItem value="past">Past</ToggleGroupItem>}
       </ToggleGroup>
-      {!src.rows.length && !src.loading ? <Empty className="border"><EmptyHeader><EmptyTitle>No {when} meetings</EmptyTitle><EmptyDescription>Schedule one from an application's Meetings tab.</EmptyDescription></EmptyHeader></Empty>
-        : <ul className="divide-y rounded-lg border">{src.rows.map(m => <MeetingRow key={m.id} m={m} onOpen={() => onOpen(m.item_id)} />)}</ul>}
+      {!src.rows.length && !src.loading ? <Empty className="border"><EmptyHeader><EmptyTitle>No meetings here</EmptyTitle><EmptyDescription>Schedule one from a record's Meetings tab.</EmptyDescription></EmptyHeader></Empty>
+        : <ul className="divide-y rounded-lg border">{src.rows.map(m => <MeetingRow key={m.id} m={m} onOpen={() => onOpen(m.item_id)} onStatus={statuses && space.level !== 'view' ? s => setStatus(m, s) : undefined} />)}</ul>}
       <LoadMore source={src} />
     </div>
   );

@@ -15,10 +15,11 @@ import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { DatePicker, Editor } from '@/components/app/fields';
+import { DatePicker, Editor, Value } from '@/components/app/fields';
 import { Activity, type HistoryRow } from '@/components/app/profile';
 import { useConfirm } from '@/components/app/states';
 import { RecordComments, RecordDocuments, RecordEvaluators, RecordMails, RecordMeetings, RecordStatus, usePipelineDetail } from '@/components/app/pipeline';
+import { DocChecklist, Engagements, Milestones, StartupSummary, Tickets, type StartupInfo } from '@/components/app/startups';
 
 type Evaluation = { id: string; user_id: string; user_name: string; stage_id: string; stage_name: string; scores: Record<string, number>; total: number; comment: string; at: number };
 type Detail = {
@@ -41,9 +42,10 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
   const load = useCallback(() => api<Detail>(`/api/items/${id}`).then(setD).catch(e => { fail(e); onClose(); }), [id]);
   useEffect(() => { setD(null); load(); }, [load]);
   useEffect(() => { if (version) load(); }, [version]);
-  const pipeline = space.role === 'campaign';
+  const pipeline = space.role === 'campaign', cohort = space.role === 'cohort';
   const [pv, setPv] = useState(0);
-  const [pd, reloadPd] = usePipelineDetail(id, pipeline, version + pv);
+  const [pd, reloadPd] = usePipelineDetail(id, pipeline || cohort, version + pv);
+  const [st, reloadSt] = useStartupMaybe(id, cohort, version + pv);
   const changed = () => { setPv(v => v + 1); load(); api<Detail>(`/api/items/${id}`).then(f => onChanged(f.item)).catch(() => undefined); };
 
   const can = d?.level === 'edit' || d?.level === 'manage';
@@ -84,7 +86,7 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
 
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose(); }}>
-      <SheetContent className={cn("w-full gap-0 p-0", space.role === "campaign" ? "sm:max-w-2xl" : "sm:max-w-xl")}>
+      <SheetContent className={cn("w-full gap-0 p-0", space.role === "campaign" || space.role === "cohort" ? "sm:max-w-2xl" : "sm:max-w-xl")}>
         {!d ? (
           <div className="space-y-4 p-6" aria-busy="true">
             <SheetTitle className="sr-only">Loading record</SheetTitle>
@@ -101,18 +103,22 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
               onBlur={e => { const t = e.currentTarget.value.trim(); if (t && t !== d.item.title) save({ title: t }); }} />
           </SheetHeader>
 
-          <Tabs defaultValue="details" className="min-h-0 flex-1 gap-0">
+          <Tabs defaultValue={new URLSearchParams(location.search).get('tab') || 'details'} className="min-h-0 flex-1 gap-0">
             <TabsList className="mx-4 mt-3 max-w-[calc(100%-2rem)] justify-start overflow-x-auto">
-              <TabsTrigger value="details">Details</TabsTrigger>
+              <TabsTrigger value="details">{cohort ? 'Company profile' : 'Details'}</TabsTrigger>
+              {cohort && <><TabsTrigger value="docs">Documentation</TabsTrigger>{st?.source && <TabsTrigger value="application">Application</TabsTrigger>}
+                <TabsTrigger value="comments">Comments{pd?.comments.length ? ` (${pd.comments.length})` : ''}</TabsTrigger><TabsTrigger value="engagements">Engagements</TabsTrigger>
+                <TabsTrigger value="help">Help</TabsTrigger><TabsTrigger value="milestones">Milestones</TabsTrigger><TabsTrigger value="meetings">Meetings</TabsTrigger><TabsTrigger value="mails">Mails</TabsTrigger></>}
               {space.kind === 'program' && criteria.length > 0 && <TabsTrigger value="evaluation">Evaluation</TabsTrigger>}
               {pipeline && <><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="comments">Comments{pd?.comments.length ? ` (${pd.comments.length})` : ''}</TabsTrigger>
                 <TabsTrigger value="mails">Mails</TabsTrigger><TabsTrigger value="meetings">Meetings</TabsTrigger></>}
-              <TabsTrigger value="activity">{pipeline ? 'Journey' : 'Activity'}</TabsTrigger>
+              <TabsTrigger value="activity">{pipeline ? 'Journey' : cohort ? 'History' : 'Activity'}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="details" className="min-h-0 overflow-y-auto p-4">
               <FieldGroup className="gap-5">
                 {pipeline && pd && <RecordStatus space={space} id={id} d={pd} can={can} onChanged={changed} />}
+                {cohort && st && <StartupSummary d={st} id={id} can={can} onChanged={() => { reloadSt(); changed(); }} />}
                 {!hideStages && (
                   <Field>
                     <FieldLabel htmlFor="r-stage">{stageWord}</FieldLabel>
@@ -173,6 +179,16 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
               </TabsContent>
             )}
 
+            {cohort && <>
+              <TabsContent value="docs" className="min-h-0 overflow-y-auto p-4">{st && <DocChecklist id={id} docTypes={st.docTypes} can={can} />}</TabsContent>
+              <TabsContent value="application" className="min-h-0 overflow-y-auto p-4">{st?.source && <SourceApplication source={st.source} />}</TabsContent>
+              <TabsContent value="comments" className="min-h-0 overflow-y-auto p-4">{pd && <RecordComments id={id} d={pd} onChanged={reloadPd} />}</TabsContent>
+              <TabsContent value="engagements" className="min-h-0 overflow-y-auto p-4">{st && <Engagements d={st} />}</TabsContent>
+              <TabsContent value="help" className="min-h-0 overflow-y-auto p-4"><Tickets id={id} /></TabsContent>
+              <TabsContent value="milestones" className="min-h-0 overflow-y-auto p-4"><Milestones id={id} can={can} /></TabsContent>
+              <TabsContent value="meetings" className="min-h-0 overflow-y-auto p-4">{pd && <RecordMeetings id={id} d={pd} can={can} onChanged={reloadPd} />}</TabsContent>
+              <TabsContent value="mails" className="min-h-0 overflow-y-auto p-4">{pd && <RecordMails d={pd} />}</TabsContent>
+            </>}
             {pipeline && <>
               <TabsContent value="documents" className="min-h-0 overflow-y-auto p-4">{pd && <RecordDocuments id={id} d={pd} can={can} onChanged={reloadPd} />}</TabsContent>
               <TabsContent value="comments" className="min-h-0 overflow-y-auto p-4">{pd && <RecordComments id={id} d={pd} onChanged={reloadPd} />}</TabsContent>
@@ -255,3 +271,29 @@ function Scores({ id, criteria, evals, stage, meId, can, onSaved }: {
     </div>
   );
 }
+
+function useStartupMaybe(id: string, on: boolean, version: number): [StartupInfo | null, () => void] {
+  const [d, setD] = useState<StartupInfo | null>(null);
+  const load = useCallback(() => { if (on) api<StartupInfo>(`/api/items/${id}/startup`).then(setD).catch(() => undefined); }, [id, on]);
+  useEffect(() => { load(); }, [load, version]);
+  return [d, load];
+}
+
+/** The answers the startup gave in the application it was onboarded from. */
+function SourceApplication({ source }: { source: NonNullable<StartupInfo['source']> }) {
+  const { boot } = useApp();
+  const [d, setD] = useState<Detail | null>(null);
+  useEffect(() => { api<Detail>(`/api/items/${source.id}`).then(setD).catch(() => setD(null)); }, [source.id]);
+  const to = `/campaigns/${source.space_id}?item=${source.id}`;
+  return (
+    <div className="flex flex-col gap-3">
+      <p>Onboarded from <a href={to} onClick={e => linkClick(e, to)} className="text-primary underline-offset-4 hover:underline">{source.title} in {source.space_name}</a>.</p>
+      {!d ? <Skeleton className="h-40 w-full" /> : (
+        <dl className="divide-y rounded-lg border">{d.fields.filter(f => d.item.data[f.key] != null && d.item.data[f.key] !== '').map(f => (
+          <div key={f.id} className="grid gap-1 px-3 py-2 sm:grid-cols-3"><dt className="text-muted-foreground">{f.label}</dt><dd className="sm:col-span-2"><Value f={f} v={d.item.data[f.key]} refs={d.refs} users={boot.users} /></dd></div>
+        ))}</dl>
+      )}
+    </div>
+  );
+}
+

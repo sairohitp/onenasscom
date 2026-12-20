@@ -25,6 +25,8 @@ const Person = lazy(() => import('@/pages/person'));
 const Teams = lazy(() => import('@/pages/teams'));
 const Programs = lazy(() => import('@/pages/programs'));
 const Campaigns = lazy(() => import('@/pages/campaigns'));
+const Startups = lazy(() => import('@/pages/startups'));
+const Mentoring = lazy(() => import('@/pages/mentoring'));
 const Forms = lazy(() => import('@/pages/forms'));
 const Events = lazy(() => import('@/pages/events'));
 const SpacePage = lazy(() => import('@/pages/space'));
@@ -87,6 +89,8 @@ function App() {
   else if (path === '/teams') page = <Teams />;
   else if (path === '/programs' || path.startsWith('/programs/')) page = <Programs path={path} />;
   else if (path === '/campaigns' || path.startsWith('/campaigns/')) page = <Campaigns path={path} />;
+  else if (path === '/startups' || path.startsWith('/startups/')) page = <Startups path={path} />;
+  else if (path === '/mentoring' || path.startsWith('/mentoring/')) page = <Mentoring path={path} />;
   else if (path === '/forms' || path.startsWith('/forms/')) page = <Forms path={path} />;
   else if (path === '/events' || path.startsWith('/events/')) page = <Events path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;

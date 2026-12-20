@@ -21,6 +21,9 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { PublicFrame } from '@/components/app/public-frame';
 import { SignIn } from '@/pages/login';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ConnectDialog, DocChecklist, Milestones, Tickets } from '@/components/app/startups';
+import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
 
 type Props = { page: 'portal' | 'apply'; me: Me | null; programKey?: string };
 export default function Portal({ page, me, programKey }: Props) {
@@ -74,6 +77,8 @@ function MyApplications({ me }: { me: Me }) {
   useEffect(() => { load(); document.title = 'My applications - onenasscom'; }, []);
   return (
     <PublicFrame me={me} narrow>
+      <MyStartups />
+      <MyMentoring />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
       {!apps ? <Skeleton className="h-40 w-full" /> : !apps.length ? (
         <Empty className="border"><EmptyHeader><EmptyTitle>No applications yet</EmptyTitle><EmptyDescription>Use the link a program shared with you, or pick an open call.</EmptyDescription></EmptyHeader>
@@ -162,6 +167,106 @@ function EditAnswers({ app, onClose, onDone }: { app: App; onClose: () => void; 
         {app.answers.map(a => <Field key={a.key}><FieldLabel htmlFor={`ea-${a.key}`}>{a.label}</FieldLabel>{input(a)}</Field>)}
         <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>Save answers</Button></div>
       </FieldGroup></form>
+    </ResponsiveDialog>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- founders and mentors
+
+type MyStartup = { id: string; title: string; status: string; scope_frozen: number; pipeline: string };
+const STATUS_LABEL: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
+
+/** A founder's onboarded startups (SRS 6.3): milestones, documents, help tickets and connect requests. */
+function MyStartups() {
+  const [d, setD] = useState<{ rows: MyStartup[]; docTypes: Record<string, string[]> } | null>(null);
+  const [connect, setConnect] = useState<string | null>(null);
+  useEffect(() => { api<NonNullable<typeof d>>('/api/portal/startups').then(setD).catch(fail); }, []);
+  if (!d?.rows.length) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight">Your startup</h1>
+      {d.rows.map(s => (
+        <Card key={s.id}>
+          <CardHeader><CardTitle>{s.title}</CardTitle><CardDescription>{s.pipeline}</CardDescription>
+            <CardAction><Badge variant="secondary" className="font-normal">{STATUS_LABEL[s.status] ?? s.status}</Badge></CardAction></CardHeader>
+          <CardContent>
+            <Tabs defaultValue="milestones" className="gap-3">
+              <TabsList className="flex-wrap"><TabsTrigger value="milestones">Milestones</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="help">Help</TabsTrigger></TabsList>
+              <TabsContent value="milestones"><Milestones id={s.id} can /></TabsContent>
+              <TabsContent value="documents"><DocChecklist id={s.id} docTypes={d.docTypes} can /></TabsContent>
+              <TabsContent value="help"><Tickets id={s.id} /></TabsContent>
+            </Tabs>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => setConnect(s.id)}>Ask for a mentor, investor or market connect</Button>
+          </CardContent>
+        </Card>
+      ))}
+      {connect && <ConnectDialog itemId={connect} onClose={() => setConnect(null)} />}
+    </section>
+  );
+}
+
+type MyRel = Relationship & { as: 'mentor' | 'mentee'; schedule: MentoringMeeting[] };
+
+/** Mentoring relationships the person is part of, as a mentor or a founder (SRS 7). */
+function MyMentoring() {
+  const [rows, setRows] = useState<MyRel[] | null>(null);
+  const [wall, setWall] = useState<MyRel | null>(null);
+  const [meeting, setMeeting] = useState<{ rel: MyRel; m?: MentoringMeeting } | null>(null);
+  const [rate, setRate] = useState<MentoringMeeting | null>(null);
+  const load = () => api<{ rows: MyRel[] }>('/api/portal/mentoring').then(r => setRows(r.rows)).catch(fail);
+  useEffect(() => { load(); }, []);
+  const setStatus = (m: MentoringMeeting, status: string) => patch(`/api/mentoring-meetings/${m.id}`, { status }).then(load).catch(fail);
+  if (!rows?.length) return null;
+  return (
+    <section className="flex flex-col gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight">Mentoring</h1>
+      {rows.map(r => (
+        <Card key={r.id}>
+          <CardHeader>
+            <CardTitle>{r.as === 'mentor' ? r.mentees.map(m => m.title).join(', ') : r.mentor_name}</CardTitle>
+            <CardDescription>{r.as === 'mentor' ? 'You are the mentor' : 'Your mentor'}, {r.kind === 'anchor' ? 'anchor mentoring' : 'one-time meeting'}</CardDescription>
+            <CardAction><Badge variant="outline" className="font-normal">{REL_STATUS[r.status]}</Badge></CardAction>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            {r.schedule.length ? <ul className="divide-y rounded-lg border">{r.schedule.map(m => (
+              <li key={m.id} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <div className="min-w-0 flex-1"><p className="font-medium">{m.title}</p>
+                  <p className="text-muted-foreground">{m.starts_at ? `${dateTime(m.starts_at)}, ${m.minutes} min` : 'Time to be confirmed'}. {MEET_STATUS[m.status]}</p>
+                  {m.link && m.status === 'upcoming' && <a className="text-primary underline-offset-4 hover:underline" href={m.link} target="_blank" rel="noreferrer">Join link</a>}</div>
+                {m.status === 'completed' && (m.my_rating ? <Stars n={m.my_rating} /> : <Button size="sm" variant="outline" onClick={() => setRate(m)}>Give feedback</Button>)}
+                {r.as === 'mentor' && m.status === 'requested' && <><Button size="sm" variant="outline" onClick={() => setStatus(m, 'cancelled')}>Decline</Button><Button size="sm" onClick={() => setMeeting({ rel: r, m })}>Set time and confirm</Button></>}
+                {r.as === 'mentor' && m.status === 'upcoming' && <><Button size="sm" variant="outline" onClick={() => setStatus(m, 'not_happened')}>Did not happen</Button><Button size="sm" variant="outline" onClick={() => setStatus(m, 'completed')}>Mark completed</Button></>}
+                {r.as === 'mentee' && m.status === 'requested' && m.requested_by && <Button size="sm" variant="ghost" onClick={() => setStatus(m, 'cancelled')}>Withdraw request</Button>}
+              </li>
+            ))}</ul> : <p className="text-muted-foreground">No meetings yet.</p>}
+            <div className="flex flex-wrap gap-2">
+              {r.status === 'ongoing' && <Button size="sm" onClick={() => setMeeting({ rel: r })}>{r.as === 'mentor' ? 'Schedule a meeting' : 'Request a meeting'}</Button>}
+              <Button size="sm" variant="outline" onClick={() => setWall(r)}>Wall</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+      {wall && <WallDialog rel={wall} onClose={() => setWall(null)} />}
+      {meeting && <MeetingDialog relId={meeting.rel.id} meeting={meeting.m} request={!meeting.m && meeting.rel.as === 'mentee'} onClose={() => setMeeting(null)} onSaved={() => { setMeeting(null); load(); }} />}
+      {rate && <RateMeeting meeting={rate} onClose={() => setRate(null)} onDone={() => { setRate(null); load(); }} />}
+    </section>
+  );
+}
+
+function RateMeeting({ meeting, onClose, onDone }: { meeting: MentoringMeeting; onClose: () => void; onDone: () => void }) {
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const send = async () => { setBusy(true); try { await post(`/api/mentoring-meetings/${meeting.id}/feedback`, { rating, comment }); ok('Thank you for the feedback'); onDone(); } catch (e) { fail(e); setBusy(false); } };
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="How was the meeting?" description={meeting.title} className="sm:max-w-md">
+      <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+        <div role="radiogroup" aria-label="Rating" className="flex gap-1">{[1, 2, 3, 4, 5].map(n => (
+          <Button key={n} type="button" role="radio" aria-checked={rating === n} variant={rating >= n ? 'default' : 'outline'} size="icon-sm" onClick={() => setRating(n)}>{n}</Button>
+        ))}</div>
+        <Field><FieldLabel htmlFor="rt-c">Comment</FieldLabel><Textarea id="rt-c" rows={3} value={comment} onChange={e => setComment(e.target.value)} /></Field>
+        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !rating} onClick={send}>Send</Button></div>
+      </div>
     </ResponsiveDialog>
   );
 }

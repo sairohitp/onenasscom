@@ -167,6 +167,29 @@ export const TASKS_TEMPLATE: Template = {
 
 /** A new campaign (pipeline) for a program: rounds as stages, the application form fields, scoring criteria. */
 export const campaignTemplate = (name: string): Template => ({ ...challenge('campaign', name, 'CMP', false), section: 'campaigns' });
+/** A startup pipeline (SRS 6): one record per onboarded startup, linked to its directory profile; status instead of stages. */
+const STARTUP = { target: 'organizations', kind: 'startup', multiple: false };
+export const cohortTemplate = (name: string): Template => ({
+  id: 'cohort', section: 'startups', name, key: 'STP', kind: 'program', icon: 'rocket', color: 'gray',
+  description: 'Startups onboarded into this pipeline, with their milestones, documents, fundings, meetings and mentoring.',
+  stages: [['Onboarded', 'gray', 'active']],
+  fields: [
+    ['Startup', 'link', STARTUP, 'r'], ['Founder name', 'text', {}, 'c'], ['Email', 'email', {}, 'c'], ['Phone', 'phone'],
+    ['Onboarding date', 'date', {}, 'c'], ['Expected graduation date', 'date'],
+    ['Company description', 'longtext'], ['Domain and sectors', 'text'], ['Keywords', 'text'],
+    ['Stage of startup', 'select', sel(['Ideation', 'Validation', 'Early traction', 'Scaling'])],
+    ['Legal status', 'select', sel(['Private limited', 'LLP', 'Partnership', 'Sole proprietorship', 'Not registered'])],
+    ['Revenue model', 'select', sel(['B2B', 'B2C', 'B2B2C', 'B2G', 'Marketplace'])],
+    ['Operation type', 'select', sel(['Product', 'Service', 'Product and service'])],
+    ['Market type', 'select', sel(['Domestic', 'International', 'Both'])],
+    ['Date of registration', 'date'], ['Women founders', 'checkbox'],
+    ['TRL', 'select', sel(['TRL 1-2', 'TRL 3-4', 'TRL 5-6', 'TRL 7-8', 'TRL 9'])],
+    ['Revenue generated', 'checkbox'], ['Revenue amount', 'text'],
+    ['Funding stage', 'select', sel(['Bootstrapped', 'Pre-seed', 'Seed', 'Series A', 'Series B or later', 'Grant funded'])],
+    ['Team size', 'select', sel(['0-10', '10-25', '25-50', '50+'])], ['Website', 'url'], ['LinkedIn', 'url'], ['Address', 'longtext'],
+  ],
+  settings: { titleLabel: 'Startup', titleFrom: ['startup'], hideStages: true, listOnly: true },
+});
 export const trackerTemplate = (name: string): Template => ({
   id: 'tracker', section: 'trackers', name, key: 'TRK', kind: 'tracker', icon: 'layers', color: 'gray', description: '',
   stages: [['Open', 'gray', 'open'], ['In progress', 'gray', 'active'], ['Done', 'gray', 'done']], fields: [['Notes', 'longtext']],
@@ -189,7 +212,8 @@ export async function createFromTemplate(env: Env, t: Template, o: { name?: stri
     env.DB.prepare('INSERT INTO stages (id,space_id,name,color,kind,public_label,position) VALUES (?,?,?,?,?,?,?)').bind(uid(), spaceId, name, color, kind, pub ?? name, i)));
   t.fields.forEach(([label, type, opts = {}, flags = ''], i) => {
     let ty = type, op: Record<string, unknown> = opts;
-    if (type === 'link') {
+    if (type === 'link' && opts.target === 'organizations') { /* directory link: kept as is */ }
+    else if (type === 'link') {
       const target = byKey[opts.space as string];
       if (target) op = { ...opts, space: target }; else { ty = 'text'; op = {}; }   // no target space yet: keep as plain text
     }

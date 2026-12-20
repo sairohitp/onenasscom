@@ -1,5 +1,5 @@
 import { isAdmin, isStaff, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
-import { itemWithSpace, loadFields, loadStages, notify } from './api';
+import { itemWithSpace, linkStatements, loadFields, loadStages, notify } from './api';
 import { fill, notifyUsers } from './comms';
 import { cleanData } from './fields';
 import { mailConfigured } from './mail';
@@ -12,7 +12,9 @@ import { audit, body, EMAIL_RE, Env, HttpError, json, now, randomToken, uid } fr
  * A round is a stage of a campaign space; an application is an item with a status beside its round.
  */
 
-export const STATUSES = ['active', 'rejected', 'withdrawn', 'onboarded'] as const;
+export const STATUSES = ['active', 'rejected', 'withdrawn', 'onboarded', 'graduated', 'dropped', 'closed'] as const;
+/** Startup pipelines (role cohort) use these instead of the application statuses. */
+export const STARTUP_STATUSES = ['active', 'graduated', 'dropped', 'closed'] as const;
 export const MAIL_KINDS = ['promotion', 'rejection', 'withdraw', 'edit_access', 'submission'] as const;
 type MailKind = typeof MAIL_KINDS[number];
 const DAY = 86_400_000;
@@ -150,6 +152,18 @@ export async function pipelineBulk(env: Env, req: Request, user: User, space: an
     result = { changed: items.length };
   } else if (b.action === 'onboard') {
     result = await onboard(env, user, space, items, str(b.target, 40));
+  } else if (b.action === 'status' && space.role === 'cohort') {
+    const status = str(b.status, 20);
+    if (!(STARTUP_STATUSES as readonly string[]).includes(status)) throw new HttpError(400, 'Unknown status');
+    for (const i of items.filter(x => x.status !== status)) stmts.push(hist(i.id, 'status', i.status, status), env.DB.prepare('UPDATE items SET status = ?, updated_at = ? WHERE id = ?').bind(status, t, i.id));
+    if (stmts.length) await env.DB.batch(stmts);
+    result = { changed: stmts.length / 2 };
+  } else if ((b.action === 'freeze' || b.action === 'unfreeze') && space.role === 'cohort') {
+    const v = b.action === 'freeze' ? 1 : 0;
+    await env.DB.batch(items.flatMap(i => [hist(i.id, 'milestone scope', v ? 'open' : 'frozen', v ? 'frozen' : 'open'), env.DB.prepare('UPDATE items SET scope_frozen = ?, updated_at = ? WHERE id = ?').bind(v, t, i.id)]));
+    result = { changed: items.length };
+  } else if (b.action === 'transfer' && space.role === 'cohort') {
+    result = await transfer(env, user, space, items, str(b.target, 40));
   } else throw new HttpError(400, 'Unknown action');
 
   await audit(env, req, user.id, `pipeline.${b.action}`, space.name, { count: ids.length });
@@ -166,11 +180,16 @@ async function onboard(env: Env, user: User, from: any, items: any[], targetId: 
   const t = now(), stmts: D1PreparedStatement[] = [];
   const list = items.filter(i => i.status !== 'onboarded' && i.status !== 'withdrawn');
   let seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + ? WHERE id = ? RETURNING seq').bind(list.length, to.id).first<any>())!.seq - list.length;
+  // Directory links (the startup's profile) travel with the record; links to other spaces and people do not.
+  const keep = fields.filter(f => (f.type !== 'link' || f.options?.target === 'organizations') && f.type !== 'user');
+  const today = new Date(t).toISOString().slice(0, 10);
   for (const i of list) {
-    const nid = uid(), data = cleanData(fields.filter(f => f.type !== 'link' && f.type !== 'user'), parse(i.data));
+    const nid = uid(), data = cleanData(keep, parse(i.data));
+    if (fields.some(f => f.key === 'onboarding_date') && !data.onboarding_date) data.onboarding_date = today;
     stmts.push(
-      env.DB.prepare('INSERT INTO items (id,space_id,seq,title,stage_id,data,position,applicant_id,tags,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-        .bind(nid, to.id, ++seq, i.title, first?.id ?? null, JSON.stringify(data), t, i.applicant_id, i.tags || '[]', user.id, t, t),
+      env.DB.prepare('INSERT INTO items (id,space_id,seq,title,stage_id,data,position,applicant_id,tags,source_item_id,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(nid, to.id, ++seq, i.title, first?.id ?? null, JSON.stringify(data), t, i.applicant_id, i.tags || '[]', i.id, user.id, t, t),
+      ...linkStatements(env, keep, nid, data),
       env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(nid, user.id, t, 'onboarded', JSON.stringify(from.name), JSON.stringify(i.title)),
       env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(i.id, user.id, t, 'status', JSON.stringify(i.status), JSON.stringify('onboarded')),
       env.DB.prepare("UPDATE items SET status = 'onboarded', updated_at = ? WHERE id = ?").bind(t, i.id),
@@ -179,6 +198,27 @@ async function onboard(env: Env, user: User, from: any, items: any[], targetId: 
   if (stmts.length) await env.DB.batch(stmts);
   await notify(env, to.id, { t: 'space' });
   return { changed: list.length, skipped: items.length - list.length, target: to.name };
+}
+
+/** Moves startups to another startup pipeline (SRS 6, Move): same record, its history, milestones and files go along. */
+async function transfer(env: Env, user: User, from: any, items: any[], targetId: string) {
+  const { space: to } = await requireSpace(env, user, targetId, 'edit');
+  if (to.role !== 'cohort' || to.id === from.id) throw new HttpError(400, 'Choose another startup pipeline');
+  const [fields, first] = [await loadFields(env, to.id), (await loadStages(env, to.id))[0]];
+  const t = now(), stmts: D1PreparedStatement[] = [];
+  let seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + ? WHERE id = ? RETURNING seq').bind(items.length, to.id).first<any>())!.seq - items.length;
+  for (const i of items) {
+    const data = cleanData(fields, parse(i.data));
+    stmts.push(
+      env.DB.prepare('UPDATE items SET space_id = ?, seq = ?, stage_id = ?, data = ?, updated_at = ? WHERE id = ?').bind(to.id, ++seq, first?.id ?? null, JSON.stringify(data), t, i.id),
+      env.DB.prepare('DELETE FROM links WHERE from_item = ?').bind(i.id),
+      ...linkStatements(env, fields, i.id, data),
+      env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(i.id, user.id, t, 'pipeline', JSON.stringify(from.name), JSON.stringify(to.name)),
+    );
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  await notify(env, to.id, { t: 'space' });
+  return { changed: items.length, target: to.name };
 }
 
 const cleanTags = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(x => str(x, 40)).filter(Boolean))].slice(0, 20);
@@ -286,14 +326,27 @@ on('DELETE', '/api/meetings/:id', async ({ env, user, params: [id] }) => {
 /** A pipeline's meetings, soonest first from today, then past ones (Meetings tab). */
 on('GET', '/api/spaces/:id/meetings', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
-  const p = new URL(req.url).searchParams, limit = pageSize(p, 50), after = decCursor(p.get('after')), past = p.get('when') === 'past', t = now() - DAY / 2;
-  const where = ['i.space_id = ?', past ? 'm.starts_at < ?' : 'm.starts_at >= ?'], args: unknown[] = [id, t];
+  const p = new URL(req.url).searchParams, limit = pageSize(p, 50), after = decCursor(p.get('after')), status = p.get('status') || '', t = now() - DAY / 2;
+  // Upcoming: scheduled and not yet past. A status filter (completed, cancelled, not happened) or "past" reads newest first.
+  const past = p.get('when') === 'past' || ['completed', 'cancelled', 'not_happened'].includes(status);
+  const where = ['i.space_id = ?', past ? 'm.starts_at < ?' : "m.starts_at >= ? AND m.status = 'scheduled'"], args: unknown[] = [id, ['completed', 'cancelled', 'not_happened'].includes(status) ? 8.64e15 : t];
+  if (['completed', 'cancelled', 'not_happened'].includes(status)) { where.push('m.status = ?'); args.push(status); }
   const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM meetings m JOIN items i ON i.id = m.item_id WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push(past ? '(m.starts_at < ? OR (m.starts_at = ? AND m.id > ?))' : '(m.starts_at > ? OR (m.starts_at = ? AND m.id > ?))'); args.push(after[0], after[0], after[1]); }
   const { results } = await env.DB.prepare(`SELECT m.*, i.title AS item_title, u.name AS user_name FROM meetings m JOIN items i ON i.id = m.item_id LEFT JOIN users u ON u.id = m.created_by
     WHERE ${where.join(' AND ')} ORDER BY m.starts_at ${past ? 'DESC' : 'ASC'}, m.id LIMIT ?`).bind(...args, limit + 1).all<any>();
   const rows = results.slice(0, limit), last = rows[rows.length - 1];
   return json({ rows, total, next: results.length > limit ? encCursor([last.starts_at, last.id]) : null });
+});
+
+on('PUT', '/api/meetings/:id/status', async ({ env, req, user, params: [id] }) => {
+  const m = await env.DB.prepare('SELECT item_id FROM meetings WHERE id = ?').bind(id).first<any>();
+  if (!m) throw new HttpError(404, 'Meeting not found');
+  await itemWithSpace(env, user, m.item_id, 'edit');
+  const status = str((await body(req)).status, 20);
+  if (!['scheduled', 'completed', 'cancelled', 'not_happened'].includes(status)) throw new HttpError(400, 'Unknown status');
+  await env.DB.prepare('UPDATE meetings SET status = ? WHERE id = ?').bind(status, id).run();
+  return json({ ok: true });
 });
 
 /** A record as a printable document: a template from Mail templates filled with the application's answers (document builder). */
