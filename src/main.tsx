@@ -1,100 +1,113 @@
-import { createContext, render } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
-import { api, ApiError, setCsrf } from './api';
-import { Me, navigate, Person, Program, Space, useLocation, useToasts } from './lib';
-import { Sidebar, Topbar } from './components/Sidebar';
-import { Home } from './components/Home';
-import { SpaceView } from './components/SpaceView';
-import { SpaceSettings } from './components/SpaceSettings';
-import { ImportWizard } from './components/ImportWizard';
-import { Campaigns } from './components/Campaigns';
-import { People, AuditLog } from './components/Admin';
-import { Login } from './components/Login';
-import { Apply, Portal } from './components/Portal';
-import { PublicCatalog, PublicHome } from './components/Public';
-import { Palette } from './components/Palette';
-import { ProgramList, ProgramPage } from './components/Programs';
-import { CampaignList, CampaignPage } from './components/Pipeline';
-import { FormList, FormPage, PublicForm } from './components/Forms';
-import { EventList, EventPage, PublicEvent } from './components/Events';
-import { Profile } from './components/Profile';
-import './styles.css';
+import { lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { api, setCsrf } from '@/lib/api';
+import { AppContext, type Boot, type Me } from '@/lib/app';
+import { navigate, useLocation } from '@/lib/router';
+import { DirectionProvider } from '@/components/ui/direction';
+import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Toaster } from '@/components/ui/sonner';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { AppSidebar, CommandPalette, Page, SiteHeader } from '@/components/app/shell';
+import { NotFound } from '@/components/app/states';
+import './index.css';
 
-export type Boot = { programs: Program[]; spaces: Space[]; users: Person[]; templates: any[]; fieldTypes: string[] };
-type AppCtx = { me: Me; boot: Boot; reload: () => Promise<void>; mail: boolean };
-const Ctx = createContext<AppCtx>(null as any);
-export const useApp = () => useContext(Ctx);
+// Public and applicant pages load on their own, so visitors never download the workspace.
+const Login = lazy(() => import('@/pages/login'));
+const Public = lazy(() => import('@/pages/public'));
+const Portal = lazy(() => import('@/pages/portal'));
+// Workspace pages.
+const Home = lazy(() => import('@/pages/home'));
+const Organizations = lazy(() => import('@/pages/organizations'));
+const Organization = lazy(() => import('@/pages/organization'));
+const People = lazy(() => import('@/pages/people'));
+const Person = lazy(() => import('@/pages/person'));
+const Teams = lazy(() => import('@/pages/teams'));
+const Programs = lazy(() => import('@/pages/programs'));
+const Campaigns = lazy(() => import('@/pages/campaigns'));
+const Forms = lazy(() => import('@/pages/forms'));
+const Events = lazy(() => import('@/pages/events'));
+const SpacePage = lazy(() => import('@/pages/space'));
+const Admin = lazy(() => import('@/pages/admin'));
+
+const UUID = '([0-9a-f-]{36})';
+
+function Loading() {
+  return <Page><Skeleton className="h-7 w-48" /><Skeleton className="h-4 w-80" /><div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div></Page>;
+}
 
 function App() {
   const { path } = useLocation();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [mail, setMail] = useState(false);
   const [boot, setBoot] = useState<Boot | null>(null);
-  const toasts = useToasts();
-
   const reload = async () => { setBoot(await api<Boot>('/api/bootstrap')); };
+
   useEffect(() => {
-    api('/api/me').then(r => { setCsrf(r.csrf); setMe(r.user); setMail(r.mail); }).catch((e: ApiError) => setMe(e.status === 401 ? null : undefined));
+    api('/api/me').then(r => { setCsrf(r.csrf); setMe(r.user); setMail(r.mail); }).catch(() => setMe(null));
+    // A request answered 401 means the session ended: go to sign in once, keeping the page to come back to.
+    const out = () => { setMe(null); if (!location.pathname.startsWith('/login')) navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, true); };
+    addEventListener('unauthenticated', out);
+    return () => removeEventListener('unauthenticated', out);
   }, []);
   useEffect(() => { if (me && me.role !== 'applicant') reload().catch(() => {}); }, [me?.id]);
 
-  const toastLayer = <div class="toasts" role="status" aria-live="polite">{toasts.map(t => <div key={t.id} class={`toast ${t.kind}`}>{t.text}</div>)}</div>;
-  const apply = path.match(/^\/apply\/([A-Za-z0-9]+)$/);
+  const shell = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
 
-  // Public and applicant pages
-  const catalog = path.match(/^\/r\/([A-Za-z0-9]+)$/);
-  const pubForm = path.match(/^\/f\/([0-9a-f-]{36})$/), pubEvent = path.match(/^\/e\/([0-9a-f-]{36})$/);
-  if (apply) return <>{<Apply programKey={apply[1]} me={me ?? null} />}{toastLayer}</>;
-  if (me === undefined) return <div class="boot" aria-busy="true" />;
-  // Public site: open to everyone. Users (front-facing) never see the workspace.
-  if (pubForm) return <>{<PublicForm id={pubForm[1]} me={me} />}{toastLayer}</>;
-  if (pubEvent) return <>{<PublicEvent id={pubEvent[1]} me={me} />}{toastLayer}</>;
-  if (catalog) return <>{<PublicCatalog catalogKey={catalog[1]} me={me} />}{toastLayer}</>;
+  // Open to everyone.
+  let m: RegExpMatchArray | null;
+  if ((m = path.match(/^\/apply\/([A-Za-z0-9]+)$/))) return shell(<Portal page="apply" programKey={m[1]} me={me ?? null} />);
+  if (me === undefined) return <div className="h-dvh" aria-busy="true" />;
+  if ((m = path.match(new RegExp(`^/f/${UUID}$`)))) return shell(<Public page="form" id={m[1]} me={me} />);
+  if ((m = path.match(new RegExp(`^/e/${UUID}$`)))) return shell(<Public page="event" id={m[1]} me={me} />);
+  if ((m = path.match(/^\/r\/([A-Za-z0-9]+)$/))) return shell(<Public page="catalog" catalogKey={m[1]} me={me} />);
   if (path === '/login') {
-    if (me) { navigate(me.role === 'applicant' ? '/portal' : '/', true); return null; }
-    return <>{<Login />}{toastLayer}</>;
+    if (me) { navigate(new URLSearchParams(location.search).get('next') || (me.role === 'applicant' ? '/portal' : '/'), true); return null; }
+    return shell(<Login />);
   }
-  if (me && path === '/portal') return <>{<Portal me={me} />}{toastLayer}</>;
-  if (!me && path === '/portal') { navigate('/login?next=/portal', true); return null; }
-  if (!me || me.role === 'applicant' || path === '/explore') return <>{<PublicHome me={me} />}{toastLayer}</>;
-  if (!boot) return <div class="boot" aria-busy="true" />;
+  if (path === '/portal') {
+    if (!me) { navigate('/login?next=/portal', true); return null; }
+    return shell(<Portal page="portal" me={me} />);
+  }
+  // People who are not staff see the public site, never the workspace.
+  if (!me || me.role === 'applicant' || path === '/explore') return shell(<Public page="home" me={me} />);
 
-  const sp = path.match(/^\/s\/([0-9a-f-]{36})(?:\/(settings|import|campaigns))?$/);
-  const space = sp ? boot.spaces.find(s => s.id === sp[1]) : undefined;
-  let page, m: RegExpMatchArray | null;
-  const notFound = <div class="empty-page"><h1>Not found</h1><p>It may have been archived, or you may not have access.</p></div>;
-  if (sp && !space) page = <div class="empty-page"><h1>Space not found</h1><p>It may have been archived, or you may not have access.</p></div>;
-  else if (sp && sp[2] === 'settings') page = <SpaceSettings key={sp[1]} space={space!} />;
-  else if (sp && sp[2] === 'import') page = <ImportWizard key={sp[1]} space={space!} />;
-  else if (sp && sp[2] === 'campaigns') page = <Campaigns key={sp[1]} space={space!} />;
-  else if (sp) page = <SpaceView key={sp[1]} space={space!} />;
-  else if (path === '/programs') page = <ProgramList />;
-  else if ((m = path.match(/^\/programs\/([0-9a-f-]{36})$/))) page = <ProgramPage key={m[1]} id={m[1]} />;
-  else if (path === '/campaigns') page = <CampaignList />;
-  else if ((m = path.match(/^\/campaigns\/([0-9a-f-]{36})$/))) { const c = boot.spaces.find(s => s.id === m![1]); page = c ? <CampaignPage key={c.id} space={c} /> : notFound; }
-  else if (path === '/forms') page = <FormList />;
-  else if ((m = path.match(/^\/forms\/([0-9a-f-]{36})$/))) page = <FormPage key={m[1]} id={m[1]} />;
-  else if (path === '/events') page = <EventList />;
-  else if ((m = path.match(/^\/events\/([0-9a-f-]{36})$/))) page = <EventPage key={m[1]} id={m[1]} />;
-  else if ((m = path.match(/^\/(startups|corporates|mail|grants|usecases)(?:\/([0-9a-f-]{36}))?$/))) {
-    const role = ({ startups: 'startups', corporates: 'corporates', mail: 'mailing', grants: 'grants', usecases: 'usecases' } as Record<string, string>)[m[1]];
-    const ds = boot.spaces.find(s => s.role === role);
-    page = !ds ? notFound : m[2] ? <Profile key={m[2]} space={ds} id={m[2]} /> : <div class="pad-top"><SpaceView key={ds.id} space={ds} /></div>;
-  }
-  else if (path === '/admin/people') page = <People />;
-  else if (path === '/admin/audit') page = <AuditLog />;
-  else page = <Home />;
+  let page: ReactNode;
+  if (path === '/') page = <Home />;
+  else if (path === '/organizations') page = <Organizations />;
+  else if ((m = path.match(new RegExp(`^/organizations/${UUID}$`)))) page = <Organization key={m[1]} id={m[1]} />;
+  else if (path === '/people') page = <People />;
+  else if ((m = path.match(new RegExp(`^/people/${UUID}$`)))) page = <Person key={m[1]} id={m[1]} />;
+  else if (path === '/teams') page = <Teams />;
+  else if (path === '/programs' || path.startsWith('/programs/')) page = <Programs path={path} />;
+  else if (path === '/campaigns' || path.startsWith('/campaigns/')) page = <Campaigns path={path} />;
+  else if (path === '/forms' || path.startsWith('/forms/')) page = <Forms path={path} />;
+  else if (path === '/events' || path.startsWith('/events/')) page = <Events path={path} />;
+  else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;
+  else if (path.startsWith('/admin/')) page = <Admin path={path} />;
+  else page = <NotFound />;
 
   return (
-    <Ctx.Provider value={{ me, boot, reload, mail }}>
-      <div class="shell">
-        <Sidebar current={space} />
-        <div class="column"><Topbar /><main class="page" id="main">{page}</main></div>
-      </div>
-      <Palette />
-      {toastLayer}
-    </Ctx.Provider>
+    <AppContext.Provider value={{ me, boot: boot ?? { programs: [], spaces: [], users: [], templates: [], fieldTypes: [] }, reload, mail }}>
+      <SidebarProvider>
+        <AppSidebar loading={!boot} />
+        <SidebarInset className="min-w-0">
+          <SiteHeader />
+          <div id="main" className="min-w-0 flex-1">{boot ? shell(page) : <Loading />}</div>
+        </SidebarInset>
+      </SidebarProvider>
+      <CommandPalette />
+    </AppContext.Provider>
   );
 }
 
-render(<App />, document.getElementById('app')!);
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <DirectionProvider dir="ltr">
+      <TooltipProvider delayDuration={300}>
+        <App />
+        <Toaster position="bottom-right" closeButton />
+      </TooltipProvider>
+    </DirectionProvider>
+  </StrictMode>,
+);

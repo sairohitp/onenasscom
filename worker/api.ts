@@ -255,6 +255,17 @@ on('PUT', '/api/spaces/:id/stages', async ({ env, req, user, params: [id] }) => 
   return json({ ok: true });
 });
 
+/** A link field's target is fixed once created (like its type); only "several" can change. Directory targets carry kind and staff. */
+function linkOptions(fixed: any, edit: any) {
+  const multiple = !!edit?.multiple;
+  if (fixed?.target === 'organizations' || fixed?.target === 'people') return {
+    target: fixed.target, multiple,
+    ...(fixed.target === 'organizations' && ['startup', 'corporate'].includes(fixed.kind) ? { kind: fixed.kind } : {}),
+    ...(fixed.target === 'people' && fixed.staff ? { staff: true } : {}),
+  };
+  return { space: str(fixed?.space, 40), multiple };
+}
+
 on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'manage');
   const list = (await body(req)).fields;
@@ -270,7 +281,7 @@ on('PUT', '/api/spaces/:id/fields', async ({ env, req, user, params: [id] }) => 
     const o = f.options || {};
     const options = type === 'select' || type === 'multiselect'
       ? { choices: [...new Set((Array.isArray(o.choices) ? o.choices : []).map((c: unknown) => str(c, 100)).filter(Boolean))].slice(0, 200) }
-      : type === 'link' ? { space: str(o.space, 40), multiple: !!o.multiple } : {};
+      : type === 'link' ? linkOptions(prev ? prev.options : o, o) : {};
     return { id: prev?.id || uid(), key, label: str(f.label, 60) || key, type, options: JSON.stringify(options), position: i, on_card: +!!f.on_card, required: +!!f.required, public: +!!f.public };
   });
   const removed = old.filter(o => !rows.some((r: any) => r.id === o.id)).map(o => o.id);
@@ -334,6 +345,9 @@ on('GET', '/api/items/:id', async ({ env, user, params: [id] }) => {
 
 on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
   const { item, space } = await itemWithSpace(env, user, id, 'edit');
+  // Optional optimistic lock: the panel sends the version it showed; board moves send none (fields merge, so they cannot clobber).
+  const seen = req.headers.get('if-match');
+  if (seen && Number(seen.replace(/"/g, '')) !== item.updated_at) throw new HttpError(412, 'Someone else changed this record. It has been reloaded; make your change again.');
   const b = await body(req);
   const fields = await loadFields(env, space.id);
   const oldData = parse(item.data);

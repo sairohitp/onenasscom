@@ -1,0 +1,285 @@
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  BookOpen, Building2, CalendarDays, ChevronRight, ClipboardList, Copy, Globe, House, Layers, LogOut, Mail, Plus, ScrollText, Search, ShieldCheck,
+  Target, Trophy, UserRound, UsersRound,
+} from 'lucide-react';
+import { api, post } from '@/lib/api';
+import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
+import { initials, ROLE_LABEL } from '@/lib/format';
+import { linkClick, navigate, useLocation } from '@/lib/router';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb';
+import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from '@/components/ui/command';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Kbd, KbdGroup } from '@/components/ui/kbd';
+import { Separator } from '@/components/ui/separator';
+import {
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem,
+  SidebarMenuSkeleton, SidebarRail, SidebarTrigger, useSidebar,
+} from '@/components/ui/sidebar';
+import { Spinner } from '@/components/ui/spinner';
+
+// ------------------------------------------------------------------------------------------- breadcrumbs
+
+type Crumb = { label: string; to?: string };
+let crumbs: Crumb[] = [];
+const crumbListeners = new Set<() => void>();
+/** A page names its place in the hierarchy; the header draws it. */
+export function useCrumbs(list: Crumb[]) {
+  const key = JSON.stringify(list);
+  useEffect(() => {
+    crumbs = list; crumbListeners.forEach(l => l());
+    document.title = list.length ? `${list[list.length - 1].label} · onenasscom` : 'onenasscom';
+  }, [key]);
+}
+const useCrumbList = () => useSyncExternalStore(l => { crumbListeners.add(l); return () => crumbListeners.delete(l); }, () => crumbs);
+
+// ------------------------------------------------------------------------------------------- sidebar
+
+type NavEntry = { label: string; to: string; icon: typeof House; match?: (p: string) => boolean; external?: boolean };
+type NavGroup = { label: string; items: NavEntry[] };
+
+function navGroups(admin: boolean): NavGroup[] {
+  const groups: NavGroup[] = [
+    { label: 'Work', items: [
+      { label: 'Programs', to: '/programs', icon: Layers, match: p => p.startsWith('/programs') || p.startsWith('/s/') },
+      { label: 'Campaigns', to: '/campaigns', icon: Trophy },
+      { label: 'Forms', to: '/forms', icon: ClipboardList },
+      { label: 'Events', to: '/events', icon: CalendarDays },
+    ] },
+    { label: 'Directory', items: [
+      { label: 'Organizations', to: '/organizations', icon: Building2 },
+      { label: 'People', to: '/people', icon: UserRound },
+      { label: 'Teams', to: '/teams', icon: UsersRound },
+      { label: 'Mailing list', to: '/mail', icon: Mail },
+    ] },
+    { label: 'Public', items: [
+      { label: 'Grants', to: '/grants', icon: BookOpen },
+      { label: 'Use cases', to: '/usecases', icon: Target },
+    ] },
+  ];
+  if (admin) groups.push({ label: 'Manage', items: [
+    { label: 'Access', to: '/admin/access', icon: ShieldCheck },
+    { label: 'Duplicates', to: '/admin/duplicates', icon: Copy },
+    { label: 'Audit log', to: '/admin/audit', icon: ScrollText },
+    { label: 'Public site', to: '/explore', icon: Globe, external: true },
+  ] });
+  return groups;
+}
+
+/** Functions only, two levels at most (docs/DESIGN.md 3.1). Groups collapse; the whole bar collapses to icons with Ctrl/Cmd+B. */
+export function AppSidebar({ loading }: { loading?: boolean }) {
+  const { me } = useApp();
+  const { path } = useLocation();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const go = (e: React.MouseEvent, to: string) => { linkClick(e, to); if (isMobile) setOpenMobile(false); };
+  const active = (n: NavEntry) => n.match ? n.match(path) : path === n.to || path.startsWith(n.to + '/');
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton size="lg" asChild tooltip="onenasscom">
+              <a href="/" onClick={e => go(e, '/')}>
+                <img src="/favicon.svg" alt="" className="size-8 rounded-md" />
+                <span className="text-base font-semibold">onenasscom</span>
+              </a>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild isActive={path === '/'} tooltip="Home">
+                <a href="/" onClick={e => go(e, '/')}><House /><span>Home</span></a>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+        {loading ? <SidebarGroup><SidebarMenu>{Array.from({ length: 8 }, (_, i) => <SidebarMenuItem key={i}><SidebarMenuSkeleton showIcon /></SidebarMenuItem>)}</SidebarMenu></SidebarGroup>
+          : navGroups(isAdmin(me)).map(g => (
+            <Collapsible key={g.label} defaultOpen className="group/collapsible">
+              <SidebarGroup>
+                <SidebarGroupLabel asChild>
+                  <CollapsibleTrigger className="w-full">
+                    {g.label}
+                    <ChevronRight className="ms-auto transition-transform group-data-[state=open]/collapsible:rotate-90" />
+                  </CollapsibleTrigger>
+                </SidebarGroupLabel>
+                <CollapsibleContent>
+                  <SidebarGroupContent>
+                    <SidebarMenu>
+                      {g.items.map(n => (
+                        <SidebarMenuItem key={n.to}>
+                          <SidebarMenuButton asChild isActive={active(n)} tooltip={n.label}>
+                            {n.external
+                              ? <a href={n.to} target="_blank" rel="noopener"><n.icon /><span>{n.label}</span></a>
+                              : <a href={n.to} onClick={e => go(e, n.to)} aria-current={active(n) ? 'page' : undefined}><n.icon /><span>{n.label}</span></a>}
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      ))}
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </CollapsibleContent>
+              </SidebarGroup>
+            </Collapsible>
+          ))}
+      </SidebarContent>
+      <SidebarRail />
+    </Sidebar>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- header
+
+export const openPalette = () => dispatchEvent(new CustomEvent('palette'));
+
+export function SiteHeader() {
+  const list = useCrumbList();
+  const { me } = useApp();
+  const signOut = () => post('/auth/logout').then(() => location.assign('/login')).catch(fail);
+  return (
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <SidebarTrigger className="-ms-1" aria-label="Toggle sidebar" />
+      <Separator orientation="vertical" className="me-1 data-[orientation=vertical]:h-4" />
+      <Breadcrumb className="min-w-0 flex-1">
+        <BreadcrumbList className="flex-nowrap">
+          {list.map((c, i) => (
+            <BreadcrumbItem key={i} className={i < list.length - 1 ? 'hidden min-w-0 md:inline-flex' : 'min-w-0'}>
+              {i < list.length - 1 && c.to
+                ? <><BreadcrumbLink href={c.to} onClick={e => linkClick(e, c.to!)} className="truncate">{c.label}</BreadcrumbLink><BreadcrumbSeparator className="hidden md:block" /></>
+                : <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>}
+            </BreadcrumbItem>
+          ))}
+        </BreadcrumbList>
+      </Breadcrumb>
+      <Button variant="outline" size="sm" className="hidden w-56 justify-start gap-2 text-muted-foreground sm:flex" onClick={openPalette}>
+        <Search /> <span className="flex-1 text-start">Search</span>
+        <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
+      </Button>
+      <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Search" onClick={openPalette}><Search /></Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
+            <Avatar className="size-8"><AvatarFallback className="text-xs">{initials(me.name)}</AvatarFallback></Avatar>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60">
+          <DropdownMenuLabel className="font-normal">
+            <div className="flex flex-col gap-0.5">
+              <span className="truncate text-sm font-medium">{me.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{me.email}</span>
+              <Badge variant="secondary" className="mt-1 w-fit">{ROLE_LABEL[me.role]}</Badge>
+            </div>
+          </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem onSelect={openPalette}><Search /> Search<DropdownMenuShortcut>⌘K</DropdownMenuShortcut></DropdownMenuItem>
+            <DropdownMenuItem asChild><a href="/explore" target="_blank" rel="noopener"><Globe /> Public site</a></DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </header>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- command palette
+
+type Hit = { id: string; title: string; type?: 'organization' | 'person'; space_id?: string; space_name?: string; kind?: string; designation?: string; organization_name?: string };
+
+/** Cmd/Ctrl+K: jump to any function, program, campaign, organisation, person or record; run common actions. */
+export function CommandPalette() {
+  const { boot, me } = useApp();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Hit[]>([]);
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(o => !o); } };
+    const ev = () => setOpen(true);
+    addEventListener('keydown', key); addEventListener('palette', ev);
+    return () => { removeEventListener('keydown', key); removeEventListener('palette', ev); };
+  }, []);
+  useEffect(() => { if (!open) { setQ(''); setHits([]); } }, [open]);
+  useEffect(() => {
+    clearTimeout(timer.current);
+    if (q.trim().length < 2) { setHits([]); setBusy(false); return; }
+    setBusy(true);
+    timer.current = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q.trim())}`).then(r => setHits(r.results)).catch(() => setHits([])).finally(() => setBusy(false)), 180);
+  }, [q]);
+
+  const go = (to: string) => { setOpen(false); navigate(to); };
+  const lq = q.trim().toLowerCase();
+  const match = (s: string) => !lq || s.toLowerCase().includes(lq);
+  const pages = [
+    ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays],
+    ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Mailing list', '/mail', Mail],
+    ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
+    ...(isAdmin(me) ? [['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText]] : []),
+  ].filter(([l]) => match(l as string)) as [string, string, typeof House][];
+  const actions = ([
+    ['New organization', '/organizations?new=1'], ['New person', '/people?new=1'], ['New event', '/events?new=1'], ['New form', '/forms?new=1'],
+  ] as [string, string][]).filter(([l]) => match(l));
+  const programs = boot.programs.filter(p => match(`${p.short} ${p.name}`));
+  const campaigns = boot.spaces.filter(s => s.role === 'campaign' && match(s.name));
+  const orgs = hits.filter(h => h.type === 'organization'), people = hits.filter(h => h.type === 'person'), records = hits.filter(h => !h.type);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogHeader className="sr-only"><DialogTitle>Search</DialogTitle><DialogDescription>Find a page, organisation, person or record</DialogDescription></DialogHeader>
+      <DialogContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+        <Command shouldFilter={false} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:py-2">
+          <CommandInput placeholder="Search organisations, people, records and pages" value={q} onValueChange={setQ} />
+          <CommandList className="max-h-[60vh]">
+            <CommandEmpty>{busy ? <span className="inline-flex items-center gap-2"><Spinner /> Searching</span> : `No results for “${q}”.`}</CommandEmpty>
+            {orgs.length > 0 && <CommandGroup heading="Organizations">{orgs.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><Building2 /><span className="truncate">{h.title}</span><CommandShortcut className="tracking-normal">{h.kind}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {people.length > 0 && <CommandGroup heading="People">{people.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><UserRound /><span className="truncate">{h.title}</span><CommandShortcut className="max-w-48 truncate tracking-normal">{h.organization_name}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {records.length > 0 && <CommandGroup heading="Records">{records.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><Search /><span className="truncate">{h.title}</span><CommandShortcut className="max-w-48 truncate tracking-normal">{h.space_name}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {(orgs.length > 0 || people.length > 0 || records.length > 0) && <CommandSeparator />}
+            {pages.length > 0 && <CommandGroup heading="Go to">{pages.slice(0, lq ? 5 : 20).map(([l, to, I]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><I />{l}</CommandItem>)}</CommandGroup>}
+            {programs.length > 0 && <CommandGroup heading="Programs">{programs.slice(0, 6).map(p => <CommandItem key={p.id} value={p.id} onSelect={() => go(`/programs/${p.id}`)}><Layers />{p.short}<CommandShortcut className="tracking-normal">{p.name !== p.short ? p.name : ''}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {campaigns.length > 0 && <CommandGroup heading="Campaigns">{campaigns.slice(0, 6).map(s => <CommandItem key={s.id} value={s.id} onSelect={() => go(`/campaigns/${s.id}`)}><Trophy />{s.name}</CommandItem>)}</CommandGroup>}
+            {actions.length > 0 && <CommandGroup heading="Actions">{actions.map(([l, to]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><Plus />{l}</CommandItem>)}</CommandGroup>}
+          </CommandList>
+          <div className="flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> to move</span>
+            <span className="flex items-center gap-1"><Kbd>Enter</Kbd> to open</span>
+            <span className="flex items-center gap-1"><Kbd>Esc</Kbd> to close</span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- page layout
+
+/** Inset page body: 16 / 24 / 32 px by width, sections 24 px apart (docs/DESIGN.md 2.3). */
+export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 py-6 md:px-6 lg:px-8 ${className}`}>{children}</div>;
+}
+/** Title, one-line description, then actions (one primary at most). */
+export function PageHeader({ title, description, actions, children }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-xl leading-7 font-semibold tracking-tight">{title}</h1>
+        {description && <p className="max-w-[70ch] text-sm text-muted-foreground">{description}</p>}
+        {children}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </div>
+  );
+}

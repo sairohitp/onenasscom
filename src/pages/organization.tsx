@@ -1,0 +1,322 @@
+import { useState } from 'react';
+import { Building2, ExternalLink, Merge, MoreHorizontal, Plus, Trash2, UserRound } from 'lucide-react';
+import { del, post } from '@/lib/api';
+import { fail, isAdmin, ok, recordPath, useApp } from '@/lib/app';
+import { useStaff, useTeams } from '@/lib/directory';
+import { date, host, initials, num, PARTNER_STATUS, RELATION } from '@/lib/format';
+import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
+import { safeUrl } from '@/lib/sanitize';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Clamp } from '@/components/app/data-table';
+import { DirectoryPicker, EntityLink, MultiChoice, StaffPicker } from '@/components/app/fields';
+import { EngagementsDialog } from '@/components/app/engagements';
+import { Activity, Prop, useRecord, type HistoryRow } from '@/components/app/profile';
+import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { LoadError, NotFound, useConfirm } from '@/components/app/states';
+import { PersonForm } from './people';
+
+type Detail = {
+  organization: any; startup: any | null; corporate: any | null; entities: { id: string; name: string; relation: string; kind: string }[];
+  people: { id: string; full_name: string; designation: string; email: string; phone: string; is_signatory: number; is_speaker: number; team_name: string; spoc_name: string }[];
+  records: { id: string; title: string; space_id: string; space_name: string; role: string; stage_name: string; via: string; date: string | null; updated_at: number; parties: { id: string; name: string; type: 'organization' | 'person' }[] }[];
+  history: HistoryRow[];
+};
+const NONE = '__none';
+const LABELS: Record<string, string> = { name: 'name', legal_name: 'legal name', team_id: 'team', spoc_id: 'SPOC', parent_id: 'group entity', partner_status: 'partner status' };
+
+export default function Organization({ id }: { id: string }) {
+  const { me, boot } = useApp();
+  const { query } = useLocation();
+  const { d, err, load, save } = useRecord<Detail>(`/api/organizations/${id}`, x => x.organization.updated_at);
+  const teams = useTeams(), staff = useStaff();
+  const [engaged, setEngaged] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const [addPerson, setAddPerson] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const o = d?.organization;
+  useCrumbs([{ label: 'Directory' }, { label: 'Organizations', to: '/organizations' }, { label: o?.name ?? 'Organization' }]);
+
+  if (err) return err.includes('not found') ? <NotFound what="organization" /> : <Page><LoadError message={err} retry={load} /></Page>;
+  if (!d || !o) return <Page><Skeleton className="h-7 w-72" /><Skeleton className="h-4 w-96" /><Skeleton className="h-64 w-full" /></Page>;
+
+  const tab = query.get('tab') || 'overview';
+  const set = (k: string) => (v: string) => save({ [k]: v });
+  const setStartup = (k: string) => (v: unknown) => save({ startup: { [k]: v } });
+  const setCorp = (k: string) => (v: unknown) => save({ corporate: { [k]: v } });
+  const web = safeUrl(o.website), li = safeUrl(o.linkedin);
+  const remove = async () => {
+    if (!await confirm({ title: `Delete ${o.name}?`, description: `Its people stay in the directory without an organisation, and links from ${num(d.records.length)} records are removed. Merge it into another record instead if it is a duplicate.`, action: 'Delete organization', destructive: true })) return;
+    try { await del(`/api/organizations/${id}`); ok(`${o.name} deleted`); navigate('/organizations'); } catch (e) { fail(e); }
+  };
+
+  return (
+    <Page>
+      <PageHeader
+        title={<span className="flex flex-wrap items-center gap-2">{o.name}{!!o.is_startup && <Badge variant="outline" className="font-normal">Startup</Badge>}{!!o.is_corporate && <Badge variant="outline" className="font-normal">Corporate</Badge>}{o.partner_status && <Badge variant="secondary" className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge>}</span>}
+        description={[o.legal_name && o.legal_name !== o.name ? o.legal_name : null, o.sector, [o.city, o.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || undefined}
+        actions={<>
+          {web && <Button variant="outline" size="sm" asChild><a href={web} target="_blank" rel="noopener noreferrer"><ExternalLink /> {host(o.website)}</a></Button>}
+          <Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => navigator.clipboard.writeText(location.href.split('?')[0]).then(() => ok('Link copied'))}>Copy link</DropdownMenuItem>
+              {isAdmin(me) && <><DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setMerging(true)}><Merge /> Merge a duplicate into this</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem></>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>}>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
+          {o.team_name && <span>Team <span className="text-foreground">{o.team_name}</span></span>}
+          {o.spoc_id && <span>SPOC <EntityLink id={o.spoc_id} type="person" className="font-normal text-foreground">{o.spoc_name}</EntityLink></span>}
+          {o.parent_id && <span>{RELATION[o.relation] ?? 'Entity'} of <EntityLink id={o.parent_id} type="organization" className="font-normal text-foreground">{o.parent_name}</EntityLink></span>}
+          <span className="tabular-nums">{num(o.people_count)} people</span>
+          <span><Button variant="link" className="h-auto p-0 font-normal tabular-nums" disabled={!o.engaged_count} onClick={() => setEngaged(true)}>{num(o.engaged_count)} {o.is_corporate ? 'startups' : 'organizations'} engaged</Button></span>
+        </p>
+      </PageHeader>
+
+      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'overview' ? null : v })}>
+        <TabsList className="max-w-full justify-start overflow-x-auto">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="people">People <span className="text-muted-foreground tabular-nums">{num(d.people.length)}</span></TabsTrigger>
+          <TabsTrigger value="records">Records <span className="text-muted-foreground tabular-nums">{num(d.records.length)}</span></TabsTrigger>
+          <TabsTrigger value="group">Group <span className="text-muted-foreground tabular-nums">{num(d.entities.length + (o.parent_id ? 1 : 0))}</span></TabsTrigger>
+          <TabsTrigger value="activity">Activity</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <Card>
+              <CardHeader><CardTitle className="text-[15px]">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
+              <CardContent>
+                <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                  <Prop label="Name" value={o.name} onSave={set('name')} />
+                  <Prop label="Legal name" value={o.legal_name} onSave={set('legal_name')} />
+                  <Prop label="Sector" value={o.sector} onSave={set('sector')} />
+                  <Prop label="Sub-sector" value={o.sub_sector} onSave={set('sub_sector')} />
+                  <Prop label="Website" value={o.website} onSave={set('website')} type="url" />
+                  <Prop label="LinkedIn" value={o.linkedin} onSave={set('linkedin')} type="url" />
+                  <Prop label="City" value={o.city} onSave={set('city')} />
+                  <Prop label="Country" value={o.country} onSave={set('country')} />
+                  <Prop label="Team">
+                    <Select value={o.team_id || NONE} onValueChange={v => save({ team_id: v === NONE ? null : v })}>
+                      <SelectTrigger id="p-team" className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value={NONE}>No team</SelectItem>{teams.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Prop>
+                  <Prop label="SPOC"><StaffPicker id="p-spoc" value={o.spoc_id} onChange={v => save({ spoc_id: v })} staff={staff} /></Prop>
+                  <Prop label="Tags" long><MultiChoice id="p-tags" value={o.tags || []} choices={[]} onChange={v => save({ tags: v })} placeholder="Type a tag and press Enter" /></Prop>
+                  <Prop label="About" value={o.description} onSave={set('description')} long />
+                </FieldGroup>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[15px]">Startup profile</CardTitle>
+                <CardDescription>{d.startup ? 'Funding and product details.' : 'Turn on if this organisation is a startup.'}</CardDescription>
+                <CardAction><Switch aria-label="Startup profile" checked={!!d.startup} onCheckedChange={v => save({ startup: v ? {} : false }, v ? 'Startup profile added' : 'Startup profile removed')} /></CardAction>
+              </CardHeader>
+              {d.startup && <CardContent>
+                <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                  <Prop label="Founded" value={d.startup.founded_year} onSave={setStartup('founded_year')} type="number" />
+                  <Prop label="Business model" value={d.startup.business_model} onSave={setStartup('business_model')} placeholder="B2B, B2C, B2B2C" />
+                  <Prop label="Funding stage" value={d.startup.funding_stage} onSave={setStartup('funding_stage')} />
+                  <Prop label="Total funding" value={d.startup.total_funding} onSave={setStartup('total_funding')} />
+                  <Prop label="Last round" value={d.startup.last_round} onSave={setStartup('last_round')} />
+                  <Prop label="Last round date" value={d.startup.last_round_date} onSave={setStartup('last_round_date')} type="date" />
+                  <Prop label="Employees" value={d.startup.employees} onSave={setStartup('employees')} />
+                  <Prop label="Annual revenue" value={d.startup.annual_revenue} onSave={setStartup('annual_revenue')} />
+                  <Prop label="Investors" value={d.startup.investors} onSave={setStartup('investors')} long />
+                  <Prop label="Technology" long><MultiChoice id="p-tech" value={d.startup.technology || []} choices={TECH} onChange={setStartup('technology')} /></Prop>
+                  <Field orientation="horizontal" className="sm:col-span-2"><Switch id="p-dpiit" checked={!!d.startup.dpiit} onCheckedChange={setStartup('dpiit')} /><FieldLabel htmlFor="p-dpiit" className="font-normal">DPIIT recognised</FieldLabel></Field>
+                </FieldGroup>
+              </CardContent>}
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-[15px]">Corporate profile</CardTitle>
+                <CardDescription>{d.corporate ? 'Partnership with Nasscom and where the company sits.' : 'Turn on if this organisation is a corporate.'}</CardDescription>
+                <CardAction><Switch aria-label="Corporate profile" checked={!!d.corporate} onCheckedChange={v => save({ corporate: v ? {} : false }, v ? 'Corporate profile added' : 'Corporate profile removed')} /></CardAction>
+              </CardHeader>
+              {d.corporate && <CardContent>
+                <FieldGroup className="grid gap-4 sm:grid-cols-2">
+                  <Prop label="Partner status">
+                    <Select value={d.corporate.partner_status || NONE} onValueChange={v => setCorp('partner_status')(v === NONE ? '' : v)}>
+                      <SelectTrigger id="p-partner-status" className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value={NONE}>Not a partner</SelectItem>{Object.entries(PARTNER_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+                    </Select>
+                  </Prop>
+                  <Prop label="Partnership term" value={d.corporate.partnership_term} onSave={setCorp('partnership_term')} placeholder="Apr 2025 to Mar 2026" />
+                  <Prop label="Global headquarters" value={d.corporate.global_hq} onSave={setCorp('global_hq')} />
+                  <Prop label="India headquarters" value={d.corporate.india_hq} onSave={setCorp('india_hq')} />
+                  <Prop label="Focus areas" value={d.corporate.focus} onSave={setCorp('focus')} long />
+                </FieldGroup>
+              </CardContent>}
+            </Card>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-6">
+            <Card>
+              <CardHeader><CardTitle className="text-[15px]">Key people</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'people' })}>All</Button></CardAction></CardHeader>
+              <CardContent><PeopleList people={d.people.slice(0, 5)} /></CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-[15px]">Latest records</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'records' })}>All</Button></CardAction></CardHeader>
+              <CardContent>
+                {!d.records.length ? <p className="text-sm text-muted-foreground">No connects, applications or deliverables yet.</p> : (
+                  <ItemGroup>
+                    {d.records.slice(0, 5).map((r, i) => (
+                      <div key={r.id}>
+                        {i > 0 && <ItemSeparator />}
+                        <Item size="sm" asChild className="px-0"><a href={recordPath(r, boot.spaces)} onClick={e => linkClick(e, recordPath(r, boot.spaces))}>
+                          <ItemContent><ItemTitle className="line-clamp-1">{r.title}</ItemTitle><ItemDescription>{r.space_name}{r.date ? ` · ${date(r.date)}` : ''}</ItemDescription></ItemContent>
+                        </a></Item>
+                      </div>
+                    ))}
+                  </ItemGroup>
+                )}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle className="text-[15px]">Internal notes</CardTitle><CardDescription>Visible to the Nasscom team only.</CardDescription></CardHeader>
+              <CardContent><Prop label="Notes" value={o.notes} onSave={set('notes')} long /></CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="people" className="mt-4">
+          <Card><CardContent>{d.people.length ? <PeopleList people={d.people} /> : <Empty><EmptyHeader><EmptyMedia variant="icon"><UserRound /></EmptyMedia><EmptyTitle>No people yet</EmptyTitle><EmptyDescription>Add the contacts you work with at {o.name}.</EmptyDescription></EmptyHeader><Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button></Empty>}</CardContent></Card>
+        </TabsContent>
+
+        <TabsContent value="records" className="mt-4">
+          {!d.records.length ? <p className="text-sm text-muted-foreground">No records point at {o.name} yet.</p> : (
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader className="bg-muted"><TableRow><TableHead className="w-[40%]">Record</TableHead><TableHead>Where</TableHead><TableHead>With</TableHead><TableHead>Stage</TableHead><TableHead>Date</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {d.records.map(r => (
+                    <TableRow key={r.id} className="cursor-pointer" onClick={() => navigate(recordPath(r, boot.spaces))}>
+                      <TableCell className="whitespace-normal"><Clamp><a href={recordPath(r, boot.spaces)} onClick={e => linkClick(e, recordPath(r, boot.spaces))} className="font-medium hover:underline">{r.title}</a></Clamp></TableCell>
+                      <TableCell className="whitespace-normal text-muted-foreground"><Clamp>{r.space_name}</Clamp></TableCell>
+                      <TableCell className="whitespace-normal"><Clamp>{r.parties.slice(0, 3).map((p, i) => <span key={p.id}>{i > 0 && ', '}<EntityLink id={p.id} type={p.type} className="font-normal">{p.name}</EntityLink></span>)}</Clamp></TableCell>
+                      <TableCell>{r.stage_name && <Badge variant="outline" className="font-normal">{r.stage_name}</Badge>}</TableCell>
+                      <TableCell className="tabular-nums text-muted-foreground">{date(r.date || r.updated_at)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="group" className="mt-4">
+          <GroupTab d={d} save={save} />
+        </TabsContent>
+
+        <TabsContent value="activity" className="mt-4">
+          <Activity rows={d.history} label={k => LABELS[k] ?? k.replace(/_/g, ' ')} />
+        </TabsContent>
+      </Tabs>
+
+      {engaged && <EngagementsDialog kind="organization" id={id} name={o.name} onClose={() => setEngaged(false)} />}
+      {merging && <MergeDialog into={id} name={o.name} onClose={() => setMerging(false)} onDone={() => { setMerging(false); load(); }} />}
+      <PersonForm open={addPerson} onClose={() => setAddPerson(false)} org={{ id, name: o.name }} onSaved={() => { setAddPerson(false); load(); }} />
+      {confirmDialog}
+    </Page>
+  );
+}
+
+const TECH = ['AI / ML', 'Generative AI', 'IoT', 'Cybersecurity', 'Cloud / SaaS', 'Blockchain', 'AR / VR', 'Robotics', 'Drones', 'Semiconductors', 'Quantum', 'Biotech', 'Cleantech', 'Space tech', 'Data analytics', 'Computer vision'];
+
+function PeopleList({ people }: { people: Detail['people'] }) {
+  if (!people.length) return <p className="text-sm text-muted-foreground">No people yet.</p>;
+  return (
+    <ItemGroup>
+      {people.map((p, i) => (
+        <div key={p.id}>
+          {i > 0 && <ItemSeparator />}
+          <Item size="sm" className="px-0">
+            <ItemMedia><Avatar className="size-8"><AvatarFallback className="text-xs">{initials(p.full_name)}</AvatarFallback></Avatar></ItemMedia>
+            <ItemContent className="min-w-0">
+              <ItemTitle><EntityLink id={p.id} type="person">{p.full_name}</EntityLink>{!!p.is_signatory && <Badge variant="outline" className="font-normal">Signatory</Badge>}{!!p.is_speaker && <Badge variant="outline" className="font-normal">Speaker</Badge>}</ItemTitle>
+              <ItemDescription className="line-clamp-1">{[p.designation, p.email, p.phone].filter(Boolean).join(' · ')}</ItemDescription>
+            </ItemContent>
+            {p.team_name && <ItemActions className="hidden text-xs text-muted-foreground sm:flex">{p.team_name}</ItemActions>}
+          </Item>
+        </div>
+      ))}
+    </ItemGroup>
+  );
+}
+
+/** Unary relationship: an organisation can belong to a group (Hindustan Unilever is the Indian entity of Unilever). */
+function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, done?: string) => Promise<boolean> }) {
+  const o = d.organization;
+  const refs = o.parent_id ? { [o.parent_id]: { title: o.parent_name, type: 'organization' as const } } : {};
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card>
+        <CardHeader><CardTitle className="text-[15px]">Part of a group</CardTitle><CardDescription>Link this entity to its parent, for example a GCC to its global company.</CardDescription></CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field><FieldLabel htmlFor="g-parent">Group entity</FieldLabel>
+              <DirectoryPicker id="g-parent" target="organizations" value={o.parent_id ? [o.parent_id] : []} refs={refs} onChange={ids => save({ parent_id: ids[0] ?? null }, ids[0] ? 'Linked to group' : 'Group link removed')} />
+            </Field>
+            {o.parent_id && <Field><FieldLabel htmlFor="g-rel">This entity is the group's</FieldLabel>
+              <Select value={o.relation || NONE} onValueChange={v => save({ relation: v === NONE ? '' : v })}>
+                <SelectTrigger id="g-rel" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value={NONE}>Entity</SelectItem>{Object.entries(RELATION).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+              </Select>
+              <FieldDescription>Entities stay separate records with their own people and engagements.</FieldDescription>
+            </Field>}
+          </FieldGroup>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader><CardTitle className="text-[15px]">Entities in this group</CardTitle><CardDescription>Organisations that name {o.name} as their group.</CardDescription></CardHeader>
+        <CardContent>
+          {!d.entities.length ? <p className="text-sm text-muted-foreground">None. Open an entity's profile and link it to {o.name}.</p> : (
+            <ItemGroup>{d.entities.map(e => <Item key={e.id} size="sm" className="px-0"><ItemMedia variant="icon"><Building2 /></ItemMedia><ItemContent><ItemTitle><EntityLink id={e.id} type="organization">{e.name}</EntityLink></ItemTitle><ItemDescription>{RELATION[e.relation] ?? 'Entity'}</ItemDescription></ItemContent></Item>)}</ItemGroup>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+/** Merge (docs/ENGINEERING.md D11): the duplicate's people, links and history move here; blanks here are filled from it. */
+export function MergeDialog({ into, name, onClose, onDone, target = 'organizations' }: { into: string; name: string; onClose: () => void; onDone: () => void; target?: 'organizations' | 'people' }) {
+  const [from, setFrom] = useState<string[]>([]);
+  const [refs] = useState<Record<string, { title: string; type?: 'organization' | 'person' }>>({});
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try { const r = await post(`/api/${target}/${into}/merge`, { from }); ok(`Merged ${r.merged} into ${name}`); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Merge into ${name}`}
+      description={`Pick the duplicate ${target === 'organizations' ? 'organisations' : 'people'}. Their ${target === 'organizations' ? 'people, entities, ' : ''}links and history move to ${name}; empty fields here are filled from them; then the duplicates are removed.`}
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={run} disabled={!from.length || busy}><Merge /> Merge {from.length || ''}</Button></>}>
+      <Field>
+        <FieldLabel htmlFor="merge-from">Duplicates</FieldLabel>
+        <DirectoryPicker id="merge-from" target={target} value={from} refs={refs} multiple onChange={ids => setFrom(ids.filter(x => x !== into))} />
+      </Field>
+    </ResponsiveDialog>
+  );
+}

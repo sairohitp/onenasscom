@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark mode follows the operating system (docs/DESIGN.md 2.1). */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+/* Design tokens: the only place raw colour values may appear (scripts/lint-design.mjs). */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: #c93733;
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.87 0 0);
+  --ring: #c93733;
+  --chart-1: oklch(0.3 0 0);
+  --chart-2: oklch(0.5 0 0);
+  --chart-3: oklch(0.65 0 0);
+  --chart-4: oklch(0.8 0 0);
+  --chart-5: #c93733;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.95 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: #c93733;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: #e0524d;
+    --primary-foreground: oklch(1 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: #e0524d;
+    --chart-1: oklch(0.92 0 0);
+    --chart-2: oklch(0.75 0 0);
+    --chart-3: oklch(0.6 0 0);
+    --chart-4: oklch(0.45 0 0);
+    --chart-5: #e0524d;
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.985 0 0);
+    --sidebar-primary-foreground: oklch(0.205 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: #e0524d;
+  }
+}
+
+@theme inline {
+  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { @apply bg-background text-foreground text-sm antialiased; font-feature-settings: "cv11"; }
+  svg.lucide { stroke-width: 1.75; }
+  :focus-visible { outline-offset: 2px; }
+  a { text-underline-offset: 3px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* Utilities used by shadcn's newer components (Code Block, Trace). */
+@utility scrollbar-thin { scrollbar-width: thin; }
+@utility no-scrollbar { scrollbar-width: none; &::-webkit-scrollbar { display: none; } }
+@utility scroll-fade-x { mask-image: linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent); }
+@utility scroll-fade-b { mask-image: linear-gradient(to bottom, black calc(100% - 16px), transparent); }
+@utility scrollbar-gutter-stable { scrollbar-gutter: stable; }
+@utility scroll-fade-y { mask-image: linear-gradient(to bottom, transparent, black 12px, black calc(100% - 12px), transparent); }
+@utility shimmer {
+  background: linear-gradient(90deg, currentColor 40%, color-mix(in oklch, currentColor 35%, transparent) 50%, currentColor 60%) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 2s linear infinite;
+}
+@utility shimmer-none { animation: none; background: none; color: inherit; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* Style hooks for Code Block, Trace and Questionnaire (the shadcn "cn-*" slots), in the new-york look. */
+@layer components {
+  .cn-code-block { @apply rounded-lg border bg-muted/40 text-[13px]; }
+  .cn-code-block-variant-destructive { @apply border-destructive/40 bg-destructive/5; }
+  .cn-code-block-header { @apply h-9 gap-2 border-b px-3 text-xs text-muted-foreground; }
+  .cn-code-block-actions { @apply gap-1; }
+  [data-slot="code-block"] > .cn-code-block-actions { @apply top-1.5 right-1.5; }
+  .cn-code-block-content { @apply px-3 py-2.5 leading-5; }
+  [data-size="sm"] .cn-code-block-content { @apply py-1.5 text-xs; }
+  .cn-code-block-line { @apply in-data-numbered:before:pe-4 in-data-numbered:before:text-end in-data-numbered:before:text-muted-foreground/60; }
+  .cn-code-block-line-variant-added { @apply bg-muted; }
+  .cn-code-block-line-variant-removed { @apply bg-destructive/10; }
+  .cn-code-block-line-variant-highlighted { @apply bg-muted; }
+  .cn-code-block-footer { @apply h-9 gap-2 border-t px-3 text-xs text-muted-foreground; }
+
+  .cn-trace { @apply gap-1 text-[13px]; }
+  .cn-trace-line, .cn-trace-collapsible-trigger { @apply gap-2 py-0.5; }
+  .cn-trace-icon { @apply size-4 [&_svg]:size-3.5; }
+  .cn-trace-description { @apply text-xs; }
+  .cn-trace-collapsible-content-inner { @apply ps-6 pt-1 pb-2 text-xs; }
+
+  .cn-questionnaire { @apply gap-6; }
+  .cn-questionnaire-progress { @apply text-xs; }
+  .cn-questionnaire-item { @apply flex flex-col gap-4; }
+  .cn-questionnaire-title { @apply text-lg font-semibold; }
+  .cn-questionnaire-description { @apply text-sm; }
+  .cn-questionnaire-choices { @apply gap-2; }
+  .cn-questionnaire-choice { @apply gap-3 rounded-md border px-3 py-2.5 hover:bg-accent focus-within:ring-[3px] focus-within:ring-ring/50 data-checked:border-primary; }
+  .cn-questionnaire-choice-indicator { @apply mt-0.5 size-4 rounded-[4px] border-input group-data-checked/questionnaire-choice:border-primary group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground; }
+  .cn-questionnaire-choice-indicator-dot { @apply size-1.5 bg-primary-foreground; }
+  .cn-questionnaire-choice-indicator-check { @apply size-3.5; }
+  .cn-questionnaire-choice-description { @apply text-xs text-muted-foreground; }
+  .cn-questionnaire-shortcut { @apply h-5 items-center rounded border px-1.5 font-mono text-[11px] text-muted-foreground; }
+  .cn-questionnaire-input { @apply rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive; }
+  .cn-questionnaire-error { @apply text-sm; }
+  .cn-questionnaire-actions { @apply gap-2; }
+  .cn-font-heading { @apply tracking-tight; }
+}
+
+/* Typography (shadcn "Typography" styles) for long text: overviews, descriptions, public pages. */
+@layer components {
+  .prose-app { @apply max-w-[70ch] text-sm leading-6; }
+  .prose-app h2 { @apply mt-6 mb-2 text-[15px] font-semibold; }
+  .prose-app h3 { @apply mt-4 mb-1 font-semibold; }
+  .prose-app p { @apply my-2 whitespace-pre-line; }
+  .prose-app ul { @apply my-2 ms-5 list-disc [&>li]:mt-1; }
+  .prose-app blockquote { @apply mt-4 border-s-2 ps-4 italic; }
+  .prose-app a { @apply font-medium text-primary underline; }
+}
