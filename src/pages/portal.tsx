@@ -49,7 +49,7 @@ function Apply({ programKey, me }: { programKey: string; me: Me | null }) {
   else body = <>
     <header className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">{p.name}</h1>{p.intro && <p className="whitespace-pre-line text-muted-foreground">{p.intro}</p>}</header>
     {!p.open ? <Alert><AlertTitle>Applications are closed</AlertTitle><AlertDescription>This program is not taking applications right now.</AlertDescription></Alert>
-      : !me ? <Card><CardHeader><CardTitle>Sign in to apply</CardTitle><CardDescription>So you can follow your application after you submit it.</CardDescription></CardHeader><CardContent><SignIn next={`/apply/${programKey}`} /></CardContent></Card>
+      : !me ? <section className="flex max-w-sm flex-col gap-3"><div><h2 className="text-lg font-semibold">Sign in to apply</h2><p className="text-muted-foreground">So you can follow your application after you submit it.</p></div><SignIn next={`/apply/${programKey}`} /></section>
       : me.role !== 'applicant' ? <Alert><AlertTitle>You are signed in as a nasscom team member</AlertTitle><AlertDescription>Open this link in a private window to see the form as an applicant does.</AlertDescription></Alert>
       : <Card><CardContent className="flex flex-col gap-4">
           <FormFill questions={asQuestions(p.fields)} onSubmit={submit} busy={busy} />

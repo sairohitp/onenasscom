@@ -6,6 +6,7 @@ import { sendOtp } from './mail';
 const COOKIE = '__Host-sid';
 const SESSION_MS = 12 * 60 * 60 * 1000;   // absolute lifetime: sign in again every 12 hours
 const FLOW_MS = 10 * 60 * 1000;
+const PBKDF2_ROUNDS = 100_000;          // the most Workers' Web Crypto allows
 const MS_CONSUMER_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
 
 const PROVIDERS = {
@@ -124,6 +125,55 @@ async function login(env: Env, req: Request, user: any, next: string, via: strin
   });
 }
 
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+async function pbkdf2(password: string, salt: Uint8Array, rounds: number) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, key, 256));
+}
+export async function hashPassword(password: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${PBKDF2_ROUNDS}$${hex(salt)}$${await pbkdf2(password, salt, PBKDF2_ROUNDS)}`;
+}
+async function checkPassword(password: string, stored: string | null) {
+  // A missing hash still costs one derivation, so response time does not reveal whether an account has a password.
+  const [, rounds, salt, hash] = (stored || `pbkdf2$${PBKDF2_ROUNDS}$${'0'.repeat(32)}$x`).split('$');
+  const got = await pbkdf2(password, new Uint8Array(salt.match(/../g)!.map(h => parseInt(h, 16))), Number(rounds) || PBKDF2_ROUNDS);
+  return !!stored && safeEqual(got, hash);
+}
+
+/** Length rules only (no composition rules), plus a check against known breached passwords. */
+export async function validatePassword(password: string, email: string) {
+  const local = email.split('@')[0].toLowerCase();
+  if (password.length < 12) throw new HttpError(400, 'Use at least 12 characters. A short phrase works well.');
+  if (password.length > 128) throw new HttpError(400, 'Use 128 characters or fewer.');
+  if (local.length > 3 && password.toLowerCase().includes(local)) throw new HttpError(400, 'Do not use your email name in the password.');
+  try {
+    // k-anonymity range query: only the first five characters of the SHA-1 hash leave the server.
+    const sha1 = hex(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(password))).toUpperCase();
+    const res = await fetch(`https://api.pwnedpasswords.com/range/${sha1.slice(0, 5)}`, { headers: { 'add-padding': 'true' }, signal: AbortSignal.timeout(2500) });
+    if (res.ok && (await res.text()).split('\n').some(l => l.startsWith(sha1.slice(5) + ':') && !l.trim().endsWith(':0'))) throw new HttpError(400, 'This password has appeared in a data breach. Choose another.');
+  } catch (e) { if (e instanceof HttpError) throw e; /* fails open if the breach service is unreachable */ }
+}
+
+async function setPassword(env: Env, userId: string, password: string) {
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET password_hash = ?, password_at = ? WHERE id = ?').bind(await hashPassword(password), now(), userId),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(userId),   // signs out every other device
+  ]);
+}
+
+/** Signed-in password change; the current password is needed once one is set. */
+export async function changePassword(env: Env, req: Request, user: User, b: any) {
+  const row = await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first<any>();
+  if (row?.password_hash && !(await checkPassword(String(b.current || ''), row.password_hash))) throw new HttpError(400, 'Your current password is not right.');
+  const password = String(b.password || '');
+  await validatePassword(password, user.email);
+  await setPassword(env, user.id, password);
+  await audit(env, req, user.id, 'auth.password_changed', user.email, null);
+  const r = await login(env, req, { id: user.id, email: user.email, role: user.role }, '/me', 'password');
+  return json({ ok: true }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+}
+
 export async function currentUser(env: Env, req: Request): Promise<User | null> {
   const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)__Host-sid=([A-Za-z0-9_-]{20,})/);
   if (!m) return null;
@@ -141,6 +191,20 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
   const cb = path.match(/^\/auth\/callback\/(google|microsoft)$/);
   if (req.method === 'GET' && cb) return finishOAuth(env, req, cb[1] as Provider);
 
+  if (req.method === 'POST' && path === '/auth/password') {
+    const b = await body(req);
+    const email = String(b.email || '').trim().toLowerCase(), password = String(b.password || '').slice(0, 200);
+    if (!EMAIL_RE.test(email) || !password) throw new HttpError(400, 'Enter your email and password');
+    if (env.AUTH_LIMIT && (!(await env.AUTH_LIMIT.limit({ key: `pw:${email}` })).success || !(await env.AUTH_LIMIT.limit({ key: `pwip:${clientIp(req)}` })).success)) throw new HttpError(429, 'Too many attempts. Wait a minute and try again.');
+    const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(email).first<any>();
+    if (!(await checkPassword(password, user?.password_hash ?? null))) {
+      if (user) await audit(env, req, user.id, 'auth.password_failed', email, null);
+      throw new HttpError(401, 'That email and password do not match. Try again, or use Forgot password.');
+    }
+    if (user.disabled) throw new HttpError(403, 'Your access has been turned off. Contact an administrator.');
+    const r = await login(env, req, user, safeNext(b.next), 'password');
+    return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+  }
   if (req.method === 'POST' && path === '/auth/email/start') {
     const b = await body(req);
     const email = String(b.email || '').trim().toLowerCase(), nx = safeNext(b.next);
@@ -162,9 +226,13 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     const flow = await env.DB.prepare("UPDATE auth_flows SET attempts = attempts + 1 WHERE id = ? AND kind = 'email' RETURNING *").bind(key).first<any>();
     if (!flow || flow.expires_at < now() || flow.attempts > 5) throw new HttpError(401, 'This code has expired. Request a new one.');
     if (!safeEqual(flow.code_hash, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`))) throw new HttpError(401, 'That code is not right. Check the email and try again.');
+    // A code proves the inbox, so it may also create or reset the password (sign-up and Forgot password).
+    const password = b.password === undefined ? null : String(b.password);
+    if (password !== null) await validatePassword(password, flow.email);
     await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
-    const user = await resolveUser(env, flow.email, '', 'email');
-    const r = await login(env, req, user, flow.next, 'email');
+    const user = await resolveUser(env, flow.email, String(b.name || '').trim().slice(0, 120), 'email');
+    if (password !== null) { await setPassword(env, user.id, password); await audit(env, req, user.id, 'auth.password_set', flow.email, null); }
+    const r = await login(env, req, user, flow.next, password !== null ? 'password' : 'email');
     return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
   }
   if (req.method === 'POST' && path === '/auth/logout') {

@@ -316,7 +316,7 @@ function Lane({ space, stage, fields, q, archived, can, version, over, openId, o
                   {fields.map(f => <span key={f.key} className="max-w-full truncate"><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></span>)}
                   {i.score && <Badge variant="outline" className="font-normal tabular-nums">Score {i.score.avg}</Badge>}
                   {tracksWork(space) && i.due_date && <span className={cn('tabular-nums', isOverdue(i.due_date) && 'text-destructive')}>{date(i.due_date, true)}</span>}
-                  {tracksWork(space) && owner && <Avatar className="ms-auto size-5"><AvatarFallback className="text-[10px]" title={owner.name}>{owner.name.slice(0, 1)}</AvatarFallback></Avatar>}
+                  {tracksWork(space) && owner && <Avatar className="ms-auto size-6"><AvatarFallback className="text-xs leading-none" title={owner.name}>{owner.name.slice(0, 1)}</AvatarFallback></Avatar>}
                 </div>
               )}
             </li>

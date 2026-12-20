@@ -65,7 +65,7 @@ export default function Teams() {
               return (
                 <Card key={t.id}>
                   <CardHeader>
-                    <CardTitle className="text-[15px]">{t.name}</CardTitle>
+                    <CardTitle className="text-lg">{t.name}</CardTitle>
                     {t.description && <CardDescription>{t.description}</CardDescription>}
                     {isAdmin(me) && <CardAction>
                       <DropdownMenu>

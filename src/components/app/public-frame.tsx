@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import type { Me } from '@/lib/app';
 import { linkClick } from '@/lib/router';
+import { PasswordDialog } from '@/pages/login';
 import { Button } from '@/components/ui/button';
 import {
   NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, navigationMenuTriggerStyle,
@@ -18,12 +19,13 @@ const go = (to: string) => (e: React.MouseEvent) => linkClick(e as any, to);
 /** Header and frame for everything outside the workspace: the public site, forms, events and the applicant portal. */
 export function PublicFrame({ me, children, narrow }: { me: Me | null; children: ReactNode; narrow?: boolean }) {
   const [repos, setRepos] = useState<PublicHome['repositories']>([]);
+  const [pw, setPw] = useState(false);
   useEffect(() => { loadPublicHome().then(h => setRepos(h.repositories)).catch(() => {}); }, []);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 md:px-6">
-          <a href="/explore" onClick={go('/explore')} className="flex items-center gap-2 font-semibold"><img src="/favicon.svg" alt="" className="size-6" /> onenasscom</a>
+          <a href="/explore" onClick={go('/explore')} className="flex items-center gap-2 font-semibold">onenasscom</a>
           <NavigationMenu viewport={false} className="hidden md:flex">
             <NavigationMenuList>
               {repos.length > 0 && <NavigationMenuItem>
@@ -43,6 +45,8 @@ export function PublicFrame({ me, children, narrow }: { me: Me | null; children:
             {me ? <>
               {me.role === 'applicant' ? <Button variant="ghost" size="sm" asChild><a href="/portal" onClick={go('/portal')}>My applications</a></Button>
                 : <Button variant="ghost" size="sm" asChild><a href="/" onClick={go('/')}>Open workspace</a></Button>}
+              <Button variant="ghost" size="sm" onClick={() => setPw(true)}><KeyRound /> Password</Button>
+              <PasswordDialog open={pw} onOpenChange={setPw} />
               <Button variant="ghost" size="sm" onClick={() => post('/auth/logout').then(() => location.assign('/explore'))}><LogOut /> Sign out</Button>
             </> : <Button size="sm" variant="outline" asChild><a href={`/login?next=${encodeURIComponent(location.pathname)}`}>Sign in</a></Button>}
           </div>

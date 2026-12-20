@@ -168,7 +168,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         {p.search && (
-          <InputGroup className="h-8 w-full sm:w-72">
+          <InputGroup className="h-8 w-full sm:w-96">
             <InputGroupAddon><Search /></InputGroupAddon>
             <InputGroupInput ref={searchRef} value={p.search.value} onChange={e => p.search!.onChange(e.target.value)} aria-label={p.search.placeholder ?? `Search ${p.noun[1]}`}
               placeholder={p.search.placeholder ?? `Search ${num(source.total)} ${p.noun[1]}`} />
@@ -271,7 +271,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                       const meta = c.column.columnDef.meta;
                       return (
                         <TableCell key={c.id} style={pinStyle(c.column.id)}
-                          className={cn('py-1.5 text-[13px] leading-[18px] whitespace-normal', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end tabular-nums', meta?.className)}>
+                          className={cn('py-1.5 text-sm whitespace-normal', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end tabular-nums', meta?.className)}>
                           {flexRender(c.column.columnDef.cell, c.getContext())}
                         </TableCell>
                       );

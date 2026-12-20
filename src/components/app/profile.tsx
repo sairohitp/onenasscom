@@ -81,7 +81,7 @@ export function Activity({ rows, label = (k: string) => k, show = (_k: string, v
               if (h.field === 'note') return (
                 <MessageScrollerItem key={h.id}>
                   <Message>
-                    <MessageAvatar><Avatar className="size-7"><AvatarFallback className="text-[11px]">{initials(who)}</AvatarFallback></Avatar></MessageAvatar>
+                    <MessageAvatar><Avatar className="size-7"><AvatarFallback className="text-xs">{initials(who)}</AvatarFallback></Avatar></MessageAvatar>
                     <MessageContent>
                       <MessageHeader>{who} · {dateTime(h.at)}</MessageHeader>
                       <Bubble><BubbleContent className="bg-muted">{val('note', h.after)}</BubbleContent></Bubble>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  Bell, BookOpen, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, LogOut, Mail, Megaphone,
+  Bell, BookOpen, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, KeyRound, LogOut, Mail, Megaphone,
   Plus, ScrollText, Search, ShieldCheck, Target, Trophy, UserRound, UsersRound,
 } from 'lucide-react';
 import { api, post } from '@/lib/api';
@@ -24,6 +24,7 @@ import {
   SidebarMenuSkeleton, SidebarRail, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
+import { PasswordDialog } from '@/pages/login';
 
 // ------------------------------------------------------------------------------------------- breadcrumbs
 
@@ -89,11 +90,10 @@ export function AppSidebar({ loading }: { loading?: boolean }) {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild tooltip="onenasscom">
+          <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
+            <SidebarMenuButton asChild>
               <a href="/" onClick={e => go(e, '/')}>
-                <img src="/favicon.svg" alt="" className="size-8 rounded-md" />
-                <span className="text-base font-semibold">onenasscom</span>
+                <span className="text-lg font-semibold">onenasscom</span>
               </a>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -151,6 +151,7 @@ export function SiteHeader() {
   const list = useCrumbList();
   const { me } = useApp();
   const signOut = () => post('/auth/logout').then(() => location.assign('/login')).catch(fail);
+  const [pw, setPw] = useState(false);
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <SidebarTrigger className="-ms-1" aria-label="Toggle sidebar" />
@@ -193,9 +194,11 @@ export function SiteHeader() {
             <DropdownMenuItem asChild><a href="/explore" target="_blank" rel="noopener"><Globe /> Public site</a></DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setPw(true)}><KeyRound /> Password</DropdownMenuItem>
           <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <PasswordDialog open={pw} onOpenChange={setPw} />
     </header>
   );
 }
@@ -213,7 +216,7 @@ function HeaderLinks() {
   const link = (to: string, label: string, Icon: typeof Bell, badge = 0) => (
     <Button variant="ghost" size="icon" className="relative" asChild>
       <a href={to} onClick={e => linkClick(e, to)} aria-label={badge ? `${label}, ${badge} unread` : label} title={label}>
-        <Icon />{badge > 0 && <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium text-primary-foreground tabular-nums">{badge > 9 ? '9+' : badge}</span>}
+        <Icon />{badge > 0 && <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground tabular-nums">{badge > 9 ? '9+' : badge}</span>}
       </a>
     </Button>
   );

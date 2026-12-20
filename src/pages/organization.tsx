@@ -101,7 +101,7 @@ export default function Organization({ id }: { id: string }) {
         <TabsContent value="overview" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
             <Card>
-              <CardHeader><CardTitle className="text-[15px]">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
               <CardContent>
                 <FieldGroup className="grid gap-4 sm:grid-cols-2">
                   <Prop label="Name" value={o.name} onSave={set('name')} />
@@ -127,7 +127,7 @@ export default function Organization({ id }: { id: string }) {
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-[15px]">Startup profile</CardTitle>
+                <CardTitle className="text-lg">Startup profile</CardTitle>
                 <CardDescription>{d.startup ? 'Funding and product details.' : 'Turn on if this organisation is a startup.'}</CardDescription>
                 <CardAction><Switch aria-label="Startup profile" checked={!!d.startup} onCheckedChange={v => save({ startup: v ? {} : false }, v ? 'Startup profile added' : 'Startup profile removed')} /></CardAction>
               </CardHeader>
@@ -150,7 +150,7 @@ export default function Organization({ id }: { id: string }) {
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-[15px]">Corporate profile</CardTitle>
+                <CardTitle className="text-lg">Corporate profile</CardTitle>
                 <CardDescription>{d.corporate ? 'Partnership with Nasscom and where the company sits.' : 'Turn on if this organisation is a corporate.'}</CardDescription>
                 <CardAction><Switch aria-label="Corporate profile" checked={!!d.corporate} onCheckedChange={v => save({ corporate: v ? {} : false }, v ? 'Corporate profile added' : 'Corporate profile removed')} /></CardAction>
               </CardHeader>
@@ -173,11 +173,11 @@ export default function Organization({ id }: { id: string }) {
 
           <div className="flex min-w-0 flex-col gap-6">
             <Card>
-              <CardHeader><CardTitle className="text-[15px]">Key people</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'people' })}>All</Button></CardAction></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Key people</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'people' })}>All</Button></CardAction></CardHeader>
               <CardContent><PeopleList people={d.people.slice(0, 5)} /></CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle className="text-[15px]">Latest records</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'records' })}>All</Button></CardAction></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Latest records</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'records' })}>All</Button></CardAction></CardHeader>
               <CardContent>
                 {!d.records.length ? <p className="text-sm text-muted-foreground">No connects, applications or deliverables yet.</p> : (
                   <ItemGroup>
@@ -194,7 +194,7 @@ export default function Organization({ id }: { id: string }) {
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle className="text-[15px]">Internal notes</CardTitle><CardDescription>Visible to the Nasscom team only.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Internal notes</CardTitle><CardDescription>Visible to the Nasscom team only.</CardDescription></CardHeader>
               <CardContent><Prop label="Notes" value={o.notes} onSave={set('notes')} long /></CardContent>
             </Card>
           </div>
@@ -272,7 +272,7 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle className="text-[15px]">Part of a group</CardTitle><CardDescription>Link this entity to its parent, for example a GCC to its global company.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Part of a group</CardTitle><CardDescription>Link this entity to its parent, for example a GCC to its global company.</CardDescription></CardHeader>
         <CardContent>
           <FieldGroup>
             <Field><FieldLabel htmlFor="g-parent">Group entity</FieldLabel>
@@ -289,7 +289,7 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="text-[15px]">Entities in this group</CardTitle><CardDescription>Organisations that name {o.name} as their group.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Entities in this group</CardTitle><CardDescription>Organisations that name {o.name} as their group.</CardDescription></CardHeader>
         <CardContent>
           {!d.entities.length ? <p className="text-sm text-muted-foreground">None. Open an entity's profile and link it to {o.name}.</p> : (
             <ItemGroup>{d.entities.map(e => <Item key={e.id} size="sm" className="px-0"><ItemMedia variant="icon"><Building2 /></ItemMedia><ItemContent><ItemTitle><EntityLink id={e.id} type="organization">{e.name}</EntityLink></ItemTitle><ItemDescription>{RELATION[e.relation] ?? 'Entity'}</ItemDescription></ItemContent></Item>)}</ItemGroup>

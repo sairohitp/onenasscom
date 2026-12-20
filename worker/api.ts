@@ -4,6 +4,7 @@ import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { changePassword } from './auth';
 import { nameKey } from './dirmove';
 import { ROLES } from './comms';
 import { createOrganization, searchDirectory } from './directory';
@@ -72,7 +73,9 @@ async function staffIdByEmailOrId(env: Env, v: unknown) {
 on('GET', '/api/me', async ({ env, user }) => json({
   user: { id: user.id, email: user.email, name: user.name, role: user.role }, csrf: user.csrf,
   mail: mailConfigured(env), appName: env.APP_NAME,
+  hasPassword: !!(await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first<any>())?.password_hash,
 }));
+on('POST', '/api/me/password', async ({ env, req, user }) => changePassword(env, req, user, await body(req)));
 
 on('GET', '/api/bootstrap', async ({ env, user }) => {
   requireStaff(user);

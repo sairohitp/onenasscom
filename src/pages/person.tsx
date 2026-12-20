@@ -96,7 +96,7 @@ export default function Person({ id }: { id: string }) {
 
         <TabsContent value="overview" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card>
-            <CardHeader><CardTitle className="text-[15px]">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="text-lg">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
             <CardContent>
               <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <Prop label="Full name" value={p.full_name} onSave={set('full_name')} />
@@ -122,7 +122,7 @@ export default function Person({ id }: { id: string }) {
             </CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle className="text-[15px]">Colleagues at {p.organization_name ?? 'the same organisation'}</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="text-lg">Colleagues at {p.organization_name ?? 'the same organisation'}</CardTitle></CardHeader>
             <CardContent>
               {!d.colleagues.length ? <p className="text-sm text-muted-foreground">No one else from this organisation yet.</p> : (
                 <ItemGroup>{d.colleagues.map(c => <Item key={c.id} size="sm" className="px-0"><ItemContent><ItemTitle><EntityLink id={c.id} type="person">{c.full_name}</EntityLink></ItemTitle><ItemDescription>{c.designation}</ItemDescription></ItemContent></Item>)}</ItemGroup>
