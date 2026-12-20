@@ -1,1 +1,301 @@
-export default function Stub(_: any) { return null; }
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, ExternalLink, MapPin, Search, Ticket } from 'lucide-react';
+import { api, ApiError, post } from '@/lib/api';
+import { fail, ok, type Me } from '@/lib/app';
+import { date, dateTime, money, num, plural, time } from '@/lib/format';
+import { linkClick, useLocation } from '@/lib/router';
+import { safeUrl } from '@/lib/sanitize';
+import { useDebounced } from '@/hooks/use-debounced';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DateTile } from '@/components/app/date-tile';
+import { FacetFilter, ResetFilters } from '@/components/app/filters';
+import { FormFill, type Question } from '@/components/app/form-fill';
+import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
+
+type Props = { page: 'home' | 'catalog' | 'form' | 'event'; me: Me | null; id?: string; catalogKey?: string };
+
+export default function Public({ page, me, id, catalogKey }: Props) {
+  if (page === 'catalog') return <Catalog key={catalogKey} catalogKey={catalogKey!} me={me} />;
+  if (page === 'form') return <PublicForm key={id} id={id!} me={me} />;
+  if (page === 'event') return <PublicEvent key={id} id={id!} me={me} />;
+  return <Home me={me} />;
+}
+
+const Loading = () => <div className="flex flex-col gap-3"><Skeleton className="h-8 w-2/3" /><Skeleton className="h-4 w-full" /><Skeleton className="h-40 w-full" /></div>;
+const Unavailable = ({ title, text }: { title: string; text: string }) => (
+  <Empty className="border"><EmptyHeader><EmptyTitle>{title}</EmptyTitle><EmptyDescription>{text}</EmptyDescription></EmptyHeader></Empty>
+);
+
+// ---------------------------------------------------------------------------------------------- home
+
+const CALL_LABEL: Record<string, string> = { campaigns: 'Challenge', programs: 'Program', forms: 'Survey' };
+
+function Home({ me }: { me: Me | null }) {
+  const [d, setD] = useState<PublicHome | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { loadPublicHome().then(setD).catch(e => setError(e.message)); }, []);
+  return (
+    <PublicFrame me={me}>
+      <section className="max-w-3xl space-y-3">
+        <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">Grants, industry use cases and open calls for startups</h1>
+        <p className="text-lg text-muted-foreground">Search government schemes, read problem statements from industry, and apply to nasscom programs and challenges.</p>
+      </section>
+      {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : !d ? <Loading /> : <>
+        {d.repositories.length > 0 && <section className="grid gap-4 md:grid-cols-2">
+          {d.repositories.map(r => (
+            <Card key={r.key} className="relative transition-colors hover:bg-muted/40">
+              <CardHeader><CardTitle><a href={`/r/${r.key}`} onClick={e => linkClick(e as any, `/r/${r.key}`)} className="after:absolute after:inset-0">{r.name}</a></CardTitle>
+                <CardDescription className="line-clamp-2">{r.description}</CardDescription></CardHeader>
+              <CardFooter className="text-sm text-muted-foreground tabular-nums">{plural(r.count, 'entry', 'entries')}</CardFooter>
+            </Card>
+          ))}
+        </section>}
+        <section id="calls" className="flex scroll-mt-20 flex-col gap-3">
+          <h2 className="text-lg font-semibold">Open calls</h2>
+          {!d.calls.length ? <p className="text-sm text-muted-foreground">No open calls right now. Check back soon.</p> : (
+            <ItemGroup className="gap-2">{d.calls.map(c => (
+              <Item key={c.key} variant="outline" asChild><a href={`/apply/${c.key}`} onClick={e => linkClick(e as any, `/apply/${c.key}`)}>
+                <ItemContent><ItemTitle>{c.name}</ItemTitle>{c.description && <ItemDescription>{c.description}</ItemDescription>}</ItemContent>
+                <ItemActions><Badge variant="outline" className="font-normal">{CALL_LABEL[c.section] ?? 'Program'}</Badge><span className="text-sm font-medium text-primary">Apply</span></ItemActions>
+              </a></Item>
+            ))}</ItemGroup>
+          )}
+        </section>
+      </>}
+    </PublicFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- catalogue
+
+type CatField = { key: string; label: string; type: string; options?: { choices?: string[] } };
+type Catalog = { name: string; description: string; titleLabel: string; fields: CatField[]; items: { id: number; title: string; status: string; updated_at: number; data: Record<string, unknown> }[] };
+const show = (f: CatField, v: unknown) => v == null || v === '' || (Array.isArray(v) && !v.length) ? null
+  : Array.isArray(v) ? v.join(', ') : f.type === 'date' ? date(String(v)) : f.type === 'checkbox' ? (v ? 'Yes' : 'No') : f.type === 'number' ? num(Number(v)) : String(v);
+
+/** Grows the visible slice as the reader nears the end: endless scroll over a list already in memory. */
+function useReveal(total: number, step = 40) {
+  const [n, setN] = useState(step);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { setN(step); }, [total, step]);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e?.isIntersecting) setN(x => Math.min(total, x + step)); }, { rootMargin: '600px' });
+    io.observe(el); return () => io.disconnect();
+  }, [total, step]);
+  return { shown: n, sentinel: <div ref={ref} aria-hidden="true" /> };
+}
+
+function Catalog({ catalogKey, me }: { catalogKey: string; me: Me | null }) {
+  const [d, setD] = useState<Catalog | null>(null);
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const [filters, setFilters] = useState<Record<string, string | null>>({});
+  const dq = useDebounced(q, 150);
+  useEffect(() => { api<Catalog>(`/api/public/r/${catalogKey}`).then(setD).catch(e => setError(e.message)); }, [catalogKey]);
+  useEffect(() => { if (d) document.title = `${d.name} - onenasscom`; }, [d]);
+
+  const facets = (d?.fields ?? []).filter(f => (f.type === 'select' || f.type === 'multiselect') && f.options?.choices?.length).slice(0, 4);
+  const chips = (d?.fields ?? []).filter(f => f.type === 'select' || f.type === 'multiselect' || f.type === 'date').slice(0, 3);
+  const rows = useMemo(() => {
+    if (!d) return [];
+    const words = dq.toLowerCase().split(/\s+/).filter(Boolean);
+    return d.items.filter(i => {
+      for (const [k, v] of Object.entries(filters)) {
+        if (!v) continue;
+        const x = k === '_status' ? i.status : i.data[k];
+        if (Array.isArray(x) ? !x.includes(v) : x !== v) return false;
+      }
+      if (!words.length) return true;
+      const hay = `${i.title} ${Object.values(i.data).flat().join(' ')}`.toLowerCase();
+      return words.every(w => hay.includes(w));
+    });
+  }, [d, dq, filters]);
+  const { shown, sentinel } = useReveal(rows.length);
+  const statuses = d ? [...new Set(d.items.map(i => i.status))] : [];
+  const count = (k: string, v: string) => (d?.items ?? []).filter(i => { const x = k === '_status' ? i.status : i.data[k]; return Array.isArray(x) ? x.includes(v) : x === v; }).length;
+
+  return (
+    <PublicFrame me={me}>
+      {error ? <Unavailable title="Not found" text="This page is not published." /> : !d ? <Loading /> : <>
+        <section className="max-w-3xl space-y-2"><h1 className="text-3xl font-semibold tracking-tight">{d.name}</h1>{d.description && <p className="text-muted-foreground">{d.description}</p>}</section>
+        {d.items.length > 0 && <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="h-9 w-full md:w-80">
+              <InputGroupAddon><Search /></InputGroupAddon>
+              <InputGroupInput type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(d.items.length, 'entry', 'entries')}`} aria-label="Search" />
+            </InputGroup>
+            {statuses.length > 1 && <FacetFilter title="Status" value={filters._status ?? null} onChange={v => setFilters({ ...filters, _status: v })} options={statuses.map(s => ({ value: s, label: s, count: count('_status', s) }))} />}
+            {facets.map(f => <FacetFilter key={f.key} title={f.label} value={filters[f.key] ?? null} onChange={v => setFilters({ ...filters, [f.key]: v })}
+              options={f.options!.choices!.map(c => ({ value: c, label: c, count: count(f.key, c) }))} />)}
+            <ResetFilters show={Object.values(filters).some(Boolean)} onClick={() => setFilters({})} />
+          </div>
+          <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">{rows.length === d.items.length ? plural(rows.length, 'entry', 'entries') : `${num(rows.length)} of ${plural(d.items.length, 'entry', 'entries')}`}</p>
+        </div>}
+        {!rows.length ? <Unavailable title={d.items.length ? 'Nothing matches' : 'Nothing published yet'} text={d.items.length ? 'Try fewer words or clear a filter.' : 'Entries appear here once they are published.'} /> : (
+          <Accordion type="multiple" className="rounded-lg border">
+            {rows.slice(0, shown).map(i => (
+              <AccordionItem key={i.id} value={String(i.id)} className="px-4">
+                <AccordionTrigger className="items-start gap-4 hover:no-underline">
+                  <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span className="font-medium">{i.title}</span>
+                    <span className="flex flex-wrap gap-1.5">{chips.map(f => { const v = show(f, i.data[f.key]); return v && <Badge key={f.key} variant="outline" className="max-w-full font-normal" title={f.label}><span className="truncate">{v}</span></Badge>; })}</span>
+                  </span>
+                  <Badge variant="secondary" className="shrink-0 font-normal">{i.status}</Badge>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <dl className="grid gap-4 sm:grid-cols-2">
+                    {d.fields.map(f => {
+                      const v = show(f, i.data[f.key]); if (!v) return null;
+                      const href = f.type === 'url' ? safeUrl(i.data[f.key]) : undefined;
+                      return <div key={f.key} className={f.type === 'longtext' ? 'sm:col-span-2' : ''}><dt className="text-xs text-muted-foreground">{f.label}</dt>
+                        <dd className="text-sm whitespace-pre-line">{href ? <a className="inline-flex items-center gap-1 text-primary hover:underline" href={href} target="_blank" rel="noopener noreferrer nofollow">{v} <ExternalLink className="size-3" /></a> : v}</dd></div>;
+                    })}
+                    <div><dt className="text-xs text-muted-foreground">Last updated</dt><dd className="text-sm">{date(i.updated_at)}</dd></div>
+                  </dl>
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        )}
+        {sentinel}
+      </>}
+    </PublicFrame>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------- form
+
+type PublicFormData = { id: string; title: string; type: string; description: string; questions: Question[]; settings: { login_required: boolean; one_response: boolean; closes_at: string | null }; closed: string; preview: boolean; submitted: number | null };
+
+function PublicForm({ id, me }: { id: string; me: Me | null }) {
+  const [f, setF] = useState<PublicFormData | null>(null);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<PublicFormData>(`/api/public/form/${id}`).then(setF).catch(e => setError(e.message)); }, [id]);
+  useEffect(() => { if (f) document.title = `${f.title} - onenasscom`; }, [f]);
+  const submit = async (answers: Record<string, unknown>) => {
+    setBusy(true);
+    try { setDone((await post(`/api/public/form/${id}/submit`, { answers })).confirmation); }
+    catch (e) { if ((e as ApiError).status === 401) location.assign(`/login?next=/f/${id}`); else fail(e); }
+    setBusy(false);
+  };
+  let body;
+  if (error) body = <Unavailable title="Form not available" text={error} />;
+  else if (!f) body = <Loading />;
+  else if (done) body = <Card><CardHeader><CardTitle>{f.title}</CardTitle><CardDescription className="whitespace-pre-line">{done}</CardDescription></CardHeader></Card>;
+  else if (f.closed && !f.preview) body = <Unavailable title={f.title} text={f.closed} />;
+  else if (f.submitted && f.settings.one_response) body = <Unavailable title={f.title} text={`You responded on ${date(f.submitted)}. Thank you.`} />;
+  else body = <>
+    {f.preview && <Alert><AlertTitle>Preview</AlertTitle><AlertDescription>This form is a draft, so it does not accept responses yet.</AlertDescription></Alert>}
+    <header className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">{f.title}</h1>
+      {f.description && <p className="whitespace-pre-line text-muted-foreground">{f.description}</p>}
+      {f.settings.closes_at && <p className="text-sm text-muted-foreground">Closes after {date(f.settings.closes_at)}.</p>}</header>
+    {f.settings.login_required && !me ? (
+      <Card><CardHeader><CardTitle>Sign in to continue</CardTitle><CardDescription>It takes a minute, and lets you see what you submitted later.</CardDescription></CardHeader>
+        <CardFooter><Button asChild><a href={`/login?next=/f/${id}`}>Sign in</a></Button></CardFooter></Card>
+    ) : <Card><CardContent><FormFill questions={f.questions} onSubmit={submit} busy={busy} disabled={f.preview} /></CardContent></Card>}
+  </>;
+  return <PublicFrame me={me} narrow>{body}</PublicFrame>;
+}
+
+// ---------------------------------------------------------------------------------------------- event
+
+const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
+type PublicEventData = { id: string; title: string; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; open: boolean; payments: boolean;
+  tickets: { id: string; name: string; price: number; left: number | null }[] };
+type MyReg = { event_id: string; status: string; ticket: string; amount: number; code: string };
+
+function PublicEvent({ id, me }: { id: string; me: Me | null }) {
+  const { query } = useLocation();
+  const [e, setE] = useState<PublicEventData | null>(null);
+  const [error, setError] = useState('');
+  const [mine, setMine] = useState<MyReg | null>(null);
+  const [v, setV] = useState({ ticket_type_id: '', phone: '', organization: '' });
+  const [busy, setBusy] = useState(false);
+  const loadMine = () => me ? api<{ registrations: MyReg[] }>('/api/portal/registrations').then(r => setMine(r.registrations.find(x => x.event_id === id && x.status !== 'pending') ?? null)).catch(() => {}) : Promise.resolve();
+  useEffect(() => {
+    api<PublicEventData>(`/api/public/event/${id}`).then(r => { setE(r); setV(x => ({ ...x, ticket_type_id: r.tickets.find(t => t.left !== 0 && (t.price === 0 || r.payments))?.id ?? '' })); }).catch(x => setError(x.message));
+    loadMine();
+  }, [id]);
+  useEffect(() => { if (e) document.title = `${e.title} - onenasscom`; }, [e]);
+  const register = async (x: React.FormEvent) => {
+    x.preventDefault(); setBusy(true);
+    try {
+      const r = await post(`/api/portal/events/${id}/register`, v);
+      if (r.pay_url) { location.assign(r.pay_url); return; }
+      ok('You are registered'); await loadMine();
+    } catch (err) { if ((err as ApiError).status === 409) await loadMine(); fail(err); }
+    setBusy(false);
+  };
+  const chosen = e?.tickets.find(t => t.id === v.ticket_type_id);
+
+  let body;
+  if (error) body = <Unavailable title="Event not available" text={error} />;
+  else if (!e) body = <Loading />;
+  else body = <>
+    {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
+    <header className="flex gap-4">
+      <DateTile iso={e.starts_at} />
+      <div className="min-w-0 space-y-1.5">
+        <h1 className="text-2xl font-semibold tracking-tight">{e.title}</h1>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}</p>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || MODE[e.mode]}</p>
+      </div>
+    </header>
+    {e.description && <p className="whitespace-pre-line">{e.description}</p>}
+    {mine ? (
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> You are registered</CardTitle>
+        <CardDescription>{mine.ticket}{mine.amount ? `, paid ${money(mine.amount)}` : ''}</CardDescription></CardHeader>
+        <CardContent><p className="text-xs text-muted-foreground">Ticket code, shown at the door</p><p className="font-mono text-2xl font-semibold tracking-widest">{mine.code}</p></CardContent></Card>
+    ) : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
+      : !me ? <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>Sign in first, so your ticket is saved to your account.</CardDescription></CardHeader>
+        <CardFooter><Button asChild><a href={`/login?next=/e/${id}`}>Sign in to register</a></Button></CardFooter></Card>
+      : (
+        <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>As {me.name} ({me.email})</CardDescription></CardHeader>
+          <CardContent>
+            <form id="reg" onSubmit={register}>
+              <FieldGroup>
+                <FieldSet>
+                  <FieldLegend variant="label">Ticket</FieldLegend>
+                  <RadioGroup value={v.ticket_type_id} onValueChange={t => setV({ ...v, ticket_type_id: t })}>
+                    {e.tickets.map(t => {
+                      const off = t.left === 0 || (t.price > 0 && !e.payments);
+                      return (
+                        <FieldLabel key={t.id} htmlFor={`t-${t.id}`} className={off ? 'opacity-60' : ''}>
+                          <Field orientation="horizontal">
+                            <RadioGroupItem id={`t-${t.id}`} value={t.id} disabled={off} />
+                            <div className="flex min-w-0 flex-1 flex-col"><span>{t.name}</span>
+                              <span className="text-xs font-normal text-muted-foreground">{t.left === 0 ? 'Sold out' : t.price > 0 && !e.payments ? 'Online payment opens soon' : t.left != null ? `${t.left} left` : ''}</span></div>
+                            <span className="tabular-nums">{money(t.price)}</span>
+                          </Field>
+                        </FieldLabel>
+                      );
+                    })}
+                  </RadioGroup>
+                </FieldSet>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field><FieldLabel htmlFor="r-org">Organisation</FieldLabel><Input id="r-org" maxLength={200} autoComplete="organization" value={v.organization} onChange={x => setV({ ...v, organization: x.target.value })} /></Field>
+                  <Field><FieldLabel htmlFor="r-phone">Phone</FieldLabel><Input id="r-phone" type="tel" maxLength={30} autoComplete="tel" value={v.phone} onChange={x => setV({ ...v, phone: x.target.value })} /></Field>
+                </div>
+              </FieldGroup>
+            </form>
+          </CardContent>
+          <CardFooter><Button type="submit" form="reg" disabled={busy || !v.ticket_type_id}>{busy ? 'Please wait' : (chosen?.price ?? 0) > 0 ? `Pay ${money(chosen!.price)}` : 'Register'}</Button></CardFooter>
+        </Card>
+      )}
+  </>;
+  return <PublicFrame me={me} narrow>{body}</PublicFrame>;
+}

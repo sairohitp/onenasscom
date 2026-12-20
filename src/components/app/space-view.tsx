@@ -162,7 +162,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const addButton = can && !archived && <Button size="sm" onClick={() => setAdding(stage ?? meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button>;
   const stageOptions = meta.stages.map(g => ({ value: g.id, label: g.name, count: g.count }));
   const filters = <>
-    {!hideStages && view === 'table' && <FacetFilter title={space.role === 'campaign' ? 'Round' : 'Stage'} options={stageOptions} value={stage} onChange={v => setQuery({ stage: v })} />}
+    {!hideStages && !intro && view === 'table' && <FacetFilter title={space.role === 'campaign' ? 'Round' : 'Stage'} options={stageOptions} value={stage} onChange={v => setQuery({ stage: v })} />}
     {facets.map(f => <FacetFilter key={f.key} title={f.label} options={(f.options?.choices || []).map((c: string) => ({ value: c, label: c }))} value={query.get(`f.${f.key}`)} onChange={v => setQuery({ [`f.${f.key}`]: v })} />)}
     <ToggleFilter label="Archived" icon={<Archive />} pressed={archived} onChange={v => setQuery({ archived: v ? '1' : null })} />
     <ResetFilters show={!!(stage || archived || facets.some(f => query.get(`f.${f.key}`)))} onClick={() => setQuery({ stage: null, archived: null, ...Object.fromEntries(facets.map(f => [`f.${f.key}`, null])) })} />

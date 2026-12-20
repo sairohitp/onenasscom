@@ -100,7 +100,8 @@ on('POST', '/api/forms', async ({ env, req, user }) => {
 
 on('GET', '/api/forms/:id', async ({ env, user, params: [id] }) => {
   requireStaff(user);
-  return json({ form: await loadForm(env, id) });
+  const [form, n] = await Promise.all([loadForm(env, id), env.DB.prepare('SELECT COUNT(*) AS n FROM form_responses WHERE form_id = ?').bind(id).first<{ n: number }>()]);
+  return json({ form: { ...form, responses: n?.n ?? 0 } });
 });
 
 on('PATCH', '/api/forms/:id', async ({ env, req, user, params: [id] }) => {
@@ -147,10 +148,20 @@ on('DELETE', '/api/forms/:id', async ({ env, req, user, params: [id] }) => {
   return json({ ok: true });
 });
 
-on('GET', '/api/forms/:id/responses', async ({ env, user, params: [id] }) => {
+// Keyset page, newest first (docs/ENGINEERING.md A5): `after` is the last row's [created_at, id].
+on('GET', '/api/forms/:id/responses', async ({ env, req, user, params: [id] }) => {
   requireStaff(user);
-  const { results } = await env.DB.prepare('SELECT r.*, u.name AS user_name FROM form_responses r LEFT JOIN users u ON u.id = r.user_id WHERE r.form_id = ? ORDER BY r.created_at DESC LIMIT 5000').bind(id).all<any>();
-  return json({ responses: results.map(r => ({ ...r, data: parse(r.data) })) });
+  const q = new URL(req.url).searchParams, limit = Math.max(1, Math.min(200, Number(q.get('limit')) || 100));
+  let after: unknown[] | null = null;
+  try { const a = q.get('after'); after = a ? JSON.parse(decodeURIComponent(escape(atob(a)))) : null; } catch { after = null; }
+  const keyset = Array.isArray(after) && after.length === 2 ? 'AND (r.created_at < ? OR (r.created_at = ? AND r.id < ?))' : '';
+  const binds = keyset ? [id, after![0], after![0], after![1]] : [id];
+  const [{ results }, total] = await Promise.all([
+    env.DB.prepare(`SELECT r.*, u.name AS user_name FROM form_responses r LEFT JOIN users u ON u.id = r.user_id WHERE r.form_id = ? ${keyset} ORDER BY r.created_at DESC, r.id DESC LIMIT ?`).bind(...binds, limit + 1).all<any>(),
+    env.DB.prepare('SELECT COUNT(*) AS n FROM form_responses WHERE form_id = ?').bind(id).first<{ n: number }>(),
+  ]);
+  const more = results.length > limit, rows = results.slice(0, limit).map(r => ({ ...r, data: parse(r.data) })), last = rows[rows.length - 1];
+  return json({ rows, total: total?.n ?? 0, next: more && last ? btoa(unescape(encodeURIComponent(JSON.stringify([last.created_at, last.id])))) : null });
 });
 
 // ---------------------------------------------------------------------------------------------- public

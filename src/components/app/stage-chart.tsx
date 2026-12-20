@@ -12,7 +12,7 @@ export function StageChart({ stages, label = 'Records by stage' }: { stages: { n
   const data = stages.map(s => ({ name: s.name, count: s.count ?? 0 }));
   return (
     <figure className="space-y-2">
-      <figcaption className="text-sm font-medium">{label}</figcaption>
+      <figcaption className="sr-only">{label}</figcaption>
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height: Math.max(120, data.length * 32 + 16) }} aria-hidden="true">
         <BarChart data={data} layout="vertical" margin={{ left: 0, right: 48, top: 0, bottom: 0 }} barCategoryGap={6}>
           <YAxis dataKey="name" type="category" width={140} tickLine={false} axisLine={false} tick={{ fontSize: 12 }} interval={0} />

@@ -155,8 +155,9 @@ export function SiteHeader() {
           {list.map((c, i) => (
             <BreadcrumbItem key={i} className={i < list.length - 1 ? 'hidden min-w-0 md:inline-flex' : 'min-w-0'}>
               {i < list.length - 1 && c.to
-                ? <><BreadcrumbLink href={c.to} onClick={e => linkClick(e, c.to!)} className="truncate">{c.label}</BreadcrumbLink><BreadcrumbSeparator className="hidden md:block" /></>
-                : <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>}
+                ? <BreadcrumbLink href={c.to} onClick={e => linkClick(e, c.to!)} className="truncate">{c.label}</BreadcrumbLink>
+                : i < list.length - 1 ? <span className="truncate">{c.label}</span> : <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>}
+              {i < list.length - 1 && <BreadcrumbSeparator className="hidden md:block" />}
             </BreadcrumbItem>
           ))}
         </BreadcrumbList>

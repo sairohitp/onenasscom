@@ -646,11 +646,22 @@ on('PATCH', '/api/users/:id', async ({ env, req, user, params: [id] }) => {
   return json({ ok: true });
 });
 
+// Newest first, keyset on the autoincrement id (ties on `at` cannot drop rows). `q` matches the action or target; `action` is a prefix such as "auth.".
 on('GET', '/api/audit', async ({ env, req, user }) => {
   requireAdmin(user);
-  const before = Number(new URL(req.url).searchParams.get('before')) || 9e15;
-  const { results } = await env.DB.prepare('SELECT a.*, u.name AS user_name, u.email AS user_email FROM audit a LEFT JOIN users u ON u.id = a.user_id WHERE a.at < ? ORDER BY a.at DESC LIMIT 100').bind(before).all();
-  return json({ entries: results });
+  const p = new URL(req.url).searchParams, limit = Math.max(1, Math.min(200, Number(p.get('limit')) || 100));
+  const after = Number(p.get('after')) || 0, term = str(p.get('q'), 100), action = str(p.get('action'), 40);
+  const where: string[] = [], args: unknown[] = [];
+  if (term) { where.push("(a.action LIKE ? ESCAPE '\\' OR a.target LIKE ? ESCAPE '\\')"); const like = `%${term.replace(/[\\%_]/g, m => '\\' + m)}%`; args.push(like, like); }
+  if (action) { where.push("a.action LIKE ? ESCAPE '\\'"); args.push(`${action.replace(/[\\%_]/g, m => '\\' + m)}%`); }
+  const filter = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const [{ results }, total] = await Promise.all([
+    env.DB.prepare(`SELECT a.*, u.name AS user_name, u.email AS user_email FROM audit a LEFT JOIN users u ON u.id = a.user_id ${filter ? filter + ' AND' : 'WHERE'} (? = 0 OR a.id < ?) ORDER BY a.id DESC LIMIT ?`)
+      .bind(...args, after, after, limit + 1).all<any>(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM audit a ${filter}`).bind(...args).first<{ n: number }>(),
+  ]);
+  const rows = results.slice(0, limit).map(r => ({ ...r, id: String(r.id) }));
+  return json({ rows, total: total?.n ?? 0, next: results.length > limit ? rows[rows.length - 1]!.id : null });
 });
 
 // ---------------------------------------------------------------------------------------------- programs

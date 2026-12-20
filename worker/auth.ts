@@ -115,7 +115,8 @@ async function login(env: Env, req: Request, user: any, next: string, via: strin
     env.DB.prepare('DELETE FROM auth_flows WHERE expires_at < ?').bind(now()),
   ]);
   await audit(env, req, user.id, 'auth.login', user.email, via);
-  const dest = user.role === 'applicant' && !next.startsWith('/apply') ? '/portal' : next;
+  // Applicants go back to the public page they came from (an application, form, event or catalogue); anything else is the workspace, so the portal.
+  const dest = user.role === 'applicant' && !/^\/(apply|f|e|r)\//.test(next) && next !== '/explore' ? '/portal' : next;
   return new Response(null, {
     status: 302,
     headers: { location: dest, 'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MS / 1000}` },
