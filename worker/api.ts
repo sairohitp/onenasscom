@@ -7,6 +7,7 @@ import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 import { nameKey } from './dirmove';
 import { ROLES } from './comms';
 import { createOrganization, searchDirectory } from './directory';
+import { autoPromote, entryStage, onSubmitted, pipelineBulk, roundMail, STATUSES } from './pipeline';
 
 export { handleApi } from './router';
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
@@ -21,10 +22,10 @@ export async function loadFields(env: Env, spaceId: string): Promise<Field[]> {
   return results.map(f => ({ ...f, options: parse(f.options) }));
 }
 export async function loadStages(env: Env, spaceId: string) {
-  return (await env.DB.prepare('SELECT * FROM stages WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>()).results;
+  return (await env.DB.prepare('SELECT * FROM stages WHERE space_id = ? ORDER BY position').bind(spaceId).all<any>()).results.map(s => ({ ...s, settings: parse(s.settings) }));
 }
 // Record numbers (seq) stay in the database; the interface never shows them.
-export const outItem = (i: any, _key?: string) => ({ ...i, data: parse(i.data) });
+export const outItem = (i: any, _key?: string) => ({ ...i, data: parse(i.data), tags: Array.isArray(parse(i.tags)) ? parse(i.tags) : [] });
 
 /** Titles of linked records, organisations and people the user may see, keyed by id. */
 export async function refsFor(env: Env, user: User, ids: string[]) {
@@ -152,6 +153,11 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
   const stage = p.get('stage');
   if (stage) { where.push('i.stage_id = ?'); args.push(stage); }
   if (p.get('mine') === '1') { where.push('i.owner_id = ?'); args.push(user.id); }
+  const status = p.get('status');
+  if (status && (STATUSES as readonly string[]).includes(status)) { where.push('i.status = ?'); args.push(status); }
+  const tag = str(p.get('tag'), 40);
+  if (tag) { where.push('EXISTS (SELECT 1 FROM json_each(i.tags) j WHERE j.value = ?)'); args.push(tag); }
+  if (p.get('evaluator') === 'me') { where.push('EXISTS (SELECT 1 FROM evaluators v WHERE v.item_id = i.id AND v.stage_id = i.stage_id AND v.user_id = ?)'); args.push(user.id); }
   const term = str(p.get('q'), 100).toLowerCase();
   if (term) for (const w of term.split(/\s+/).slice(0, 5)) { const pat = `%${w.replace(/[%_\\]/g, '\\$&')}%`; where.push("(LOWER(i.title) LIKE ? ESCAPE '\\' OR LOWER(i.data) LIKE ? ESCAPE '\\')"); args.push(pat, pat); }
   for (const [k, v] of p.entries()) {
@@ -228,7 +234,8 @@ on('POST', '/api/spaces/:id/duplicate', async ({ env, req, user, params: [id] })
   const name = str(b.name, 80) || `${space.name} (copy)`, year = name.match(/20(\d\d)/)?.[1];
   const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key), programId: space.program_id, role: space.role });
   await env.DB.batch(fields.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?)')
-    .bind(uid(), newId, f.key, f.label, f.type, JSON.stringify(f.options), f.position, f.on_card, f.required, f.public)));
+    .bind(uid(), newId, f.key, f.label, f.type, JSON.stringify(f.options), f.position, f.on_card, f.required, f.public))
+    .concat(stages.map((g: any, i: number) => env.DB.prepare('UPDATE stages SET settings = ? WHERE space_id = ? AND position = ?').bind(JSON.stringify(g.settings || {}), newId, i))));
   await audit(env, req, user.id, 'space.duplicate', newId, { from: id });
   return json({ id: newId });
 });
@@ -379,6 +386,7 @@ on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
       .bind(next.title, next.stage_id, next.owner_id, next.due_date, next.archived, next.position, JSON.stringify(data), t, id),
     ...hist, ...linkStatements(env, fields, id, data, Object.keys(patch)),
   ]);
+  if (space.role === 'campaign' && next.stage_id !== item.stage_id && item.status === 'active') await roundMail(env, user, space, next.stage_id, 'promotion', [id]);
   await notify(env, space.id, { t: 'item', id });
   return json({ ok: true });
 });
@@ -399,16 +407,18 @@ on('POST', '/api/spaces/:id/bulk', async ({ env, req, user, params: [id] }) => {
   const scope = 'space_id = ? AND id IN (SELECT value FROM json_each(?))';
   if (b.action === 'move') {
     if (!(await env.DB.prepare('SELECT 1 FROM stages WHERE id = ? AND space_id = ?').bind(b.stage_id, id).first())) throw new HttpError(400, 'Unknown stage');
+    const { results: moving } = await env.DB.prepare(`SELECT id FROM items WHERE ${scope} AND stage_id IS NOT ? AND status = 'active'`).bind(id, J, b.stage_id).all<any>();
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO history (item_id,user_id,at,field,before,after) SELECT id, ?, ?, 'stage_id', json_quote(stage_id), json_quote(?) FROM items WHERE ${scope} AND stage_id IS NOT ?`).bind(user.id, t, b.stage_id, id, J, b.stage_id),
       env.DB.prepare(`UPDATE items SET stage_id = ?, updated_at = ? WHERE ${scope}`).bind(b.stage_id, t, id, J),
     ]);
+    if (space.role === 'campaign') await roundMail(env, user, space, b.stage_id, 'promotion', moving.map(m => m.id));
   } else if (b.action === 'archive' || b.action === 'unarchive') {
     await env.DB.prepare(`UPDATE items SET archived = ?, updated_at = ? WHERE ${scope}`).bind(b.action === 'archive' ? 1 : 0, t, id, J).run();
   } else if (b.action === 'delete') {
     await env.DB.prepare(`DELETE FROM items WHERE ${scope}`).bind(id, J).run();
     await audit(env, req, user.id, 'item.bulk_delete', space.key, { count: ids.length });
-  } else throw new HttpError(400, 'Unknown action');
+  } else return json(await pipelineBulk(env, req, user, space, ids, b));
   await notify(env, id, { t: 'space' });
   return json({ ok: true });
 });
@@ -678,6 +688,7 @@ on('GET', '/api/audit', async ({ env, req, user }) => {
 on('PUT', '/api/items/:id/evaluation', async ({ env, req, user, params: [id] }) => {
   const { item, space } = await itemWithSpace(env, user, id, 'edit');
   if (space.kind !== 'program') throw new HttpError(400, 'Only program applications are evaluated');
+  if (item.status !== 'active') throw new HttpError(409, 'Only active applications are evaluated');
   const criteria: { key: string; max: number }[] = parse(space.settings).criteria || [];
   const b = await body(req);
   const scores: Record<string, number> = {};
@@ -689,8 +700,9 @@ on('PUT', '/api/items/:id/evaluation', async ({ env, req, user, params: [id] }) 
   await env.DB.prepare(`INSERT INTO evaluations (id,item_id,stage_id,user_id,scores,total,comment,at) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT (item_id, stage_id, user_id) DO UPDATE SET scores = excluded.scores, total = excluded.total, comment = excluded.comment, at = excluded.at`)
     .bind(uid(), id, item.stage_id, user.id, JSON.stringify(scores), total, str(b.comment, 4000), now()).run();
+  const promoted = await autoPromote(env, user, space, item);
   await notify(env, space.id, { t: 'item', id });
-  return json({ ok: true, total });
+  return json({ ok: true, total, promoted });
 });
 
 // Applicant portal. Program info is readable by any signed-in person; only open programs accept applications.
@@ -713,7 +725,7 @@ on('POST', '/api/portal/:key/apply', async ({ env, req, user, params: [key] }) =
   const fields = await loadFields(env, space.id);
   const data = cleanData(fields, (await body(req)).data || {}, { publicOnly: true, requireAll: true });
   const title = composeTitle(space, fields, data, {}) || user.email;
-  const stage = (await loadStages(env, space.id))[0];
+  const stage = await entryStage(env, space.id);
   const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(space.id).first<any>())!.seq;
   const itemId = uid(), t = now();
   await env.DB.batch([
@@ -722,13 +734,15 @@ on('POST', '/api/portal/:key/apply', async ({ env, req, user, params: [key] }) =
     env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(itemId, user.id, t, 'applied', null, JSON.stringify(title)),
   ]);
   await audit(env, req, user.id, 'program.apply', space.key, title);
+  await onSubmitted(env, user, space.id, itemId, stage?.id ?? null);
   await notify(env, space.id, { t: 'item', id: itemId });
   return json({ id: itemId });
 });
 
 on('GET', '/api/portal/mine', async ({ env, user }) => {
   const { results } = await env.DB.prepare(
-    `SELECT i.id, i.title, i.data, i.created_at, i.stage_id, s.id AS space_id, s.key, s.name AS program FROM items i JOIN spaces s ON s.id = i.space_id
+    `SELECT i.id, i.title, i.data, i.created_at, i.stage_id, i.status AS app_status, i.edit_until, s.id AS space_id, s.key, s.name AS program,
+       (SELECT status FROM edit_requests r WHERE r.item_id = i.id ORDER BY r.at DESC LIMIT 1) AS request FROM items i JOIN spaces s ON s.id = i.space_id
      WHERE i.applicant_id = ? AND s.archived = 0 ORDER BY i.created_at DESC`).bind(user.id).all<any>();
   const apps = [];
   for (const r of results) {
@@ -738,10 +752,15 @@ on('GET', '/api/portal/mine', async ({ env, user }) => {
     for (const s of stages) if (s.kind !== 'closed' && s.public_label && steps.at(-1) !== s.public_label) steps.push(s.public_label);
     const cur = stages.find(s => s.id === r.stage_id);
     const data = parse(r.data);
+    // Messages the team marked for the applicant; internal comments and evaluations never leave the staff side.
+    const { results: messages } = await env.DB.prepare(`SELECT c.id, c.body, c.at, u.name AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id
+      WHERE c.item_id = ? AND c.visibility = 'applicant' ORDER BY c.at DESC LIMIT 50`).bind(r.id).all();
+    const outcome = r.app_status === 'rejected' ? 'Not selected' : r.app_status === 'withdrawn' ? 'Withdrawn' : r.app_status === 'onboarded' ? 'Onboarded' : null;
     apps.push({
       id: r.id, title: r.title, program: r.program, key: r.key, submitted: r.created_at,
-      status: cur?.public_label || 'Submitted', closed: cur?.kind === 'closed', steps,
-      answers: fields.filter(f => f.public).map(f => ({ label: f.label, type: f.type, value: data[f.key] ?? null })),
+      status: outcome || cur?.public_label || 'Submitted', closed: !!outcome && r.app_status !== 'onboarded' || cur?.kind === 'closed', steps,
+      canEdit: r.app_status === 'active' && !!r.edit_until && r.edit_until > now(), editUntil: r.edit_until, request: r.request, active: r.app_status === 'active', messages,
+      answers: fields.filter(f => f.public).map(f => ({ key: f.key, label: f.label, type: f.type, options: f.options, value: data[f.key] ?? null })),
     });
   }
   return json({ applications: apps });

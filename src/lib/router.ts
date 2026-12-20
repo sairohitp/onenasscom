@@ -28,3 +28,6 @@ export function linkClick(e: MouseEvent, to: string) {
   e.preventDefault();
   navigate(to);
 }
+
+/** The marketing source of an application link (?ref=), passed on so the visit is counted under its source. */
+export const refParam = () => { const r = new URLSearchParams(location.search).get('ref'); return r ? `?ref=${encodeURIComponent(r.slice(0, 40))}` : ''; };

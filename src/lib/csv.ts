@@ -43,3 +43,10 @@ export async function readSheet(f: File): Promise<{ columns: string[]; rows: Rec
     .map(r => Object.fromEntries(columns.map((c, i) => [c, String(r[i] ?? '').trim()])));
   return { columns, rows };
 }
+
+/** Writes rows as an .xlsx workbook (NFR-11); the first row is the header. Numbers stay numbers, everything else is text. */
+export async function downloadXlsx(name: string, rows: unknown[][]) {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
+  const data = rows.map((r, i) => r.map(v => v == null || v === '' ? null : i > 0 && typeof v === 'number' ? { type: Number, value: v } : { type: String, value: String(v), ...(i === 0 ? { fontWeight: 'bold' as const } : {}) }));
+  await writeXlsxFile(data as any, { sheet: 'Export' }, { worker: false }).toFile(name);
+}

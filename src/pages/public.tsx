@@ -3,7 +3,7 @@ import { CalendarDays, ExternalLink, MapPin, Search, Ticket } from 'lucide-react
 import { api, ApiError, post } from '@/lib/api';
 import { fail, ok, type Me } from '@/lib/app';
 import { date, dateTime, money, num, plural, time } from '@/lib/format';
-import { linkClick, useLocation } from '@/lib/router';
+import { linkClick, refParam, useLocation } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
 import { useDebounced } from '@/hooks/use-debounced';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -184,7 +184,7 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api<PublicFormData>(`/api/public/form/${id}`).then(setF).catch(e => setError(e.message)); }, [id]);
+  useEffect(() => { api<PublicFormData>(`/api/public/form/${id}${refParam()}`).then(setF).catch(e => setError(e.message)); }, [id]);
   useEffect(() => { if (f) document.title = `${f.title} - onenasscom`; }, [f]);
   const submit = async (answers: Record<string, unknown>) => {
     setBusy(true);

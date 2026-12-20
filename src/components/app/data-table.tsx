@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Kbd } from '@/components/ui/kbd';
@@ -64,10 +64,10 @@ export function useCursor<T extends { id: string }>(url: string | null, opts: { 
 
 // ------------------------------------------------------------------------------------------- table
 
-export type ColumnMeta = { priority?: boolean; className?: string; align?: 'end'; sortKey?: string; label?: string };
+export type ColumnMeta = { priority?: boolean; className?: string; align?: 'end'; sortKey?: string; label?: string; hidden?: boolean };
 declare module '@tanstack/react-table' {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  interface ColumnMeta<TData, TValue> { priority?: boolean; className?: string; align?: 'end'; sortKey?: string; label?: string }
+  interface ColumnMeta<TData, TValue> { priority?: boolean; className?: string; align?: 'end'; sortKey?: string; label?: string; hidden?: boolean }
 }
 
 type Props<T extends { id: string }> = {
@@ -94,7 +94,10 @@ type Props<T extends { id: string }> = {
 export function DataTable<T extends { id: string }>(p: Props<T>) {
   const { source } = p;
   const store = `table:${p.id}`;
-  const [visibility, setVisibility] = useState<VisibilityState>(() => { try { return JSON.parse(localStorage.getItem(store) || '{}'); } catch { return {}; } });
+  const [visibility, setVisibility] = useState<VisibilityState>(() => {
+    const hidden = Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]));
+    try { return { ...hidden, ...JSON.parse(localStorage.getItem(store) || '{}') }; } catch { return hidden; }
+  });
   const [sizes, setSizes] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem(store + ':w') || '{}'); } catch { return {}; } });
   const [selection, setSelection] = useState<RowSelectionState>({});
   useEffect(() => { localStorage.setItem(store, JSON.stringify(visibility)); }, [visibility, store]);
@@ -134,7 +137,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   }, []);
 
   const [exporting, setExporting] = useState(false);
-  const exportCsv = async () => {
+  const exportCsv = async (format: 'csv' | 'xlsx' = 'csv') => {
     if (!p.exportRow) return;
     setExporting(true);
     try {
@@ -148,8 +151,9 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         all = all.concat(r.rows); next = r.next;
       }
       const objs = all.map(p.exportRow);
-      const head = Object.keys(objs[0] ?? {});
-      download(`${p.exportName ?? p.id}.csv`, toCsv([head, ...objs.map(o => head.map(h => o[h]))]));
+      const head = Object.keys(objs[0] ?? {}), rows = [head, ...objs.map(o => head.map(h => o[h]))];
+      if (format === 'xlsx') await (await import('@/lib/csv')).downloadXlsx(`${p.exportName ?? p.id}.xlsx`, rows);
+      else download(`${p.exportName ?? p.id}.csv`, toCsv(rows));
     } finally { setExporting(false); }
   };
 
@@ -190,7 +194,16 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {p.exportRow && <Button variant="outline" size="sm" onClick={exportCsv} disabled={exporting || !source.total}>{exporting ? <Spinner /> : <Download />} Export</Button>}
+            {p.exportRow && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={exporting || !source.total}>{exporting ? <Spinner /> : <Download />} Export</Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => exportCsv('xlsx')}>Excel workbook (.xlsx)</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => exportCsv('csv')}>CSV file</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => print()}>Print or save as PDF</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </ButtonGroup>
           {p.actions}
         </div>

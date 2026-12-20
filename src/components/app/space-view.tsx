@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Archive, ArchiveRestore, Download, ExternalLink, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
+import { Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, Printer, UserCheck, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { ago, date, isOverdue, num, plural } from '@/lib/format';
@@ -32,6 +32,7 @@ import { PageHeader } from '@/components/app/shell';
 import { ImportPanel } from '@/components/app/space-import';
 import { SpaceSettings } from '@/components/app/space-settings';
 import { Announce } from '@/components/app/announce';
+import { PipelineBulk, StatusBadge, STATUS_LABEL } from '@/components/app/pipeline';
 
 export type Meta = { space: Space; level: 'view' | 'edit' | 'manage'; fields: F[]; stages: Stage[]; total: number };
 
@@ -80,7 +81,12 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const dq = useDebounced(q);
   useEffect(() => { setQuery({ q: dq || null }); }, [dq]);
   const stage = query.get('stage'), archived = query.get('archived') === '1';
-  const facets = meta.fields.filter(f => f.type === 'select' && f.on_card).slice(0, 2);
+  const pipeline = space.role === 'campaign';
+  // Pipelines filter on any single-choice answer (FR-APP-06); other spaces on the choices shown as columns.
+  const facets = meta.fields.filter(f => f.type === 'select' && (pipeline || f.on_card)).slice(0, pipeline ? 6 : 2);
+  const status = query.get('status'), tag = query.get('tag'), mineEval = query.get('evaluator') === 'me';
+  const [tagOptions, setTagOptions] = useState<{ value: string; label: string; count: number }[]>([]);
+  useEffect(() => { if (pipeline) api<{ tags: { tag: string; n: number }[] }>(`/api/spaces/${space.id}/analytics`).then(r => setTagOptions(r.tags.map(t => ({ value: t.tag, label: t.tag, count: t.n })))).catch(() => undefined); }, [space.id, pipeline]);
   const [sorting, setSorting] = useState<SortingState>(space.kind === 'directory' ? [{ id: 'title', desc: false }] : [{ id: 'updated', desc: true }]);
   const [refs, setRefs] = useState<Refs>({});
   const [adding, setAdding] = useState<string | null>(null);
@@ -92,6 +98,9 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   if (dq) params.set('q', dq);
   if (stage) params.set('stage', stage);
   if (archived) params.set('archived', '1');
+  if (pipeline && status) params.set('status', status);
+  if (pipeline && tag) params.set('tag', tag);
+  if (pipeline && mineEval) params.set('evaluator', 'me');
   for (const f of facets) { const v = query.get(`f.${f.key}`); if (v) params.set(`f.${f.key}`, v); }
   const sortId = sorting[0]?.id ?? 'updated';
   params.set('sort', sortId); params.set('dir', sorting[0]?.desc ? 'desc' : 'asc');
@@ -124,8 +133,13 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
     }];
     if (!hideStages) cols.push({ id: 'stage', header: space.role === 'campaign' ? 'Round' : 'Stage', size: 150, enableSorting: false, meta: { priority: true },
       cell: ({ row: { original: i } }) => { const g = stageOf(i); return g ? <Badge variant={g.kind === 'done' ? 'secondary' : 'outline'} className="max-w-full truncate font-normal">{g.name}</Badge> : null; } });
-    for (const f of meta.fields.filter(x => x.on_card && !(a && b && titleFrom.includes(x.key)))) cols.push({
-      id: f.key, header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined },
+    if (pipeline) cols.push(
+      { id: 'status', header: 'Status', size: 110, enableSorting: false, cell: ({ row: { original: i } }) => <StatusBadge status={i.status} /> },
+      { id: 'tags', header: 'Tags', size: 180, enableSorting: false, cell: ({ row: { original: i } }) => i.tags?.length ? <Clamp lines={1} className="text-muted-foreground">{i.tags.join(', ')}</Clamp> : null },
+    );
+    // Pipelines offer every answer as a column (edit columns, FR-APP-07); those not on the card start hidden.
+    for (const f of meta.fields.filter(x => (x.on_card || pipeline) && !(a && b && titleFrom.includes(x.key)))) cols.push({
+      id: f.key, header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
       cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
     });
     if (space.kind === 'program') cols.push({ id: 'score', header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
@@ -152,7 +166,9 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
       <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         {can && <DropdownMenuItem onSelect={() => setQuery({ panel: 'import' })}><Upload /> Import from Excel or CSV</DropdownMenuItem>}
+        <DropdownMenuItem onSelect={() => exportXlsx(space)}><FileSpreadsheet /> Export all as Excel</DropdownMenuItem>
         <DropdownMenuItem asChild><a href={`/api/spaces/${space.id}/export`} download><Download /> Export all as CSV</a></DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => print()}><Printer /> Print or save as PDF</DropdownMenuItem>
         {s.publish && <DropdownMenuItem asChild><a href={`/r/${space.key}`} target="_blank" rel="noopener"><ExternalLink /> Open public page</a></DropdownMenuItem>}
         {can && <DropdownMenuItem onSelect={() => { sessionStorage.removeItem(`announce:${space.id}`); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</DropdownMenuItem>}
         {manage && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setQuery({ panel: 'settings' })}><Settings /> Fields and stages</DropdownMenuItem></>}
@@ -170,8 +186,11 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const filters = <>
     {!hideStages && !intro && view === 'table' && <FacetFilter title={space.role === 'campaign' ? 'Round' : 'Stage'} options={stageOptions} value={stage} onChange={v => setQuery({ stage: v })} />}
     {facets.map(f => <FacetFilter key={f.key} title={f.label} options={(f.options?.choices || []).map((c: string) => ({ value: c, label: c }))} value={query.get(`f.${f.key}`)} onChange={v => setQuery({ [`f.${f.key}`]: v })} />)}
+    {pipeline && <FacetFilter title="Status" options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))} value={status} onChange={v => setQuery({ status: v })} />}
+    {pipeline && tagOptions.length > 0 && <FacetFilter title="Tag" options={tagOptions} value={tag} onChange={v => setQuery({ tag: v })} />}
+    {pipeline && <ToggleFilter label="Mine to evaluate" icon={<UserCheck />} pressed={mineEval} onChange={v => setQuery({ evaluator: v ? 'me' : null })} />}
     <ToggleFilter label="Archived" icon={<Archive />} pressed={archived} onChange={v => setQuery({ archived: v ? '1' : null })} />
-    <ResetFilters show={!!(stage || archived || facets.some(f => query.get(`f.${f.key}`)))} onClick={() => setQuery({ stage: null, archived: null, ...Object.fromEntries(facets.map(f => [`f.${f.key}`, null])) })} />
+    <ResetFilters show={!!(stage || archived || status || tag || mineEval || facets.some(f => query.get(`f.${f.key}`)))} onClick={() => setQuery({ stage: null, archived: null, status: null, tag: null, evaluator: null, ...Object.fromEntries(facets.map(f => [`f.${f.key}`, null])) })} />
   </>;
 
   return (
@@ -192,6 +211,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
                 <SelectContent>{meta.stages.map(g => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}</SelectContent>
               </Select>
             )}
+            {pipeline && !archived && <PipelineBulk space={space} ids={ids} clear={clear} onDone={() => { source.reload(); reloadMeta(); }} />}
             <Button variant="outline" size="sm" onClick={() => { sessionStorage.setItem(`announce:${space.id}`, JSON.stringify(ids)); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</Button>
             <Button variant="outline" size="sm" onClick={() => bulk(archived ? 'unarchive' : 'archive', ids, clear)}>{archived ? <ArchiveRestore /> : <Archive />}{archived ? 'Restore' : 'Archive'}</Button>
             {manage && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => bulk('delete', ids, clear)}><Trash2 /> Delete</Button>}
@@ -349,4 +369,14 @@ function AddDialog({ space, meta, stageId, titleLabel, onClose, onCreated }: { s
       </form>
     </ResponsiveDialog>
   );
+}
+
+/** The server's CSV export, rewritten as an Excel workbook (NFR-11). */
+async function exportXlsx(space: Space) {
+  try {
+    const res = await fetch(`/api/spaces/${space.id}/export`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Export failed. Try again.');
+    const { parseCsv, downloadXlsx } = await import('@/lib/csv');
+    await downloadXlsx(`${space.name}.xlsx`, parseCsv((await res.text()).replace(/^\ufeff/, '')));
+  } catch (e) { fail(e); }
 }

@@ -6,11 +6,14 @@ export type Space = {
   id: string; key: string; program_id: string | null; role: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program';
   section: string; icon: string; color: string; description: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number;
 };
-export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number; count?: number };
+export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number; count?: number; settings?: StageSettings };
+export type RoundMail = { on: boolean; subject: string; html: string; design?: unknown };
+export type StageSettings = { add?: boolean; autoPromote?: boolean; mails?: Partial<Record<'promotion' | 'rejection' | 'withdraw' | 'edit_access' | 'submission', RoundMail>> };
 export type Field = { id: string; key: string; label: string; type: string; options: any; on_card: number; required: number; public: number; position: number };
 export type Item = {
   id: string; space_id: string; seq: number; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null;
   due_date: string | null; archived: number; created_at: number; updated_at: number; applicant_id?: string | null; score?: { avg: number; n: number };
+  status?: 'active' | 'rejected' | 'withdrawn' | 'onboarded'; tags?: string[]; edit_until?: number | null;
 };
 export type Program = { id: string; name: string; short: string; description: string; lead_id: string | null };
 export type User = { id: string; name: string; email: string; role: string };

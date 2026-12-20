@@ -1,5 +1,6 @@
 import { isStaff, requireAdmin, requireSpace, requireStaff, User } from './access';
-import { composeTitle, loadFields, loadStages, notify } from './api';
+import { composeTitle, loadFields, notify } from './api';
+import { entryStage, onSubmitted } from './pipeline';
 import { cleanData, coerce } from './fields';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
@@ -209,7 +210,7 @@ export async function submitForm(env: Env, req: Request, id: string, user: User 
     const mapped: Record<string, unknown> = {};
     for (const q of f.questions as Q[]) if (q.map && answers[q.id] != null) mapped[q.map] = answers[q.id];
     const data = cleanData(fields.filter(x => x.type !== 'link' && x.type !== 'user'), mapped);
-    const stage = (await loadStages(env, space.id))[0];
+    const stage = await entryStage(env, space.id);
     const title = (composeTitle(space, fields, data, {}) || user.name || user.email).slice(0, 300);
     const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(space.id).first<any>())!.seq;
     itemId = uid();
@@ -218,6 +219,7 @@ export async function submitForm(env: Env, req: Request, id: string, user: User 
         .bind(itemId, space.id, seq, title, stage?.id ?? null, JSON.stringify(data), t, user.id, user.id, t, t),
       env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(itemId, user.id, t, 'applied', null, JSON.stringify(title)),
     ]);
+    await onSubmitted(env, user, space.id, itemId, stage?.id ?? null);
     await notify(env, space.id, { t: 'item', id: itemId });
   }
   await env.DB.prepare('INSERT INTO form_responses (id,form_id,user_id,email,item_id,data,created_at) VALUES (?,?,?,?,?,?,?)')

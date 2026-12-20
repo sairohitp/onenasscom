@@ -8,6 +8,7 @@ import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
 import { handleTracking, handleUnsubscribe, processAnnouncements, processCampaigns } from './mail';
 import './comms';
+import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
 
 export { Room } from './room';
@@ -39,6 +40,10 @@ async function api(env: Env, req: Request, path: string) {
   const catalog = path.match(/^\/api\/public\/r\/([A-Za-z0-9]{1,8})$/);
   if (req.method === 'GET' && (program || catalog || path === '/api/public/home')) {
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + (req.headers.get('cf-connecting-ip') || 'local') })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    if (program) {
+      const sp = await env.DB.prepare("SELECT id FROM spaces WHERE key = ? AND kind = 'program'").bind(program[1].toUpperCase()).first<any>();
+      await logVisit(env, sp?.id ?? null, new URL(req.url).searchParams.get('ref'));
+    }
     return program ? publicProgram(env, program[1]) : catalog ? publicCatalog(env, catalog[1]) : publicHome(env);
   }
 
@@ -49,7 +54,11 @@ async function api(env: Env, req: Request, path: string) {
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
     const who = await currentUser(env, req);
     if (event && req.method === 'GET') return publicEvent(env, event[1]);
-    if (form && !form[2] && req.method === 'GET') return publicForm(env, form[1], who);
+    if (form && !form[2] && req.method === 'GET') {
+      const f = await env.DB.prepare("SELECT space_id FROM forms WHERE id = ? AND type = 'application'").bind(form[1]).first<any>();
+      await logVisit(env, f?.space_id ?? null, new URL(req.url).searchParams.get('ref'));
+      return publicForm(env, form[1], who);
+    }
     if (form && form[2] && req.method === 'POST') {
       if (!sameOrigin(req) || (who && req.headers.get('x-csrf') !== who.csrf)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
       if (!who && env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: 'form:' + ip })).success) throw new HttpError(429, 'Too many submissions. Wait a minute and try again.');

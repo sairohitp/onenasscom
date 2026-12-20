@@ -4,6 +4,7 @@ import { api, del, patch, put } from '@/lib/api';
 import { fail, ok, recordPath, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { date, dateTime } from '@/lib/format';
 import { linkClick } from '@/lib/router';
+import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldSeparator } from '@/components/ui/field';
@@ -17,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { DatePicker, Editor } from '@/components/app/fields';
 import { Activity, type HistoryRow } from '@/components/app/profile';
 import { useConfirm } from '@/components/app/states';
+import { RecordComments, RecordDocuments, RecordEvaluators, RecordMails, RecordMeetings, RecordStatus, usePipelineDetail } from '@/components/app/pipeline';
 
 type Evaluation = { id: string; user_id: string; user_name: string; stage_id: string; stage_name: string; scores: Record<string, number>; total: number; comment: string; at: number };
 type Detail = {
@@ -39,6 +41,10 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
   const load = useCallback(() => api<Detail>(`/api/items/${id}`).then(setD).catch(e => { fail(e); onClose(); }), [id]);
   useEffect(() => { setD(null); load(); }, [load]);
   useEffect(() => { if (version) load(); }, [version]);
+  const pipeline = space.role === 'campaign';
+  const [pv, setPv] = useState(0);
+  const [pd, reloadPd] = usePipelineDetail(id, pipeline, version + pv);
+  const changed = () => { setPv(v => v + 1); load(); api<Detail>(`/api/items/${id}`).then(f => onChanged(f.item)).catch(() => undefined); };
 
   const can = d?.level === 'edit' || d?.level === 'manage';
   const save = async (body: Record<string, unknown>) => {
@@ -53,7 +59,8 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
   const criteria: { key: string; label: string; max: number }[] = space.settings.criteria || [];
   const stageWord = space.role === 'campaign' ? 'Round' : 'Stage';
 
-  const label = (k: string) => ({ stage_id: stageWord, owner_id: 'Owner', due_date: space.role === 'tasks' ? 'Due date' : 'Follow-up date', title: 'Title', archived: 'Archived' } as Record<string, string>)[k]
+  const label = (k: string) => ({ stage_id: stageWord, owner_id: 'Owner', due_date: space.role === 'tasks' ? 'Due date' : 'Follow-up date', title: 'Title', archived: 'Archived',
+    status: 'Status', tags: 'Tags', evaluators: 'Evaluators', edit_access: 'Edit access', onboarded: 'Onboarded from' } as Record<string, string>)[k]
     ?? d?.fields.find(f => `data.${f.key}` === k)?.label ?? k.replace(/^data\./, '');
   const show = (k: string, raw: string | null) => {
     if (raw == null) return 'empty';
@@ -77,7 +84,7 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
 
   return (
     <Sheet open onOpenChange={o => { if (!o) onClose(); }}>
-      <SheetContent className="w-full gap-0 p-0 sm:max-w-xl">
+      <SheetContent className={cn("w-full gap-0 p-0", space.role === "campaign" ? "sm:max-w-2xl" : "sm:max-w-xl")}>
         {!d ? (
           <div className="space-y-4 p-6" aria-busy="true">
             <SheetTitle className="sr-only">Loading record</SheetTitle>
@@ -95,14 +102,17 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
           </SheetHeader>
 
           <Tabs defaultValue="details" className="min-h-0 flex-1 gap-0">
-            <TabsList className="mx-4 mt-3">
+            <TabsList className="mx-4 mt-3 max-w-[calc(100%-2rem)] justify-start overflow-x-auto">
               <TabsTrigger value="details">Details</TabsTrigger>
               {space.kind === 'program' && criteria.length > 0 && <TabsTrigger value="evaluation">Evaluation</TabsTrigger>}
-              <TabsTrigger value="activity">Activity</TabsTrigger>
+              {pipeline && <><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="comments">Comments{pd?.comments.length ? ` (${pd.comments.length})` : ''}</TabsTrigger>
+                <TabsTrigger value="mails">Mails</TabsTrigger><TabsTrigger value="meetings">Meetings</TabsTrigger></>}
+              <TabsTrigger value="activity">{pipeline ? 'Journey' : 'Activity'}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="details" className="min-h-0 overflow-y-auto p-4">
               <FieldGroup className="gap-5">
+                {pipeline && pd && <RecordStatus space={space} id={id} d={pd} can={can} onChanged={changed} />}
                 {!hideStages && (
                   <Field>
                     <FieldLabel htmlFor="r-stage">{stageWord}</FieldLabel>
@@ -158,10 +168,17 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
 
             {space.kind === 'program' && criteria.length > 0 && (
               <TabsContent value="evaluation" className="min-h-0 overflow-y-auto p-4">
-                <Scores id={id} criteria={criteria} evals={d.evaluations} stage={d.stages.find(s => s.id === d.item.stage_id)} meId={me.id} can={can} onSaved={load} />
+                {pipeline && pd && <div className="mb-6"><RecordEvaluators d={pd} stageId={d.item.stage_id} can={can} id={id} onChanged={reloadPd} /></div>}
+                <Scores id={id} criteria={criteria} evals={d.evaluations} stage={d.stages.find(s => s.id === d.item.stage_id)} meId={me.id} can={can && (d.item.status ?? 'active') === 'active'} onSaved={changed} />
               </TabsContent>
             )}
 
+            {pipeline && <>
+              <TabsContent value="documents" className="min-h-0 overflow-y-auto p-4">{pd && <RecordDocuments id={id} d={pd} can={can} onChanged={reloadPd} />}</TabsContent>
+              <TabsContent value="comments" className="min-h-0 overflow-y-auto p-4">{pd && <RecordComments id={id} d={pd} onChanged={reloadPd} />}</TabsContent>
+              <TabsContent value="mails" className="min-h-0 overflow-y-auto p-4">{pd && <RecordMails d={pd} />}</TabsContent>
+              <TabsContent value="meetings" className="min-h-0 overflow-y-auto p-4">{pd && <RecordMeetings id={id} d={pd} can={can} onChanged={reloadPd} />}</TabsContent>
+            </>}
             <TabsContent value="activity" className="min-h-0 p-4">
               <Activity rows={d.history} label={label} show={show} />
             </TabsContent>

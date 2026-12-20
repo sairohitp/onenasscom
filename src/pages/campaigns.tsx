@@ -28,6 +28,7 @@ import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { SpaceView } from '@/components/app/space-view';
 import { StageChart } from '@/components/app/stage-chart';
 import { NotFound } from '@/components/app/states';
+import { EditRequests, MailLog, MarketingLink, PipelineAnalytics, PipelineMeetings, PipelineSwitcher, RoundSettings, tabLabel, useCount } from '@/components/app/pipeline';
 
 type FormRow = { id: string; title: string; type: string; status: string; space_id: string | null; responses: number };
 
@@ -76,11 +77,13 @@ function CampaignPage({ id }: { id: string }) {
   const [stages, setStages] = useState<Stage[] | null>(null);
   const [forms, setForms] = useState<FormRow[] | null>(null);
   const [copying, setCopying] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [requests, reloadRequests] = useCount(`/api/spaces/${id}/edit-requests?status=pending`);
   const tab = query.get('tab') ?? 'applications', round = query.get('stage');
   const loadStages = () => api<{ stages: Stage[] }>(`/api/spaces/${id}/meta`).then(m => setStages(m.stages)).catch(fail);
   const loadForms = () => api<{ forms: FormRow[] }>('/api/forms').then(r => setForms(r.forms.filter(f => f.space_id === id))).catch(fail);
   useEffect(() => { loadStages(); loadForms(); }, [id]);
-  useLive(space ? id : null, m => { if (m.t !== 'item' || !m.id) loadStages(); });
+  useLive(space ? id : null, m => { if (m.t !== 'item' || !m.id) loadStages(); else reloadRequests(); });
   useCrumbs(space ? [{ label: 'Campaigns', to: '/campaigns' }, ...(program ? [{ label: program.short, to: `/programs/${program.id}?tab=campaigns` }] : []), { label: space.name }] : [{ label: 'Not found' }]);
   if (!space) return <NotFound what="campaign" />;
 
@@ -113,19 +116,29 @@ function CampaignPage({ id }: { id: string }) {
         actions={<div className="flex flex-wrap items-center gap-3">
           {manage && <div className="flex items-center gap-2"><Switch id="c-open" checked={!!space.settings.open} onCheckedChange={toggleOpen} /><Label htmlFor="c-open">Accepting applications</Label></div>}
           {!manage && <Badge variant={space.settings.open ? 'secondary' : 'outline'} className="font-normal">{space.settings.open ? 'Open' : 'Closed'}</Badge>}
-          <Button variant="outline" onClick={() => navigator.clipboard.writeText(applyLink).then(() => ok('Application link copied'))}><Link2 /> Application link</Button>
+          <Button variant="outline" onClick={() => setLinking(true)}><Link2 /> Application link</Button>
           {admin && <Button variant="outline" onClick={() => setCopying(true)}><Copy /> Next edition</Button>}
+          <PipelineSwitcher current={space} />
         </div>} />
 
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'applications' ? null : v, item: null, panel: null })} className="gap-4">
-        <TabsList><TabsTrigger value="applications">Applications</TabsTrigger><TabsTrigger value="funnel">Funnel</TabsTrigger><TabsTrigger value="forms">Forms{forms?.length ? ` (${forms.length})` : ''}</TabsTrigger></TabsList>
+        <ScrollArea className="w-full"><TabsList>
+          <TabsTrigger value="applications">Applications</TabsTrigger><TabsTrigger value="analytics">Analytics</TabsTrigger><TabsTrigger value="rounds">Rounds and mails</TabsTrigger>
+          <TabsTrigger value="meetings">Meetings</TabsTrigger><TabsTrigger value="requests">{tabLabel('Edit requests', requests)}</TabsTrigger><TabsTrigger value="mails">Mail log</TabsTrigger>
+          <TabsTrigger value="forms">Forms{forms?.length ? ` (${forms.length})` : ''}</TabsTrigger>
+        </TabsList><ScrollBar orientation="horizontal" /></ScrollArea>
         <TabsContent value="applications" className="min-w-0"><SpaceView space={space} embedded intro={rounds} /></TabsContent>
-        <TabsContent value="funnel">
-          <Card className="max-w-3xl">
-            <CardHeader><CardTitle>Applications in each round</CardTitle><CardDescription>{plural(total, 'application')} in all. Rounds marked closed hold those who did not go further.</CardDescription></CardHeader>
+        <TabsContent value="analytics">
+          {!stages ? <Skeleton className="h-56 w-full max-w-5xl" /> : <PipelineAnalytics space={space} stages={stages} />}
+          <Card className="mt-4 max-w-5xl">
+            <CardHeader><CardTitle>Applications in each round</CardTitle><CardDescription>{plural(total, 'application')} in all, whatever their status. Rounds marked closed hold those who did not go further.</CardDescription></CardHeader>
             <CardContent>{!stages ? <Skeleton className="h-56 w-full" /> : <StageChart stages={stages} label="Applications in each round" />}</CardContent>
           </Card>
         </TabsContent>
+        <TabsContent value="rounds">{!stages ? <Skeleton className="h-56 w-full max-w-4xl" /> : <RoundSettings space={space} stages={stages} onSaved={loadStages} />}</TabsContent>
+        <TabsContent value="meetings"><PipelineMeetings space={space} onOpen={item => setQuery({ tab: null, item })} /></TabsContent>
+        <TabsContent value="requests"><EditRequests space={space} onOpen={item => setQuery({ tab: null, item })} onChanged={reloadRequests} /></TabsContent>
+        <TabsContent value="mails" className="min-w-0"><MailLog space={space} /></TabsContent>
         <TabsContent value="forms" className="flex max-w-3xl flex-col gap-4">
           <p className="text-sm text-muted-foreground">An application form adds a record here for each submission. An evaluation form gives the jury its scoring sheet.</p>
           {!forms ? <Skeleton className="h-24 w-full" /> : !forms.length ? (
@@ -147,6 +160,7 @@ function CampaignPage({ id }: { id: string }) {
         </TabsContent>
       </Tabs>
 
+      {linking && <MarketingLink base={applyLink} onClose={() => setLinking(false)} />}
       {copying && <NextEdition space={space} onClose={() => setCopying(false)} onDone={async nid => { await reload(); navigate(`/campaigns/${nid}`); }} />}
     </Page>
   );

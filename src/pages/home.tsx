@@ -13,12 +13,17 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DateTile } from '@/components/app/date-tile';
 import { DatePicker } from '@/components/app/fields';
 import { Page, useCrumbs } from '@/components/app/shell';
 import { LoadError } from '@/components/app/states';
 
 type Row = { id: string; title: string; due_date: string | null; space_id: string; stage_name: string | null; priority?: string | null };
+type Actions = { evaluations: { id: string; title: string; space_id: string; space_name: string; stage_name: string | null }[]; requests: number;
+  tasks: { id: string; title: string; due_on: string; priority: string }[]; meetings: { id: string; title: string; starts_at: number; link: string; item_id: string; item_title: string; space_id: string }[] };
+const CHIPS: [string, string, (f: string) => boolean][] = [['all', 'All', () => true], ['applied', 'Applications', f => f === 'applied'], ['moves', 'Round and stage moves', f => f === 'stage_id' || f === 'status'],
+  ['created', 'Added', f => f === 'created'], ['edits', 'Edits', f => !['applied', 'stage_id', 'status', 'created'].includes(f)]];
 type HomeData = { today: string; tasks: Row[]; due: Row[]; events: { id: string; title: string; starts_at: string | null; venue: string; registered: number }[];
   activity: { id: string; field: string; at: number; user_name: string | null; title: string; space_id: string }[] };
 
@@ -28,8 +33,12 @@ export default function Home() {
   const [d, setD] = useState<HomeData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useCrumbs([{ label: 'Home' }]);
-  const load = () => api<HomeData>('/api/home').then(setD).catch(e => setErr(e.message));
+  const [acts, setActs] = useState<Actions | null>(null);
+  const [chip, setChip] = useState('all');
+  const load = () => { api<HomeData>('/api/home').then(setD).catch(e => setErr(e.message)); api<Actions>('/api/me/actions').then(setActs).catch(() => undefined); };
   useEffect(() => { load(); }, []);
+  const appLink = (r: { item_id?: string; id: string; space_id: string }) => `/campaigns/${r.space_id}?item=${r.item_id ?? r.id}`;
+  const actionCount = acts ? acts.evaluations.length + acts.requests + acts.tasks.length + acts.meetings.length : 0;
   const h = new Date().getHours();
   const space = (id: string) => boot.spaces.find(s => s.id === id);
   const program = (id: string) => boot.programs.find(p => p.id === space(id)?.program_id);
@@ -76,6 +85,30 @@ export default function Home() {
               <CardContent className="px-4 text-xs text-muted-foreground">{sub}</CardContent></Card>
           ))}
         </div>
+
+        {acts && actionCount > 0 && (
+          <Card>
+            <CardHeader><CardTitle>Actions required</CardTitle><CardDescription>Scores you owe, requests waiting, tasks assigned to you and meetings this week.</CardDescription></CardHeader>
+            <CardContent className="grid gap-6 md:grid-cols-2">
+              {acts.evaluations.length > 0 && <section aria-labelledby="ar-ev" className="flex flex-col gap-1">
+                <h3 id="ar-ev" className="text-sm font-medium">Pending evaluations <span className="tabular-nums text-muted-foreground">{acts.evaluations.length}</span></h3>
+                <ul className="flex flex-col">{acts.evaluations.slice(0, 8).map(e => <li key={e.id}><a href={appLink(e)} onClick={x => linkClick(x as any, appLink(e))} className="flex gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
+                  <span className="min-w-0 flex-1 truncate">{e.title}</span><span className="shrink-0 text-xs text-muted-foreground">{[e.space_name, e.stage_name].filter(Boolean).join(', ')}</span></a></li>)}</ul>
+              </section>}
+              {acts.tasks.length > 0 && <section aria-labelledby="ar-t" className="flex flex-col gap-1">
+                <h3 id="ar-t" className="text-sm font-medium">Tasks assigned to you <span className="tabular-nums text-muted-foreground">{acts.tasks.length}</span></h3>
+                <ul className="flex flex-col">{acts.tasks.slice(0, 8).map(t => <li key={t.id}><a href="/tasks" onClick={x => linkClick(x as any, '/tasks')} className="flex gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
+                  <span className="min-w-0 flex-1 truncate">{t.title}</span><Due v={t.due_on} /></a></li>)}</ul>
+              </section>}
+              {acts.meetings.length > 0 && <section aria-labelledby="ar-m" className="flex flex-col gap-1">
+                <h3 id="ar-m" className="text-sm font-medium">Meetings this week</h3>
+                <ul className="flex flex-col">{acts.meetings.map(m => <li key={m.id}><a href={appLink(m)} onClick={x => linkClick(x as any, appLink(m))} className="flex gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
+                  <span className="min-w-0 flex-1 truncate">{m.title} with {m.item_title}</span><span className="shrink-0 text-xs tabular-nums text-muted-foreground">{dateTime(m.starts_at)}</span></a></li>)}</ul>
+              </section>}
+              {acts.requests > 0 && <p className="text-sm"><span className="font-medium tabular-nums">{plural(acts.requests, 'edit request')}</span> from applicants waiting. Open a pipeline's Edit requests tab to decide.</p>}
+            </CardContent>
+          </Card>
+        )}
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
@@ -125,9 +158,11 @@ export default function Home() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Team activity</CardTitle><CardDescription>Changes in the last two weeks.</CardDescription></CardHeader>
-          <CardContent>{!d ? <Skeleton className="h-32" /> : !d.activity.length ? <p className="text-sm text-muted-foreground">No changes in the last two weeks.</p> : (
-            <ol className="flex flex-col divide-y">{d.activity.map((a, i) => (
+          <CardHeader><CardTitle>Team activity</CardTitle><CardDescription>Changes in the last two weeks.</CardDescription>
+            <CardAction><ToggleGroup type="single" variant="outline" size="sm" value={chip} onValueChange={v => v && setChip(v)} aria-label="Show" className="flex-wrap">
+              {CHIPS.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}</ToggleGroup></CardAction></CardHeader>
+          <CardContent>{!d ? <Skeleton className="h-32" /> : !d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).length ? <p className="text-sm text-muted-foreground">Nothing of this kind in the last two weeks.</p> : (
+            <ol className="flex flex-col divide-y">{d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).map((a, i) => (
               <li key={i} className="flex items-baseline gap-3 py-2 text-sm">
                 <span className="min-w-0 flex-1"><span className="font-medium">{a.user_name || 'Someone'}</span> {a.field === 'created' ? 'added' : a.field === 'applied' ? 'received an application:' : 'updated'}{' '}
                   <a href={link(a)} onClick={e => linkClick(e as any, link(a))} className="hover:underline">{a.title}</a>
