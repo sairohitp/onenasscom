@@ -64,7 +64,9 @@ async function teamsAndStaff(env: Env) {
 async function organizations(env: Env) {
   const stu = await spaceByKey(env, 'STU'), cor = await spaceByKey(env, 'COR');
   if (!stu && !cor) return;
-  if (await q(env, "SELECT 1 FROM organizations WHERE kind != 'nasscom' LIMIT 1").first()) return;
+  // Done once dir_merged exists (written in the same transaction). Organisations added by hand before this step ran do not count as done.
+  if (await q(env, "SELECT 1 FROM meta WHERE key = 'dir_merged'").first()) return;
+  const existing = new Map((await q(env, 'SELECT id, name_key FROM organizations').all<any>()).results.map(r => [r.name_key, r.id]));
   const team = await teamIds(env), nipp = team('NIPP'), nasscom = await nasscomId(env);
   const staff = new Map((await q(env, 'SELECT id, name_key FROM people WHERE organization_id = ?', nasscom).all<any>()).results.map(r => [r.name_key, r.id]));
   const byKey = new Map<string, any>(), idmap: Record<string, string> = {};
@@ -73,6 +75,8 @@ async function organizations(env: Env) {
   for (const it of items) {
     const k = nameKey(it.title) || `untitled ${it.id}`, d = it.data;
     let o = byKey.get(k);
+    const have = !o && existing.get(k);
+    if (have) { idmap[it.id] = have; continue; }   // same name already in the directory: point the record there, keep that entry as it is
     if (!o) {
       o = { id: it.id, name: String(it.title).trim().slice(0, 300) || 'Untitled', name_key: k, kind: it.isCor ? 'corporate' : 'startup', tags: '[]', created_by: it.created_by, created_at: it.created_at, updated_at: it.updated_at };
       byKey.set(k, o);
