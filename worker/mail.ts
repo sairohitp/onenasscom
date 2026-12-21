@@ -2,13 +2,13 @@ import { fill } from './comms';
 import { Env, HttpError, hmac, now, safeEqual } from './util';
 
 /** Sign-in codes go through Cloudflare Email Sending (transactional mail only). */
-export async function sendOtp(env: Env, to: string, code: string) {
+export async function sendOtp(env: Env, to: string, code: string, kind: 'email' | 'reset' = 'email') {
   if (!env.EMAIL || !env.MAIL_FROM) throw new HttpError(503, 'Email codes are not set up yet. Use Microsoft or Google sign-in.');
   try {
     await env.EMAIL.send({
       to, from: { email: env.MAIL_FROM, name: env.APP_NAME },
-      subject: `${code} is your ${env.APP_NAME} sign-in code`,
-      text: `Your sign-in code is ${code}.\n\nIt expires in 10 minutes. If you did not ask for it, you can ignore this email.`,
+      subject: kind === 'reset' ? `${code} is your ${env.APP_NAME} password reset code` : `${code} is your ${env.APP_NAME} sign-in code`,
+      text: `${kind === 'reset' ? 'Your password reset code' : 'Your sign-in code'} is ${code}.\n\nIt expires in 10 minutes. If you did not ask for it, you can ignore this email; nothing has changed.`,
     });
   } catch (e: any) {
     // shortcut: on the Workers Free plan only verified addresses can receive codes; upgrade to Workers Paid to lift this.

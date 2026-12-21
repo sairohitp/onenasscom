@@ -34,6 +34,8 @@ function secure(res: Response) {
 }
 
 const CODES: Record<number, string> = { 400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 412: 'stale', 413: 'too_large', 415: 'unsupported_media_type', 429: 'rate_limited', 500: 'server_error', 503: 'unavailable' };
+// D1's own wording when the Workers Free plan's daily row read or write limit is used up (resets at 00:00 UTC).
+const D1_LIMIT = /exceeded D1's free tier daily row (read|write) limit/i;
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
 // Founders and mentors also reach their own startup and mentoring records; each route checks ownership itself.
 const ID = '[0-9a-f-]{36}';
@@ -103,9 +105,10 @@ export default {
       }
       return secure(new Response('Not found', { status: 404 }));
     } catch (e) {
-      const known = e instanceof HttpError;
-      if (!known) console.error('unhandled', path, e);
-      const status = known ? e.status : 500, message = known ? e.message : 'Something went wrong. Please try again.';
+      const known = e instanceof HttpError, limit = !known && D1_LIMIT.test(String((e as any)?.message));
+      if (!known) console.error('unhandled', path, String((e as any)?.message), e);
+      const status = known ? e.status : limit ? 503 : 500;
+      const message = known ? e.message : limit ? 'onenasscom has reached its daily database limit and cannot load or save data until it resets at 05:30 IST. Nothing saved earlier is lost.' : 'Something went wrong. Please try again.';
       // Browser navigations during sign-in land back on the sign-in page with the reason.
       if (req.method === 'GET' && path.startsWith('/auth/')) return secure(Response.redirect(`${new URL(req.url).origin}/login?error=${encodeURIComponent(message)}`, 302));
       return secure(json({ error: message, code: CODES[status] || 'error' }, status));
@@ -115,6 +118,6 @@ export default {
   async scheduled(_: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(processCampaigns(env));
     ctx.waitUntil(processAnnouncements(env));
-    ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', e)));
+    ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', String(e?.message), e)));
   },
 } satisfies ExportedHandler<Env>;

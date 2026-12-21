@@ -205,35 +205,54 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     const r = await login(env, req, user, safeNext(b.next), 'password');
     return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
   }
+  // Email codes serve two separate purposes, each its own flow: 'email' signs in; 'reset' proves the inbox so a password can be set.
   if (req.method === 'POST' && path === '/auth/email/start') {
     const b = await body(req);
-    const email = String(b.email || '').trim().toLowerCase(), nx = safeNext(b.next);
+    const email = String(b.email || '').trim().toLowerCase(), nx = safeNext(b.next), kind = b.purpose === 'reset' ? 'reset' : 'email';
     if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address');
     if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: `otp:${email}` })).success) throw new HttpError(429, 'Too many attempts. Wait a minute and try again.');
     const flowId = randomToken(), code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
     // Anyone may sign up (as a front-facing user); only turned-off accounts get no code.
     const eligible = !(await env.DB.prepare('SELECT 1 FROM users WHERE email = ? AND disabled = 1').bind(email).first());
     await env.DB.prepare('INSERT INTO auth_flows (id,kind,email,code_hash,next,expires_at) VALUES (?,?,?,?,?,?)')
-      .bind(await sha256(flowId), 'email', email, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`), nx, now() + FLOW_MS).run();
+      .bind(await sha256(flowId), kind, email, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`), nx, now() + FLOW_MS).run();
     // Same answer whether or not the address is eligible, so the form cannot be used to discover accounts.
-    if (eligible) await sendOtp(env, email, code);
+    if (eligible) await sendOtp(env, email, code, kind);
     return json({ flow: flowId });
   }
   if (req.method === 'POST' && path === '/auth/email/verify') {
     const b = await body(req);
     const flowId = String(b.flow || ''), code = String(b.code || '').replace(/\D/g, '');
     const key = await sha256(flowId);
-    const flow = await env.DB.prepare("UPDATE auth_flows SET attempts = attempts + 1 WHERE id = ? AND kind = 'email' RETURNING *").bind(key).first<any>();
+    const flow = await env.DB.prepare("UPDATE auth_flows SET attempts = attempts + 1 WHERE id = ? AND kind IN ('email','reset') RETURNING *").bind(key).first<any>();
     if (!flow || flow.expires_at < now() || flow.attempts > 5) throw new HttpError(401, 'This code has expired. Request a new one.');
     if (!safeEqual(flow.code_hash, await sha256(`${flowId}:${code}:${env.SESSION_SECRET}`))) throw new HttpError(401, 'That code is not right. Check the email and try again.');
-    // A code proves the inbox, so it may also create or reset the password (sign-up and Forgot password).
-    const password = b.password === undefined ? null : String(b.password);
-    if (password !== null) await validatePassword(password, flow.email);
+    if (flow.kind === 'reset') {
+      // The code is spent; a single-use token, valid for 10 minutes, lets the next screen set the password.
+      const token = randomToken();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key),
+        env.DB.prepare("INSERT INTO auth_flows (id,kind,email,next,expires_at) VALUES (?,'reset_ok',?,?,?)").bind(await sha256(token), flow.email, flow.next, now() + FLOW_MS),
+      ]);
+      return json({ reset: token });
+    }
     await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
-    const user = await resolveUser(env, flow.email, String(b.name || '').trim().slice(0, 120), 'email');
-    if (password !== null) { await setPassword(env, user.id, password); await audit(env, req, user.id, 'auth.password_set', flow.email, null); }
-    const r = await login(env, req, user, flow.next, password !== null ? 'password' : 'email');
+    const user = await resolveUser(env, flow.email, '', 'email');
+    const r = await login(env, req, user, flow.next, 'email');
     return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+  }
+  if (req.method === 'POST' && path === '/auth/password/reset') {
+    const b = await body(req);
+    const key = await sha256(String(b.reset || '')), password = String(b.password || '');
+    const flow = await env.DB.prepare("SELECT * FROM auth_flows WHERE id = ? AND kind = 'reset_ok'").bind(key).first<any>();
+    if (!flow || flow.expires_at < now()) throw new HttpError(401, 'This reset has expired. Start again from Forgot password.');
+    await validatePassword(password, flow.email);   // a refused password keeps the token, so the person can try another
+    const user = await resolveUser(env, flow.email, '', 'email');
+    await setPassword(env, user.id, password);
+    await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
+    await audit(env, req, user.id, 'auth.password_set', flow.email, null);
+    const r = await login(env, req, user, flow.next, 'password');
+    return json({ ok: true, next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
   }
   if (req.method === 'POST' && path === '/auth/logout') {
     const m = (req.headers.get('cookie') || '').match(/__Host-sid=([A-Za-z0-9_-]+)/);

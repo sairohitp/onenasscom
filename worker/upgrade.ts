@@ -147,9 +147,14 @@ export function parsePartnership(text: unknown) {
 }
 
 export async function runUpgrade(env: Env) {
-  const step = Number((await q(env, "SELECT value FROM meta WHERE key = 'upgrade_step'").first<any>())?.value ?? 0);
-  if (step >= STEPS.length) return false;
+  const m = Object.fromEntries((await q(env, "SELECT key, value FROM meta WHERE key IN ('upgrade_step','upgrade_fails','upgrade_retry_at')").all<any>()).results.map(r => [r.key, r.value]));
+  const step = Number(m.upgrade_step ?? 0), fails = Number(m.upgrade_fails ?? 0);
+  if (step >= STEPS.length || Number(m.upgrade_retry_at ?? 0) > now()) return false;
+  // Book the next retry before the step's heavy reads: a failing step then waits 5, 10, 20 ... up to 360 minutes instead of
+  // re-reading every row each minute, and when D1 refuses writes this cheap write fails first, so nothing heavy runs.
+  const set = (k: string, v: string) => q(env, 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
+  await env.DB.batch([set('upgrade_fails', String(fails + 1)), set('upgrade_retry_at', String(now() + Math.min(5 * 2 ** fails, 360) * 60_000))]);
   await STEPS[step](env);
-  await q(env, "INSERT INTO meta (key, value) VALUES ('upgrade_step', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(step + 1)).run();
+  await env.DB.batch([set('upgrade_step', String(step + 1)), set('upgrade_fails', '0'), set('upgrade_retry_at', '0')]);
   return true;
 }

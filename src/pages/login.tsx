@@ -13,8 +13,12 @@ const Microsoft = () => <svg viewBox="0 0 21 21" aria-hidden="true"><path fill="
 const Google = () => <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" d="M24 9.5c3.5 0 6.6 1.2 9 3.6l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5zM46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5zM10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.8-6.1zM24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z" /></svg>;
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
-/** password: sign in with a password (default). code: one-time code by email. set: create an account or reset a password (code, then a new password). */
-type Mode = 'password' | 'code' | 'set';
+/**
+ * One purpose per screen, as on Cloudflare's sign-in:
+ * password (default) | code -> codeVerify (signs in) | reset -> resetVerify -> resetNew -> resetDone.
+ * A reset never signs in from the code screen; the password is set on its own screen and confirmed on another.
+ */
+type Step = 'password' | 'code' | 'codeVerify' | 'reset' | 'resetVerify' | 'resetNew' | 'resetDone';
 
 function Otp({ value, onChange, onComplete, disabled }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; disabled?: boolean }) {
   return (
@@ -26,22 +30,28 @@ function Otp({ value, onChange, onComplete, disabled }: { value: string; onChang
   );
 }
 
-/** Sign-in options. `next` brings people back where they started (an application, a form, an event). */
-export function SignIn({ next = '/' }: { next?: string }) {
-  const [mode, setMode] = useState<Mode>('password');
+/** Sign-in options. `next` brings people back where they started (an application, a form, an event). `heading` renders each step's title as the page h1. */
+export function SignIn({ next = '/', heading = false }: { next?: string; heading?: boolean }) {
+  const [step, setStep] = useState<Step>('password');
+  const [creating, setCreating] = useState(false);   // the reset screens double as sign-up; only the wording changes
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [flow, setFlow] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState('');
+  const [flow, setFlow] = useState('');
+  const [reset, setReset] = useState('');
   const [code, setCode] = useState('');
+  const [dest, setDest] = useState(next);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const q = `?next=${encodeURIComponent(next)}`;
 
-  const switchTo = (m: Mode) => { setMode(m); setFlow(null); setCode(''); setPassword(''); setError(''); };
+  /** Every move clears what belonged to the previous screen; only the email address carries over. */
+  const go = (s: Step) => { setStep(s); setError(''); setCode(''); setPassword(''); setConfirm(''); if (s === 'password' || s === 'code' || s === 'reset') { setFlow(''); setReset(''); } };
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
     setBusy(true); setError('');
-    try { await fn(); } catch (e: any) { setError(e?.message || 'Something went wrong. Please try again.'); setBusy(false); }
+    try { await fn(); } catch (e: any) { setError(e?.message || 'Something went wrong. Please try again.'); }
+    setBusy(false);
   };
   const checkEmail = () => { if (!EMAIL_RE.test(email.trim())) throw new Error('Enter a valid email address'); };
 
@@ -50,76 +60,117 @@ export function SignIn({ next = '/' }: { next?: string }) {
     if (!password) throw new Error('Enter your password');
     location.assign((await post('/auth/password', { email: email.trim(), password, next })).next || '/');
   });
-  const sendCode = () => run(async () => {
+  const sendCode = (purpose: 'email' | 'reset', then: Step, again = false) => run(async () => {
     checkEmail();
-    setFlow((await post('/auth/email/start', { email: email.trim(), next })).flow);
-    setBusy(false);
+    setFlow((await post('/auth/email/start', { email: email.trim(), next, purpose })).flow);
+    go(then);
+    if (again) ok('A new code is on its way.');
   });
   const verify = (value = code) => run(async () => {
     if (value.length !== 6) throw new Error('Enter the six-digit code');
-    if (mode === 'set' && password.length < 12) throw new Error('Use at least 12 characters for the password');
-    const r = await post('/auth/email/verify', { flow, code: value, ...(mode === 'set' ? { password } : {}) });
-    location.assign(r.next || '/');
+    const r = await post('/auth/email/verify', { flow, code: value }).catch(e => { setCode(''); throw e; });   // empty boxes, ready to retype
+    if (step === 'resetVerify') { setReset(r.reset); go('resetNew'); }
+    else location.assign(r.next || '/');
+  });
+  const savePassword = () => run(async () => {
+    if (password.length < 12) throw new Error('Use at least 12 characters.');
+    if (password !== confirm) throw new Error('The two passwords do not match.');
+    const r = await post('/auth/password/reset', { reset, password });
+    setDest(r.next || '/'); go('resetDone');
   });
 
+  const titles: Record<Step, string> = {
+    password: 'Sign in', code: 'Sign in with an email code', codeVerify: 'Check your email',
+    reset: creating ? 'Create an account' : 'Reset your password', resetVerify: 'Check your email',
+    resetNew: creating ? 'Choose a password' : 'Choose a new password', resetDone: creating ? 'Account ready' : 'Password updated',
+  };
+  const back = <Button type="button" variant="ghost" onClick={() => go('password')}>Back to sign in</Button>;
   const emailField = (
     <Field>
       <FieldLabel htmlFor="email">Email</FieldLabel>
-      <Input id="email" type="email" autoComplete="username" placeholder="you@company.com" value={email} onChange={e => setEmail(e.target.value)} disabled={!!flow} required />
+      <Input id="email" type="email" autoComplete="username" placeholder="you@company.com" value={email} onChange={e => setEmail(e.target.value)} autoFocus={step !== 'password'} required />
     </Field>
+  );
+  const codeForm = (purpose: 'email' | 'reset', label: string) => (
+    <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); verify(); }}>
+      <p className="text-muted-foreground">If {email.trim()} can sign in, we have sent it a six-digit code. It expires in 10 minutes.</p>
+      <Field>
+        <FieldLabel htmlFor="otp">Six-digit code</FieldLabel>
+        <Otp key={flow} value={code} onChange={setCode} onComplete={v => verify(v)} />
+      </Field>
+      <Button type="submit" disabled={busy || code.length !== 6}>{busy && <Spinner />} {label}</Button>
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => sendCode(purpose, step, true)}>Send a new code</Button>
+      <Button type="button" variant="ghost" onClick={() => go(purpose === 'reset' ? 'reset' : 'code')}>Use a different email</Button>
+      {back}
+    </form>
   );
 
   return (
     <div className="flex flex-col gap-4">
+      {heading ? <h1 className="text-2xl font-semibold">{titles[step]}</h1> : step !== 'password' && <p className="font-semibold">{titles[step]}</p>}
       {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
 
-      {mode === 'password' && (
-        <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); signInPassword(); }}>
+      {step === 'password' && (
+        <>
+          <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); signInPassword(); }}>
+            {emailField}
+            <Field>
+              <div className="flex items-center justify-between">
+                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <Button type="button" variant="link" className="h-auto p-0" onClick={() => { setCreating(false); go('reset'); }}>Forgot password?</Button>
+              </div>
+              <Input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            </Field>
+            <Button type="submit" disabled={busy}>{busy && <Spinner />} Sign in</Button>
+            <Button type="button" variant="ghost" onClick={() => go('code')}>Email me a sign-in code instead</Button>
+          </form>
+          <FieldSeparator>or</FieldSeparator>
+          <div className="grid gap-2">
+            <Button variant="outline" asChild><a href={`/auth/microsoft${q}`}><Microsoft /> Continue with Microsoft</a></Button>
+            <Button variant="outline" asChild><a href={`/auth/google${q}`}><Google /> Continue with Google</a></Button>
+          </div>
+          <p className="text-center text-muted-foreground">New here? <Button variant="link" className="h-auto p-0" onClick={() => { setCreating(true); go('reset'); }}>Create an account</Button></p>
+        </>
+      )}
+
+      {(step === 'code' || step === 'reset') && (
+        <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); step === 'code' ? sendCode('email', 'codeVerify') : sendCode('reset', 'resetVerify'); }}>
+          <p className="text-muted-foreground">{step === 'code' ? 'We will email you a code that signs you in. No password needed.'
+            : creating ? 'We will email you a code to confirm the address. Then you choose a password.' : 'We will email you a code to confirm it is you. Then you choose a new password.'}</p>
           {emailField}
+          <Button type="submit" disabled={busy}>{busy && <Spinner />} Email me a code</Button>
+          {back}
+        </form>
+      )}
+
+      {step === 'codeVerify' && codeForm('email', 'Sign in')}
+      {step === 'resetVerify' && codeForm('reset', 'Continue')}
+
+      {step === 'resetNew' && (
+        <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); savePassword(); }}>
+          <p className="text-muted-foreground">Email confirmed for {email.trim()}. This screen expires in 10 minutes.</p>
+          <input type="email" autoComplete="username" value={email.trim()} readOnly hidden />
           <Field>
-            <div className="flex items-center justify-between">
-              <FieldLabel htmlFor="password">Password</FieldLabel>
-              <Button type="button" variant="link" className="h-auto p-0" onClick={() => switchTo('set')}>Forgot password?</Button>
-            </div>
-            <Input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            <FieldLabel htmlFor="new-password">New password</FieldLabel>
+            <Input id="new-password" type="password" autoComplete="new-password" autoFocus value={password} onChange={e => setPassword(e.target.value)} />
+            <FieldDescription>At least 12 characters. A short phrase is easier to remember. Passwords found in known data breaches are refused.</FieldDescription>
           </Field>
-          <Button type="submit" disabled={busy}>{busy && <Spinner />} Sign in</Button>
-          <Button type="button" variant="ghost" onClick={() => switchTo('code')}>Email me a sign-in code instead</Button>
+          <Field>
+            <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
+            <Input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} />
+          </Field>
+          <Button type="submit" disabled={busy || !password || !confirm}>{busy && <Spinner />} Save password</Button>
+          {back}
         </form>
       )}
 
-      {mode !== 'password' && (
-        <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); flow ? verify() : sendCode(); }}>
-          {mode === 'set' && <p className="text-muted-foreground">We will email you a code to confirm the address, then you can choose a password. This also creates your account if you are new.</p>}
-          {emailField}
-          {flow && (
-            <>
-              <Field>
-                <FieldLabel htmlFor="otp">Six-digit code</FieldLabel>
-                <Otp value={code} onChange={setCode} onComplete={mode === 'code' ? v => verify(v) : undefined} disabled={busy} />
-                <FieldDescription>If {email} can sign in, the code is on its way. It expires in 10 minutes.</FieldDescription>
-              </Field>
-              {mode === 'set' && (
-                <Field>
-                  <FieldLabel htmlFor="new-password">New password</FieldLabel>
-                  <Input id="new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
-                  <FieldDescription>At least 12 characters. A short phrase is easier to remember.</FieldDescription>
-                </Field>
-              )}
-            </>
-          )}
-          <Button type="submit" disabled={busy || (!!flow && code.length !== 6)}>{busy && <Spinner />} {!flow ? 'Email me a code' : mode === 'set' ? 'Save password and sign in' : 'Sign in'}</Button>
-          {flow && <Button type="button" variant="ghost" onClick={() => { setFlow(null); setCode(''); }}>Use a different email</Button>}
-          <Button type="button" variant="ghost" onClick={() => switchTo('password')}>Sign in with a password</Button>
-        </form>
+      {step === 'resetDone' && (
+        <div className="flex flex-col gap-3">
+          <p>{creating ? 'Your account is ready and your password is saved.' : 'Your password has been changed.'} You are signed in as {email.trim()}. Use this password the next time you sign in.</p>
+          {!creating && <p className="text-muted-foreground">For your security, other devices have been signed out.</p>}
+          <Button onClick={() => location.assign(dest)}>Continue</Button>
+        </div>
       )}
-
-      <FieldSeparator>or</FieldSeparator>
-      <div className="grid gap-2">
-        <Button variant="outline" asChild><a href={`/auth/microsoft${q}`}><Microsoft /> Continue with Microsoft</a></Button>
-        <Button variant="outline" asChild><a href={`/auth/google${q}`}><Google /> Continue with Google</a></Button>
-      </div>
-      {mode === 'password' && <p className="text-center text-muted-foreground">New here? <Button variant="link" className="h-auto p-0" onClick={() => switchTo('set')}>Create an account</Button></p>}
     </div>
   );
 }
@@ -158,12 +209,9 @@ export default function Login() {
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
       <div className="flex w-full max-w-sm flex-col gap-5">
-        <div className="flex flex-col gap-1">
-          <a href="/explore" className="text-lg font-semibold">onenasscom</a>
-          <h1 className="text-2xl font-semibold">Sign in</h1>
-        </div>
+        <a href="/explore" className="text-lg font-semibold">onenasscom</a>
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-        <SignIn next={params.get('next') || '/'} />
+        <SignIn next={params.get('next') || '/'} heading />
       </div>
     </main>
   );
