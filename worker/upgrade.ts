@@ -146,15 +146,44 @@ export function parsePartnership(text: unknown) {
   return out;
 }
 
+/**
+ * Wraps the database so every write's rows (D1's meta.rows_written, index updates included) are counted.
+ * Statements are proxied for run(); batch() unwraps them, since D1 only accepts its own statement objects.
+ */
+export function metered(db: D1Database) {
+  const real = new WeakMap<object, D1PreparedStatement>();
+  const counter = { rows: 0 };
+  const add = (r: any) => { counter.rows += r?.meta?.rows_written ?? 0; return r; };
+  const wrap = (st: D1PreparedStatement): D1PreparedStatement => {
+    const p = new Proxy(st, { get: (t, k) => k === 'run' ? async () => add(await t.run()) : k === 'bind' ? (...a: unknown[]) => wrap(t.bind(...a)) : typeof (t as any)[k] === 'function' ? (t as any)[k].bind(t) : (t as any)[k] });
+    real.set(p, st); return p;
+  };
+  const proxy = new Proxy(db, { get: (t, k) => k === 'prepare' ? (sql: string) => wrap(t.prepare(sql))
+    : k === 'batch' ? async (sts: D1PreparedStatement[]) => { const r = await t.batch(sts.map(x => real.get(x) ?? x)); r.forEach(add); return r; }
+    : typeof (t as any)[k] === 'function' ? (t as any)[k].bind(t) : (t as any)[k] });
+  return { db: proxy as D1Database, counter };
+}
+
+// The Workers Free plan allows 100,000 written rows a day for the whole account (index updates count). Background data
+// moves may use at most this share, so people using the app always keep the larger part. A step that would start past it waits for the next UTC day.
+export const UPGRADE_DAILY_ROWS = 30_000;
+
 export async function runUpgrade(env: Env) {
-  const m = Object.fromEntries((await q(env, "SELECT key, value FROM meta WHERE key IN ('upgrade_step','upgrade_fails','upgrade_retry_at')").all<any>()).results.map(r => [r.key, r.value]));
-  const step = Number(m.upgrade_step ?? 0), fails = Number(m.upgrade_fails ?? 0);
-  if (step >= STEPS.length || Number(m.upgrade_retry_at ?? 0) > now()) return false;
+  const m = Object.fromEntries((await q(env, "SELECT key, value FROM meta WHERE key IN ('upgrade_step','upgrade_fails','upgrade_retry_at','upgrade_day','upgrade_rows')").all<any>()).results.map(r => [r.key, r.value]));
+  const step = Number(m.upgrade_step ?? 0), fails = Number(m.upgrade_fails ?? 0), day = new Date().toISOString().slice(0, 10);
+  const used = m.upgrade_day === day ? Number(m.upgrade_rows ?? 0) : 0;
+  if (step >= STEPS.length || Number(m.upgrade_retry_at ?? 0) > now() || used >= UPGRADE_DAILY_ROWS) return false;
   // Book the next retry before the step's heavy reads: a failing step then waits 5, 10, 20 ... up to 360 minutes instead of
   // re-reading every row each minute, and when D1 refuses writes this cheap write fails first, so nothing heavy runs.
   const set = (k: string, v: string) => q(env, 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
   await env.DB.batch([set('upgrade_fails', String(fails + 1)), set('upgrade_retry_at', String(now() + Math.min(5 * 2 ** fails, 360) * 60_000))]);
-  await STEPS[step](env);
+  const { db, counter } = metered(env.DB);
+  try {
+    await STEPS[step]({ ...env, DB: db });
+  } finally {
+    console.log('upgrade step', step, 'rows written', counter.rows);
+    await env.DB.batch([set('upgrade_day', day), set('upgrade_rows', String(used + counter.rows))]);
+  }
   await env.DB.batch([set('upgrade_step', String(step + 1)), set('upgrade_fails', '0'), set('upgrade_retry_at', '0')]);
   return true;
 }
