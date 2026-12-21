@@ -165,14 +165,16 @@ export function metered(db: D1Database) {
 }
 
 // The Workers Free plan allows 100,000 written rows a day for the whole account (index updates count). Background data
-// moves may use at most this share, so people using the app always keep the larger part. A step that would start past it waits for the next UTC day.
-export const UPGRADE_DAILY_ROWS = 30_000;
+// moves may use at most this share; a step starts only if the day's total plus its expected size stays inside it, else it waits for the next UTC day.
+export const UPGRADE_DAILY_ROWS = 75_000;
+// Rows each step writes, measured on a copy of production on 21.12.2026 (directory move). Unlisted steps count as 5,000.
+const STEP_ROWS: Record<number, number> = { 9: 34_000, 10: 500, 11: 66_000, 12: 7_500 };
 
 export async function runUpgrade(env: Env) {
   const m = Object.fromEntries((await q(env, "SELECT key, value FROM meta WHERE key IN ('upgrade_step','upgrade_fails','upgrade_retry_at','upgrade_day','upgrade_rows')").all<any>()).results.map(r => [r.key, r.value]));
   const step = Number(m.upgrade_step ?? 0), fails = Number(m.upgrade_fails ?? 0), day = new Date().toISOString().slice(0, 10);
   const used = m.upgrade_day === day ? Number(m.upgrade_rows ?? 0) : 0;
-  if (step >= STEPS.length || Number(m.upgrade_retry_at ?? 0) > now() || used >= UPGRADE_DAILY_ROWS) return false;
+  if (step >= STEPS.length || Number(m.upgrade_retry_at ?? 0) > now() || used + (STEP_ROWS[step] ?? 5_000) > UPGRADE_DAILY_ROWS) return false;
   // Book the next retry before the step's heavy reads: a failing step then waits 5, 10, 20 ... up to 360 minutes instead of
   // re-reading every row each minute, and when D1 refuses writes this cheap write fails first, so nothing heavy runs.
   const set = (k: string, v: string) => q(env, 'INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
