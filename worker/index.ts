@@ -35,6 +35,8 @@ function secure(res: Response) {
 
 const CODES: Record<number, string> = { 400: 'bad_request', 401: 'unauthenticated', 403: 'forbidden', 404: 'not_found', 409: 'conflict', 412: 'stale', 413: 'too_large', 415: 'unsupported_media_type', 429: 'rate_limited', 500: 'server_error', 503: 'unavailable' };
 // D1's own wording when the Workers Free plan's daily row read or write limit is used up (resets at 00:00 UTC).
+/** Minutes past midnight in India (UTC+5:30). */
+const ist = () => { const d = new Date(Date.now() + 330 * 60_000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
 const D1_LIMIT = /exceeded D1's free tier daily row (read|write) limit/i;
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
 // Founders and mentors also reach their own startup and mentoring records; each route checks ownership itself.
@@ -108,7 +110,7 @@ export default {
       const known = e instanceof HttpError, limit = !known && D1_LIMIT.test(String((e as any)?.message));
       if (!known) console.error('unhandled', path, String((e as any)?.message), e);
       const status = known ? e.status : limit ? 503 : 500;
-      const message = known ? e.message : limit ? 'onenasscom has reached its daily database limit and cannot load or save data until it resets at 05:30 IST. Nothing saved earlier is lost.' : 'Something went wrong. Please try again.';
+      const message = known ? e.message : limit ? `onenasscom has reached its daily database limit and cannot load or save data until it resets at 05:30 IST${ist() < 330 ? '' : ' tomorrow'}. Nothing saved earlier is lost.` : 'Something went wrong. Please try again.';
       // Browser navigations during sign-in land back on the sign-in page with the reason.
       if (req.method === 'GET' && path.startsWith('/auth/')) return secure(Response.redirect(`${new URL(req.url).origin}/login?error=${encodeURIComponent(message)}`, 302));
       return secure(json({ error: message, code: CODES[status] || 'error' }, status));
