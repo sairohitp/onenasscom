@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { restoreRecord } from '@/components/app/recycle-bin';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,8 +53,8 @@ export default function Person({ id }: { id: string }) {
   const staffMember = p.organization_kind === 'nasscom';
   const orgRefs = p.organization_id ? { [p.organization_id]: { title: p.organization_name, type: 'organization' as const } } : {};
   const remove = async () => {
-    if (!await confirm({ title: `Delete ${p.full_name}?`, description: `Links from ${num(d.records.length)} records to this person are removed. Merge instead if this is a duplicate.`, action: 'Delete person', destructive: true })) return;
-    try { await del(`/api/people/${id}`); ok(`${p.full_name} deleted`); navigate('/people'); } catch (e) { fail(e); }
+    if (!await confirm({ title: `Delete ${p.full_name}?`, description: `They go to the recycle bin with their links from ${num(d.records.length)} records, where an admin can restore them for 30 days. Merge instead if this is a duplicate.`, action: 'Delete person', destructive: true })) return;
+    try { await del(`/api/people/${id}`); navigate('/people'); ok(`${p.full_name} deleted`, () => restoreRecord(id).then(() => { ok(`${p.full_name} restored`); navigate(`/people/${id}`); }).catch(fail)); } catch (e) { fail(e); }
   };
 
   return (

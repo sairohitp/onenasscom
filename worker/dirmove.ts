@@ -11,7 +11,6 @@ const q = (env: Env, sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(.
 const spaceByKey = (env: Env, key: string) => q(env, 'SELECT * FROM spaces WHERE key = ?', key).first<any>();
 const itemsOf = async (env: Env, spaceId: string) =>
   (await q(env, 'SELECT id, title, data, created_by, created_at, updated_at FROM items WHERE space_id = ?', spaceId).all<any>()).results.map(i => ({ ...i, data: parse(i.data) }));
-async function inChunks<T>(rows: T[], n: number, fn: (c: T[]) => Promise<unknown>) { for (let i = 0; i < rows.length; i += n) await fn(rows.slice(i, i + n)); }
 const txt = (v: unknown, max = 500) => (Array.isArray(v) ? v.join(', ') : String(v ?? '')).trim().slice(0, max);
 const first = (v: unknown) => (Array.isArray(v) ? v[0] : v) as string | undefined;
 const staffNames = (v: unknown) => (Array.isArray(v) ? v : String(v ?? '').split(/[,&/]| and /i)).map(s => String(s).trim()).filter(s => s.length > 1);
@@ -120,23 +119,31 @@ async function remapMerged(env: Env) {
 
 /** Points every reference at the kept id (links, history and the link arrays inside record data). */
 export async function remapIds(env: Env, idmap: Record<string, string>) {
+  const ops = await planRemap(env, idmap);
+  if (ops.length) await env.DB.batch(ops);
+}
+
+/** The statements that point every reference at the kept id; the caller runs them in its own batch (one transaction). */
+export async function planRemap(env: Env, idmap: Record<string, string>): Promise<D1PreparedStatement[]> {
   const pairs = Object.entries(idmap).map(([o, n]) => ({ o, n }));
-  if (!pairs.length) return;
+  if (!pairs.length) return [];
   const J = JSON.stringify(pairs), olds = JSON.stringify(pairs.map(p => p.o));
   const { results: touched } = await q(env, 'SELECT DISTINCT i.id, i.data FROM links l JOIN items i ON i.id = l.from_item WHERE l.to_item IN (SELECT value FROM json_each(?))', olds).all<any>();
-  await env.DB.batch([
+  const ops = [
     q(env, `UPDATE OR IGNORE links SET to_item = (SELECT json_extract(value,'$.n') FROM json_each(?1) WHERE json_extract(value,'$.o') = links.to_item)
       WHERE to_item IN (SELECT json_extract(value,'$.o') FROM json_each(?1))`, J),
     q(env, 'DELETE FROM links WHERE to_item IN (SELECT value FROM json_each(?))', olds),
     q(env, `UPDATE history SET item_id = (SELECT json_extract(value,'$.n') FROM json_each(?1) WHERE json_extract(value,'$.o') = history.item_id)
       WHERE item_id IN (SELECT json_extract(value,'$.o') FROM json_each(?1))`, J),
-  ]);
+  ];
   const rows = touched.map(r => {
     const d = parse(r.data);
     for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) d[k] = [...new Set(v.map(x => idmap[x as string] || x))];
     return { id: r.id, d };
   });
-  await inChunks(rows, 300, c => q(env, "UPDATE items SET data = json_extract(j.value,'$.d') FROM json_each(?) j WHERE items.id = json_extract(j.value,'$.id')", JSON.stringify(c)).run());
+  for (let i = 0; i < rows.length; i += 300)
+    ops.push(q(env, "UPDATE items SET data = json_extract(j.value,'$.d') FROM json_each(?) j WHERE items.id = json_extract(j.value,'$.id')", JSON.stringify(rows.slice(i, i + 300))));
+  return ops;
 }
 
 // ------------------------------------------------------------------------------------------ step: people

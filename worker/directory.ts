@@ -1,7 +1,8 @@
 import { isStaff, requireAdmin, requireStaff, User } from './access';
-import { nameKey, remapIds } from './dirmove';
+import { nameKey, planRemap } from './dirmove';
+import { KEEP_DAYS, listTrash, toTrash } from './trash';
 import { on, parse, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
 
 // Master directory: organisations (supertype) with startup / corporate profiles (overlapping subtypes), people and
 // Nasscom teams. Rules: docs/ENGINEERING.md D1 to D11, A1 to A6.
@@ -134,7 +135,8 @@ async function orgRefs(env: Env, b: any, out: Record<string, unknown>, selfId?: 
     out.parent_id = pid;
   }
 }
-function subtypeStatements(env: Env, id: string, b: any) {
+/** `out` receives the normalised profile values, so a save can log exactly what it wrote. */
+function subtypeStatements(env: Env, id: string, b: any, out: { startup?: Record<string, unknown>; corporate?: Record<string, unknown> } = {}) {
   const ops: D1PreparedStatement[] = [];
   if (b.startup) {
     const s = b.startup, cols: Record<string, unknown> = {};
@@ -143,6 +145,7 @@ function subtypeStatements(env: Env, id: string, b: any) {
     if ('dpiit' in s) cols.dpiit = bool(s.dpiit);
     if ('technology' in s) cols.technology = tags(s.technology);
     if ('groups' in s) cols.groups = tags(s.groups);
+    out.startup = cols;
     ops.push(q(env, 'INSERT OR IGNORE INTO startup_profiles (org_id) VALUES (?)', id));
     if (Object.keys(cols).length) ops.push(q(env, `UPDATE startup_profiles SET ${Object.keys(cols).map(k => `${k} = ?`).join(', ')} WHERE org_id = ?`, ...Object.values(cols), id));
   }
@@ -150,6 +153,7 @@ function subtypeStatements(env: Env, id: string, b: any) {
     const s = b.corporate, cols: Record<string, unknown> = {};
     for (const [k, max] of Object.entries(CORP_TEXT)) if (k in s) cols[k] = str(s[k], max);
     if ('partner_status' in s && ['', 'current', 'past', 'prospective', 'dropped', 'on_hold'].includes(s.partner_status)) cols.partner_status = s.partner_status;
+    out.corporate = cols;
     ops.push(q(env, 'INSERT OR IGNORE INTO corporate_profiles (org_id) VALUES (?)', id));
     if (Object.keys(cols).length) ops.push(q(env, `UPDATE corporate_profiles SET ${Object.keys(cols).map(k => `${k} = ?`).join(', ')} WHERE org_id = ?`, ...Object.values(cols), id));
   }
@@ -198,17 +202,33 @@ on('PATCH', '/api/organizations/:id', async ({ env, req, user, params: [id] }) =
     if (clash) return json({ error: 'Another organization already has this name. Merge them instead.', code: 'duplicate', id: clash.id }, 409);
     vals.name_key = key;
   }
-  const t = now(), keys = Object.keys(vals);
-  const changed = keys.filter(k => String(cur[k] ?? '') !== String(vals[k] ?? ''));
-  const ops: D1PreparedStatement[] = [];
-  const lock = seen ? ' AND updated_at = ?' : '';
-  const res = await q(env, `UPDATE organizations SET ${[...keys.map(k => `${k} = ?`), 'updated_at = ?'].join(', ')} WHERE id = ?${lock}`, ...Object.values(vals), t, id, ...(seen ? [seen] : [])).run();
-  if (!res.meta.changes) throw new HttpError(412, 'Someone else changed this organization. Reload to see their changes.');
-  ops.push(...subtypeStatements(env, id, b));
-  for (const k of changed.filter(k => k !== 'name_key')) ops.push(q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', id, user.id, t, k, JSON.stringify(cur[k] ?? null), JSON.stringify(vals[k] ?? null)));
-  if (ops.length) await env.DB.batch(ops);
+  if (seen && seen !== cur.updated_at) throw new HttpError(412, STALE_ORG);
+  const [sp, cp] = await env.DB.batch<any>([
+    q(env, 'SELECT * FROM startup_profiles WHERE org_id = ?', id), q(env, 'SELECT * FROM corporate_profiles WHERE org_id = ?', id)]).then(r => r.map(x => x.results[0] ?? null));
+  const t = now(), keys = Object.keys(vals), out: { startup?: Record<string, unknown>; corporate?: Record<string, unknown> } = {};
+  const sub = subtypeStatements(env, id, b, out);
+  const hist: D1PreparedStatement[] = [];
+  const log = (field: string, before: unknown, after: unknown) => {
+    if (String(before ?? '') !== String(after ?? '')) hist.push(q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', id, user.id, t, field, JSON.stringify(before ?? null), JSON.stringify(after ?? null)));
+  };
+  for (const k of keys) if (k !== 'name_key') log(k, cur[k], vals[k]);
+  for (const [k, v] of Object.entries(out.startup ?? {})) log(`startup.${k}`, sp?.[k], v);
+  for (const [k, v] of Object.entries(out.corporate ?? {})) log(`corporate.${k}`, cp?.[k], v);
+  if (b.startup === false && sp) log('startup', 'Startup profile', null);
+  if (b.corporate === false && cp) log('corporate', 'Corporate profile', null);
+  if (b.startup && !sp) log('startup', null, 'Startup profile');
+  if (b.corporate && !cp) log('corporate', null, 'Corporate profile');
+  // One transaction, guarded on the version read above: the values and their history land together, or not at all.
+  try {
+    await env.DB.batch([
+      unchanged(env.DB, 'organizations', id, cur.updated_at),
+      q(env, `UPDATE organizations SET ${[...keys.map(k => `${k} = ?`), 'updated_at = ?'].join(', ')} WHERE id = ?`, ...Object.values(vals), t, id),
+      ...sub, ...hist,
+    ]);
+  } catch (e) { if (isConflict(e)) throw new HttpError(412, STALE_ORG); throw e; }
   return json({ ok: true, updated_at: t });
 });
+const STALE_ORG = 'Someone else changed this organization. Reload to see their changes.';
 
 on('DELETE', '/api/organizations/:id', async ({ env, req, user, params: [id] }) => {
   requireAdmin(user);
@@ -216,12 +236,19 @@ on('DELETE', '/api/organizations/:id', async ({ env, req, user, params: [id] }) 
   if (!o) throw new HttpError(404, 'Organization not found');
   if (o.kind === 'nasscom') throw new HttpError(400, 'The Nasscom record cannot be deleted');
   await env.DB.batch([
+    ...(await toTrash(env, 'organization', [id], user.id)),
     q(env, 'UPDATE organizations SET parent_id = NULL WHERE parent_id = ?', id),
     q(env, 'UPDATE people SET organization_id = NULL WHERE organization_id = ?', id),
     q(env, 'DELETE FROM organizations WHERE id = ?', id),
   ]);
   await audit(env, req, user.id, 'organization.delete', o.name);
   return new Response(null, { status: 204 });
+});
+
+on('GET', '/api/directory/trash', async ({ env, req, user }) => {
+  requireAdmin(user);
+  const kind = new URL(req.url).searchParams.get('kind') === 'person' ? 'person' : 'organization';
+  return json({ rows: await listTrash(env, { kind }), days: KEEP_DAYS });
 });
 
 // ================================================================================================= people
@@ -355,18 +382,24 @@ on('PATCH', '/api/people/:id', async ({ env, req, user, params: [id] }) => {
   if (clash) return json({ error: 'Another person already has this email or name at this organization. Merge them instead.', code: 'duplicate', id: clash }, 409);
   const t = now(), seen = ifMatch(req), keys = Object.keys(v);
   if (!keys.length) return json({ ok: true, updated_at: cur.updated_at });
-  const res = await q(env, `UPDATE people SET ${[...keys.map(k => `${k} = ?`), 'updated_at = ?'].join(', ')} WHERE id = ?${seen ? ' AND updated_at = ?' : ''}`, ...Object.values(v), t, id, ...(seen ? [seen] : [])).run();
-  if (!res.meta.changes) throw new HttpError(412, 'Someone else changed this person. Reload to see their changes.');
+  if (seen && seen !== cur.updated_at) throw new HttpError(412, STALE_PERSON);
   const changed = keys.filter(k => k !== 'name_key' && String(cur[k] ?? '') !== String(v[k] ?? ''));
-  if (changed.length) await env.DB.batch(changed.map(k => q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', id, user.id, t, k, JSON.stringify(cur[k] ?? null), JSON.stringify(v[k] ?? null))));
+  try {
+    await env.DB.batch([   // one transaction, guarded on the version read: the change and its history land together
+      unchanged(env.DB, 'people', id, cur.updated_at),
+      q(env, `UPDATE people SET ${[...keys.map(k => `${k} = ?`), 'updated_at = ?'].join(', ')} WHERE id = ?`, ...Object.values(v), t, id),
+      ...changed.map(k => q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', id, user.id, t, k, JSON.stringify(cur[k] ?? null), JSON.stringify(v[k] ?? null))),
+    ]);
+  } catch (e) { if (isConflict(e)) throw new HttpError(412, STALE_PERSON); throw e; }
   return json({ ok: true, updated_at: t });
 });
+const STALE_PERSON = 'Someone else changed this person. Reload to see their changes.';
 
 on('DELETE', '/api/people/:id', async ({ env, req, user, params: [id] }) => {
   requireAdmin(user);
   const p = await q(env, 'SELECT full_name FROM people WHERE id = ?', id).first<any>();
   if (!p) throw new HttpError(404, 'Person not found');
-  await env.DB.batch([q(env, 'UPDATE organizations SET spoc_id = NULL WHERE spoc_id = ?', id), q(env, 'DELETE FROM people WHERE id = ?', id)]);
+  await env.DB.batch([...(await toTrash(env, 'person', [id], user.id)), q(env, 'UPDATE organizations SET spoc_id = NULL WHERE spoc_id = ?', id), q(env, 'DELETE FROM people WHERE id = ?', id)]);
   await audit(env, req, user.id, 'person.delete', p.full_name);
   return new Response(null, { status: 204 });
 });
@@ -463,17 +496,18 @@ on('POST', '/api/organizations/:id/merge', async ({ env, req, user, params: [int
   const pmap: Record<string, string> = {};
   const byName = new Map(present.map(p => [p.name_key, p.id]));
   for (const p of incoming) { const hit = byName.get(p.name_key); if (hit) pmap[p.id] = hit; else byName.set(p.name_key, p.id); }
-  if (Object.keys(pmap).length) await mergePeopleRows(env, pmap);
+  // Everything is read above; every change below runs in one batch, so a merge is applied whole or not at all.
+  const omap = Object.fromEntries(from.map(f => [f, into]));
   await env.DB.batch([
+    ...(await planPeopleMerge(env, pmap)),
     ...(Object.keys(patch).length ? [q(env, `UPDATE organizations SET ${Object.keys(patch).map(k => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...Object.values(patch), t, into)] : []),
     q(env, 'UPDATE people SET organization_id = ? WHERE organization_id IN (SELECT value FROM json_each(?))', into, F),
     q(env, 'UPDATE organizations SET parent_id = ? WHERE parent_id IN (SELECT value FROM json_each(?)) AND id != ?', into, F, into),
     q(env, `INSERT OR IGNORE INTO startup_profiles SELECT ?, founded_year, business_model, technology, funding_stage, total_funding, last_round, last_round_date, investors, employees, annual_revenue, dpiit, groups
       FROM startup_profiles WHERE org_id IN (SELECT value FROM json_each(?)) LIMIT 1`, into, F),
     q(env, `INSERT OR IGNORE INTO corporate_profiles SELECT ?, global_hq, india_hq, focus, partner_status, partnership_term FROM corporate_profiles WHERE org_id IN (SELECT value FROM json_each(?)) LIMIT 1`, into, F),
-  ]);
-  await remapIds(env, Object.fromEntries(from.map(f => [f, into])));
-  await env.DB.batch([
+    ...(await planRemap(env, { ...pmap, ...omap })),   // people and organisations together, so a record pointing at both is rewritten once
+    ...deletePeople(env, pmap),
     q(env, 'DELETE FROM organizations WHERE id IN (SELECT value FROM json_each(?))', F),
     q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', into, user.id, t, 'merged', null, JSON.stringify(rows.filter(r => r.id !== into).map(r => r.name).join(', '))),
   ]);
@@ -481,8 +515,9 @@ on('POST', '/api/organizations/:id/merge', async ({ env, req, user, params: [int
   return json({ ok: true, merged: from.length });
 });
 
-async function mergePeopleRows(env: Env, pmap: Record<string, string>) {
-  // Fill the kept person's blanks from the merged ones, then re-point every reference and delete.
+/** Statements that fill the kept person's blanks from the merged ones and re-point SPOC references (all reads happen here). */
+async function planPeopleMerge(env: Env, pmap: Record<string, string>): Promise<D1PreparedStatement[]> {
+  const ops: D1PreparedStatement[] = [];
   for (const [from, into] of Object.entries(pmap)) {
     const [a, b] = await Promise.all([q(env, 'SELECT * FROM people WHERE id = ?', into).first<any>(), q(env, 'SELECT * FROM people WHERE id = ?', from).first<any>()]);
     if (!a || !b) continue;
@@ -491,16 +526,17 @@ async function mergePeopleRows(env: Env, pmap: Record<string, string>) {
     if (b.is_speaker) patch.is_speaker = 1;
     if (b.is_signatory) patch.is_signatory = 1;
     const email = !a.email && b.email ? b.email : null;
-    await env.DB.batch([
+    ops.push(
       q(env, 'UPDATE people SET spoc_id = ? WHERE spoc_id = ?', into, from),
       q(env, 'UPDATE organizations SET spoc_id = ? WHERE spoc_id = ?', into, from),
       q(env, 'UPDATE people SET email = NULL, user_id = NULL WHERE id = ?', from),
       ...(Object.keys(patch).length || email ? [q(env, `UPDATE people SET ${[...Object.keys(patch).map(k => `${k} = ?`), ...(email ? ['email = ?'] : []), 'updated_at = ?'].join(', ')} WHERE id = ?`, ...Object.values(patch), ...(email ? [email] : []), now(), into)] : []),
-    ]);
+    );
   }
-  await remapIds(env, pmap);
-  await q(env, 'DELETE FROM people WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(Object.keys(pmap))).run();
+  return ops;
 }
+const deletePeople = (env: Env, pmap: Record<string, string>) =>
+  Object.keys(pmap).length ? [q(env, 'DELETE FROM people WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(Object.keys(pmap)))] : [];
 
 on('POST', '/api/people/:id/merge', async ({ env, req, user, params: [into] }) => {
   requireAdmin(user);
@@ -509,8 +545,11 @@ on('POST', '/api/people/:id/merge', async ({ env, req, user, params: [into] }) =
   if (!from.length) throw new HttpError(400, 'Choose the records to merge into this one');
   const n = (await q(env, 'SELECT COUNT(*) AS n FROM people WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify([into, ...from])).first<any>())!.n;
   if (n !== from.length + 1) throw new HttpError(404, 'Some of these people no longer exist');
-  await mergePeopleRows(env, Object.fromEntries(from.map(f => [f, into])));
-  await q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', into, user.id, now(), 'merged', null, JSON.stringify(`${from.length} record(s)`)).run();
+  const pmap = Object.fromEntries(from.map(f => [f, into]));
+  await env.DB.batch([   // one transaction: applied whole or not at all
+    ...(await planPeopleMerge(env, pmap)), ...(await planRemap(env, pmap)), ...deletePeople(env, pmap),
+    q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', into, user.id, now(), 'merged', null, JSON.stringify(`${from.length} record(s)`)),
+  ]);
   await audit(env, req, user.id, 'person.merge', into, { merged: from.length });
   return json({ ok: true, merged: from.length });
 });

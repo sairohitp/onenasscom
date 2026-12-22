@@ -7,6 +7,7 @@ import { date, host, initials, num, PARTNER_STATUS, RELATION } from '@/lib/forma
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { restoreRecord } from '@/components/app/recycle-bin';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -58,8 +59,8 @@ export default function Organization({ id }: { id: string }) {
   const setCorp = (k: string) => (v: unknown) => save({ corporate: { [k]: v } });
   const web = safeUrl(o.website), li = safeUrl(o.linkedin);
   const remove = async () => {
-    if (!await confirm({ title: `Delete ${o.name}?`, description: `Its people stay in the directory without an organisation, and links from ${num(d.records.length)} records are removed. Merge it into another record instead if it is a duplicate.`, action: 'Delete organization', destructive: true })) return;
-    try { await del(`/api/organizations/${id}`); ok(`${o.name} deleted`); navigate('/organizations'); } catch (e) { fail(e); }
+    if (!await confirm({ title: `Delete ${o.name}?`, description: `It goes to the recycle bin with its links from ${num(d.records.length)} records, where an admin can restore it for 30 days; its people stay in the directory meanwhile. Merge it into another record instead if it is a duplicate.`, action: 'Delete organization', destructive: true })) return;
+    try { await del(`/api/organizations/${id}`); navigate('/organizations'); ok(`${o.name} deleted`, () => restoreRecord(id).then(() => { ok(`${o.name} restored`); navigate(`/organizations/${id}`); }).catch(fail)); } catch (e) { fail(e); }
   };
 
   return (
@@ -230,7 +231,7 @@ export default function Organization({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="activity" className="mt-4">
-          <Activity rows={d.history} label={k => LABELS[k] ?? k.replace(/_/g, ' ')} />
+          <Activity rows={d.history} label={k => LABELS[k] ?? (k === 'startup' || k === 'corporate' ? `${k} profile` : k.replace(/^(startup|corporate)\./, '').replace(/_/g, ' '))} />
         </TabsContent>
       </Tabs>
 

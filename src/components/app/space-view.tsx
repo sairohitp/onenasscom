@@ -25,6 +25,7 @@ import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { RefList, Value } from '@/components/app/fields';
 import { FacetFilter, ResetFilters, ToggleFilter } from '@/components/app/filters';
 import { RecordSheet, tracksWork } from '@/components/app/record-sheet';
+import { RecycleBin } from '@/components/app/recycle-bin';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { LoadError } from '@/components/app/states';
 import { useConfirm } from '@/components/app/states';
@@ -93,6 +94,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const [sorting, setSorting] = useState<SortingState>(space.kind === 'directory' ? [{ id: 'title', desc: false }] : [{ id: 'updated', desc: true }]);
   const [refs, setRefs] = useState<Refs>({});
   const [adding, setAdding] = useState<string | null>(null);
+  const [bin, setBin] = useState(false);
   const [sheetVersion, setSheetVersion] = useState(0);
   const [boardVersion, setBoardVersion] = useState(0);
   const [confirm, dialog] = useConfirm();
@@ -165,7 +167,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   }, [meta, refs, boot.users, space]);
 
   const bulk = async (action: 'move' | 'archive' | 'unarchive' | 'delete', ids: string[], clear: () => void, stage_id?: string) => {
-    if (action === 'delete' && !await confirm({ title: `Delete ${plural(ids.length, noun[0], noun[1])}?`, description: 'Their history goes too, and this cannot be undone. Archive keeps them instead.', action: 'Delete', destructive: true })) return;
+    if (action === 'delete' && !await confirm({ title: `Delete ${plural(ids.length, noun[0], noun[1])}?`, description: `They go to the recycle bin with their history, where they can be restored for 30 days. Archive keeps them in place instead.`, action: 'Delete', destructive: true })) return;
     try {
       await post(`/api/spaces/${space.id}/bulk`, { ids, action, stage_id });
       clear(); source.reload(); reloadMeta();
@@ -183,7 +185,8 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
         <DropdownMenuItem onSelect={() => print()}><Printer /> Print or save as PDF</DropdownMenuItem>
         {s.publish && <DropdownMenuItem asChild><a href={`/r/${space.key}`} target="_blank" rel="noopener"><ExternalLink /> Open public page</a></DropdownMenuItem>}
         {can && <DropdownMenuItem onSelect={() => { sessionStorage.removeItem(`announce:${space.id}`); setQuery({ panel: 'announce' }); }}><Megaphone /> Send announcement</DropdownMenuItem>}
-        {manage && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setQuery({ panel: 'settings' })}><Settings /> Fields and stages</DropdownMenuItem></>}
+        {manage && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => setQuery({ panel: 'settings' })}><Settings /> Fields and stages</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setBin(true)}><Trash2 /> Recycle bin</DropdownMenuItem></>}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -291,6 +294,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
         onChanged={it => { if (it) source.update(it.id, it); else if (openId) source.update(openId, null); setBoardVersion(v => v + 1); }} />}
       {adding !== null && <AddDialog space={space} meta={meta} stageId={adding} titleLabel={titleLabel} onClose={() => setAdding(null)}
         onCreated={id => { setAdding(null); source.reload(); reloadMeta(); setBoardVersion(v => v + 1); open(id); }} />}
+      {bin && <RecycleBin source={`/api/spaces/${space.id}/trash`} what={noun[1]} onClose={() => setBin(false)} onRestored={() => { source.reload(); reloadMeta(); setBoardVersion(v => v + 1); }} />}
       {dialog}
     </div>
   );

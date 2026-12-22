@@ -79,24 +79,41 @@ async function deliver(env: Env, sender: string, to: string, subject: string, co
 
 // shortcut: 25 messages per campaign per minute keeps each mailbox under Exchange's per-minute limit; move to Queues if volume grows.
 const PER_TICK = 25;
+// A claimed row (pending with sent_at set) whose tick died mid-send. After an hour it is marked failed rather than sent again:
+// the provider may already have accepted it, and a duplicate to an external recipient is worse than a visible failure.
+const CLAIM_MS = 60 * 60_000;
+type Recipients = 'campaign_recipients' | 'announcement_recipients';
+const reap = (env: Env, table: Recipients, key: string, id: string) => env.DB.prepare(
+  `UPDATE ${table} SET status = 'failed', error = 'Interrupted while sending. Not sent again, so nobody receives it twice.' WHERE ${key} = ? AND status = 'pending' AND sent_at < ?`)
+  .bind(id, now() - CLAIM_MS).run();
+const inFlight = async (env: Env, table: Recipients, key: string, id: string) =>
+  !!(await env.DB.prepare(`SELECT 1 FROM ${table} WHERE ${key} = ? AND status = 'pending' LIMIT 1`).bind(id).first());
 
 /** Cron: sends the next batch of every campaign that is sending. */
 export async function processCampaigns(env: Env) {
   const { results: campaigns } = await env.DB.prepare("SELECT * FROM campaigns WHERE status = 'sending'").all<any>();
   for (const c of campaigns) {
-    const { results } = await env.DB.prepare(
-      `SELECT r.item_id, r.email, i.title, i.data FROM campaign_recipients r JOIN items i ON i.id = r.item_id
-       WHERE r.campaign_id = ? AND r.status = 'pending' LIMIT ?`).bind(c.id, PER_TICK).all<any>();
-    if (!results.length) {
+    await reap(env, 'campaign_recipients', 'campaign_id', c.id);
+    // Claim before sending (sent_at set, status still pending): an overlapping or interrupted tick never sends a row twice.
+    const { results: claimed } = await env.DB.prepare(
+      `UPDATE campaign_recipients SET sent_at = ? WHERE (campaign_id, item_id) IN
+         (SELECT campaign_id, item_id FROM campaign_recipients WHERE campaign_id = ? AND status = 'pending' AND sent_at IS NULL LIMIT ?) RETURNING item_id, email`)
+      .bind(now(), c.id, PER_TICK).all<any>();
+    const { results } = claimed.length ? await env.DB.prepare(`SELECT id AS item_id, title, data FROM items WHERE id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(claimed.map(r => r.item_id))).all<any>() : { results: [] as any[] };
+    const byItem = new Map(results.map(r => [r.item_id, r]));
+    if (!claimed.length && !(await inFlight(env, 'campaign_recipients', 'campaign_id', c.id))) {
       await env.DB.prepare("UPDATE campaigns SET status = 'sent', sent_at = ? WHERE id = ?").bind(now(), c.id).run();
       continue;
     }
-    for (const r of results) {
+    for (const r of claimed) {
       let status = 'sent', error: string | null = null;
       try {
-        if (await env.DB.prepare('SELECT 1 FROM unsubscribes WHERE email = ?').bind(r.email).first()) status = 'skipped';
+        const it = byItem.get(r.item_id);
+        if (!it) status = 'skipped';   // the record was deleted after the send was queued
+        else if (await env.DB.prepare('SELECT 1 FROM unsubscribes WHERE email = ?').bind(r.email).first()) status = 'skipped';
         else {
-          const item = { title: r.title, data: JSON.parse(r.data) };
+          const item = { title: it.title, data: JSON.parse(it.data) };
           const text = `${render(c.body, item)}\n\n--\nTo stop receiving these emails: ${await unsubscribeLink(env, r.email)}`;
           await deliver(env, c.sender, r.email, render(c.subject, item), text);
         }
@@ -129,8 +146,11 @@ export async function personalise(env: Env, html: string, vars: Record<string, u
 export async function processAnnouncements(env: Env) {
   const { results: list } = await env.DB.prepare("SELECT * FROM announcements WHERE status = 'sending'").all<any>();
   for (const a of list) {
-    const { results } = await env.DB.prepare("SELECT * FROM announcement_recipients WHERE announcement_id = ? AND status = 'pending' LIMIT ?").bind(a.id, PER_TICK).all<any>();
-    if (!results.length) { await env.DB.prepare("UPDATE announcements SET status = 'sent' WHERE id = ?").bind(a.id).run(); continue; }
+    await reap(env, 'announcement_recipients', 'announcement_id', a.id);
+    const { results } = await env.DB.prepare(`UPDATE announcement_recipients SET sent_at = ? WHERE (announcement_id, email) IN
+        (SELECT announcement_id, email FROM announcement_recipients WHERE announcement_id = ? AND status = 'pending' AND sent_at IS NULL LIMIT ?) RETURNING *`)
+      .bind(now(), a.id, PER_TICK).all<any>();
+    if (!results.length) { if (!(await inFlight(env, 'announcement_recipients', 'announcement_id', a.id))) await env.DB.prepare("UPDATE announcements SET status = 'sent' WHERE id = ?").bind(a.id).run(); continue; }
     let attachment: Extra['attachment'] = null;
     if (a.attachment_id && env.FILES) {
       const f = await env.DB.prepare('SELECT name, type FROM files WHERE id = ?').bind(a.attachment_id).first<any>();

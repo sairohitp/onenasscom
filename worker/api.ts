@@ -3,7 +3,8 @@ import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
+import { KEEP_DAYS, listTrash, restore, toTrash } from './trash';
 import { changePassword } from './auth';
 import { nameKey } from './dirmove';
 import { ROLES } from './comms';
@@ -361,11 +362,19 @@ on('GET', '/api/items/:id', async ({ env, user, params: [id] }) => {
 });
 
 on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
+  // The panel sends the version it showed (If-Match): a newer save wins and this one is refused. Board moves send none: they
+  // re-read and retry once, since they only set the stage or position on top of whatever is there now.
+  const seen = req.headers.get('if-match'), b = await body(req);
+  for (let attempt = 0; ; attempt++) {
+    try { return await saveItem(env, user, id, b, seen ? Number(seen.replace(/"/g, '')) : null); }
+    catch (e) { if (!isConflict(e)) throw e; if (seen || attempt) throw new HttpError(412, STALE); }
+  }
+});
+
+const STALE = 'Someone else changed this record. It has been reloaded; make your change again.';
+async function saveItem(env: Env, user: User, id: string, b: any, seen: number | null) {
   const { item, space } = await itemWithSpace(env, user, id, 'edit');
-  // Optional optimistic lock: the panel sends the version it showed; board moves send none (fields merge, so they cannot clobber).
-  const seen = req.headers.get('if-match');
-  if (seen && Number(seen.replace(/"/g, '')) !== item.updated_at) throw new HttpError(412, 'Someone else changed this record. It has been reloaded; make your change again.');
-  const b = await body(req);
+  if (seen !== null && seen !== item.updated_at) throw new HttpError(412, STALE);
   const fields = await loadFields(env, space.id);
   const oldData = parse(item.data);
   const patch = b.data ? cleanData(fields, b.data) : {};
@@ -391,18 +400,19 @@ on('PATCH', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
   for (const k of Object.keys(patch)) log(`data.${k}`, oldData[k], patch[k]);
 
   await env.DB.batch([
+    unchanged(env.DB, 'items', id, item.updated_at),   // the data below was merged onto this version; abort if another save got in first
     env.DB.prepare('UPDATE items SET title = ?, stage_id = ?, owner_id = ?, due_date = ?, archived = ?, position = ?, data = ?, updated_at = ? WHERE id = ?')
       .bind(next.title, next.stage_id, next.owner_id, next.due_date, next.archived, next.position, JSON.stringify(data), t, id),
     ...hist, ...linkStatements(env, fields, id, data, Object.keys(patch)),
   ]);
   if (space.role === 'campaign' && next.stage_id !== item.stage_id && item.status === 'active') await roundMail(env, user, space, next.stage_id, 'promotion', [id]);
   await notify(env, space.id, { t: 'item', id });
-  return json({ ok: true });
-});
+  return json({ ok: true, version: t });
+}
 
 on('DELETE', '/api/items/:id', async ({ env, req, user, params: [id] }) => {
   const { item, space } = await itemWithSpace(env, user, id, 'manage');
-  await env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id).run();
+  await env.DB.batch([...(await toTrash(env, 'item', [id], user.id)), env.DB.prepare('DELETE FROM items WHERE id = ?').bind(id)]);
   await audit(env, req, user.id, 'item.delete', space.name, item.title);
   await notify(env, space.id, { t: 'removed', id });
   return json({ ok: true });
@@ -425,11 +435,38 @@ on('POST', '/api/spaces/:id/bulk', async ({ env, req, user, params: [id] }) => {
   } else if (b.action === 'archive' || b.action === 'unarchive') {
     await env.DB.prepare(`UPDATE items SET archived = ?, updated_at = ? WHERE ${scope}`).bind(b.action === 'archive' ? 1 : 0, t, id, J).run();
   } else if (b.action === 'delete') {
-    await env.DB.prepare(`DELETE FROM items WHERE ${scope}`).bind(id, J).run();
+    const { results: mine } = await env.DB.prepare(`SELECT id FROM items WHERE ${scope}`).bind(id, J).all<any>();
+    const own = mine.map(m => m.id);
+    await env.DB.batch([...(await toTrash(env, 'item', own, user.id)), env.DB.prepare(`DELETE FROM items WHERE ${scope}`).bind(id, JSON.stringify(own))]);
     await audit(env, req, user.id, 'item.bulk_delete', space.key, { count: ids.length });
   } else return json(await pipelineBulk(env, req, user, space, ids, b));
   await notify(env, id, { t: 'space' });
   return json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------------------------- recycle bin
+
+on('GET', '/api/spaces/:id/trash', async ({ env, user, params: [id] }) => {
+  await requireSpace(env, user, id, 'manage');
+  return json({ rows: await listTrash(env, { space: id }), days: KEEP_DAYS });
+});
+
+/** Restores any binned record the caller could have deleted: items need manage on their space, directory records an admin. */
+on('POST', '/api/trash/:id/restore', async ({ env, req, user, params: [id] }) => {
+  const bin = await env.DB.prepare('SELECT kind, space_id, title FROM trash WHERE id = ?').bind(id).first<any>();
+  if (!bin) throw new HttpError(404, 'This record is no longer in the recycle bin');
+  if (bin.kind === 'item') {
+    if (!(await env.DB.prepare('SELECT 1 FROM spaces WHERE id = ?').bind(bin.space_id).first())) throw new HttpError(409, 'It cannot be restored: the space it belonged to has been deleted.');
+    await requireSpace(env, user, bin.space_id, 'manage');
+  } else requireAdmin(user);
+  const r = await restore(env, id, async root => {
+    if (bin.kind === 'item' && root.stage_id && !(await env.DB.prepare('SELECT 1 FROM stages WHERE id = ?').bind(root.stage_id).first()))
+      root.stage_id = (await env.DB.prepare('SELECT id FROM stages WHERE space_id = ? ORDER BY position LIMIT 1').bind(root.space_id).first<any>())?.id ?? null;
+    if (bin.kind === 'person' && root.user_id && await env.DB.prepare('SELECT 1 FROM people WHERE user_id = ?').bind(root.user_id).first()) root.user_id = null;
+  });
+  await audit(env, req, user.id, `${bin.kind}.restore`, bin.title);
+  if (bin.kind === 'item') await notify(env, bin.space_id, { t: 'space' });
+  return json({ ok: true, trimmed: r.trimmed });
 });
 
 // ---------------------------------------------------------------------------------------------- import / export

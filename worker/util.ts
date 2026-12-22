@@ -28,6 +28,14 @@ export class HttpError extends Error {
 }
 
 export const now = () => Date.now();
+
+/**
+ * Compare-and-set inside a batch: put first, and the whole batch (one transaction) aborts unless the row still carries the
+ * version that was read. Nothing is written from a stale copy, and no second round trip is needed.
+ */
+export const unchanged = (db: D1Database, table: 'items' | 'organizations' | 'people', id: string, version: number) =>
+  db.prepare(`SELECT json_extract('{}', '$conflict') WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND updated_at = ?)`).bind(id, version);
+export const isConflict = (e: unknown) => String((e as any)?.message).includes("'$conflict'");
 export const uid = () => crypto.randomUUID();
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}) {

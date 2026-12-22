@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Mic, Plus, UserRound } from 'lucide-react';
+import { Mic, Plus, Trash2, UserRound } from 'lucide-react';
 import { patch, post } from '@/lib/api';
-import { fail, ok } from '@/lib/app';
+import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { loadStaff, useStaff, useTeams } from '@/lib/directory';
 import { num } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
@@ -22,6 +22,7 @@ import { FacetFilter, ResetFilters, ToggleFilter } from '@/components/app/filter
 import { EngagementsDialog } from '@/components/app/engagements';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { RecycleBin } from '@/components/app/recycle-bin';
 
 export type PersonRow = {
   id: string; full_name: string; designation: string; organization_id: string | null; organization_name: string | null; organization_kind: string | null; email: string | null;
@@ -32,6 +33,8 @@ const useDebounced = (v: string, ms = 250) => { const [d, set] = useState(v); us
 
 /** People: one row per person; the email is the alternate key, the organisation and team are references (docs/SCHEMA.md). */
 export default function People() {
+  const admin = isAdmin(useApp().me);
+  const [bin, setBin] = useState(false);
   const { query } = useLocation();
   const [q, setQ] = useState(query.get('q') ?? '');
   const dq = useDebounced(q);
@@ -65,8 +68,9 @@ export default function People() {
 
   return (
     <Page>
+      {bin && <RecycleBin source="/api/directory/trash?kind=person" what="people" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="People" description="Everyone Nasscom works with, at startups, corporates and elsewhere, and the Nasscom team. Engagements counts the startups a person has worked with."
-        actions={<Button onClick={() => setQuery({ new: '1' })}><Plus /> New person</Button>} />
+        actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New person</Button></div>} />
       <DataTable id={`people-${who}`} columns={columns} source={source} noun={['person', 'people']}
         search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} people by name, email, organization or designation` }}
         filters={<>

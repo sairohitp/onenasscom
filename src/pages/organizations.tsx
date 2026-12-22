@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Building2, Plus } from 'lucide-react';
+import { Building2, Plus, Trash2 } from 'lucide-react';
 import { post } from '@/lib/api';
-import { fail, ok } from '@/lib/app';
+import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
 import { host, num, PARTNER_STATUS, RELATION } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
@@ -22,6 +22,7 @@ import { EntityLink, StaffPicker } from '@/components/app/fields';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { EngagementsDialog } from '@/components/app/engagements';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { RecycleBin } from '@/components/app/recycle-bin';
 
 export type OrgRow = {
   id: string; name: string; kind: string; sector: string; sub_sector: string; website: string; city: string; country: string; relation: string; parent_id: string | null;
@@ -34,6 +35,8 @@ type Tab = keyof typeof TABS;
 const useDebounced = (v: string, ms = 250) => { const [d, set] = useState(v); useEffect(() => { const t = setTimeout(() => set(v), ms); return () => clearTimeout(t); }, [v, ms]); return d; };
 
 export default function Organizations() {
+  const admin = isAdmin(useApp().me);
+  const [bin, setBin] = useState(false);
   const { query } = useLocation();
   const tab = (query.get('tab') as Tab) in TABS ? query.get('tab') as Tab : 'startups';
   const [q, setQ] = useState(query.get('q') ?? '');
@@ -90,8 +93,9 @@ export default function Organizations() {
   const filtered = !!(team || spoc || status);
   return (
     <Page>
+      {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="Organizations" description="Startups, corporates and other organisations Nasscom works with. Each appears once; its people and engagements hang off it."
-        actions={<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button>} />
+        actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></div>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
         <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
       </Tabs>

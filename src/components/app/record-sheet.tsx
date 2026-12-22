@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { DatePicker, Editor, Value } from '@/components/app/fields';
 import { Activity, type HistoryRow } from '@/components/app/profile';
+import { restoreRecord } from '@/components/app/recycle-bin';
 import { useConfirm } from '@/components/app/states';
 import { RecordComments, RecordDocuments, RecordEvaluators, RecordMails, RecordMeetings, RecordStatus, usePipelineDetail } from '@/components/app/pipeline';
 import { DocChecklist, Engagements, Milestones, StartupSummary, Tickets, type StartupInfo } from '@/components/app/startups';
@@ -79,8 +80,11 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
   };
 
   const remove = async () => {
-    if (!d || !await confirm({ title: `Delete "${d.item.title}"?`, description: 'Its history goes too, and this cannot be undone. Archive keeps it out of the way instead.', action: 'Delete record', destructive: true })) return;
-    try { await del(`/api/items/${id}`); ok('Record deleted'); onChanged(null); onClose(); } catch (e) { fail(e); }
+    if (!d || !await confirm({ title: `Delete "${d.item.title}"?`, description: 'It goes to the recycle bin with its history, where it can be restored for 30 days. Archive keeps it in place instead.', action: 'Delete record', destructive: true })) return;
+    try {
+      await del(`/api/items/${id}`); onChanged(null); onClose();
+      ok('Record deleted', () => restoreRecord(id).then(() => { ok(`${d.item.title} restored`); onChanged(d.item); }).catch(fail));
+    } catch (e) { fail(e); }
   };
   const link = `${location.origin}${recordPath({ id, space_id: space.id }, boot.spaces)}`;
 
