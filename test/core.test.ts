@@ -4,7 +4,7 @@ import { cleanData, coerce, Field } from '../worker/fields';
 import { safeNext } from '../worker/auth';
 import { render } from '../worker/mail';
 import { isAdmin, levelFor, User } from '../worker/access';
-import { parseCsv } from '../src/csv';
+import { parseCsv } from '../src/lib/csv';
 
 const f = (type: string, extra: Partial<Field> = {}) => ({ id: 'x', key: 'k', label: 'K', type, options: {}, required: 0, ...extra }) as Field;
 const u = (role: string) => ({ id: '1', email: 'a@b.in', name: 'A', role, csrf: '' }) as User;
