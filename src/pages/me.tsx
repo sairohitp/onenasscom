@@ -221,7 +221,7 @@ export function Inbox({ path }: { path: string }) {
 // ------------------------------------------------------------------------------------------- notifications
 
 type Note = { id: string; kind: string; title: string; body: string; link: string; at: number; read_at: number | null };
-export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['startups', 'Startups'], ['meetings', 'Meetings'], ['events', 'Events'], ['mentoring', 'Mentoring'], ['tasks', 'Tasks']];
+export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['startups', 'Startups'], ['meetings', 'Meetings'], ['events', 'Events'], ['mentoring', 'Mentoring'], ['funding', 'Funding'], ['tasks', 'Tasks']];
 
 /** Day-grouped feed of what happened, newest first, with type chips and search (FR-USR-01). */
 export function Notifications() {

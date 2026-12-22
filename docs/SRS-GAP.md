@@ -34,7 +34,7 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Events: card list, map link, attendee limit | FR-EVT-01..03 | Partial | 4 | Tickets, payments, check-in exist |
 | Events: category, banner, visibility, external link, approval, time zone | FR-EVT-01, 04 | Missing | 4 | |
 | Learning: sessions, courses, library | 8.2 | Missing | 4 | |
-| Funding: grant, equity, debt funds, nominations, recipients, requests | FR-FUN-01..04 | Missing | 4 | Public grants repository exists |
+| Funding: grant, equity, debt funds, nominations, recipients, requests | FR-FUN-01..04 | Have | 4 | Funds with corpus, window and eligibility; nominations and recipients linked from any startup pipeline; tranches with conditions; founder requests from the portal; committed, disbursed and remaining derived from the records |
 | Insights Studio reports | 8.4 | Missing | 4 | |
 | Public mentor and startup directories | 8.4 | Missing | 4 | Public grants and use cases exist |
 | Setup hub, site settings, site usage, login history, calendar | 9, 9.6 | Partial | 4 | Access and audit exist |

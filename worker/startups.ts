@@ -146,7 +146,7 @@ const FUND_STATUS = ['nominated', 'approved', 'rejected', 'disbursed'];
 on('GET', '/api/spaces/:id/fundings', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
   const kind = new URL(req.url).searchParams.get('kind') === 'recipient' ? 'recipient' : 'nomination';
-  const { results } = await env.DB.prepare(`SELECT f.*, i.title AS startup FROM fundings f JOIN items i ON i.id = f.item_id WHERE f.space_id = ? AND f.kind = ? ORDER BY f.at DESC LIMIT 2000`).bind(id, kind).all<any>();
+  const { results } = await env.DB.prepare(`SELECT f.*, i.title AS startup, (SELECT COALESCE(SUM(t.amount),0) FROM funding_tranches t WHERE t.funding_id = f.id) AS disbursed FROM fundings f JOIN items i ON i.id = f.item_id WHERE f.space_id = ? AND f.kind = ? ORDER BY f.at DESC LIMIT 2000`).bind(id, kind).all<any>();
   const sum = await env.DB.prepare(`SELECT COUNT(DISTINCT item_id) AS startups, COUNT(DISTINCT LOWER(fund)) AS funds, COALESCE(SUM(amount),0) AS amount FROM fundings WHERE space_id = ? AND kind = ?`).bind(id, kind).first<any>();
   return json({ rows: results, summary: sum });
 });
@@ -157,15 +157,22 @@ function fundingValues(b: any, cur: any = {}) {
   const amount = v.amount === '' || v.amount == null ? null : Number(v.amount);
   if (amount !== null && (!Number.isFinite(amount) || amount < 0)) throw new HttpError(400, 'Enter the amount as a number');
   const d = str(v.on_date, 10);
-  return { fund, amount, kind: v.kind === 'recipient' ? 'recipient' : 'nomination', status: FUND_STATUS.includes(v.status) ? v.status : 'nominated', on_date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null, notes: str(v.notes, 2000) };
+  return { fund, fund_id: v.fund_id ? str(v.fund_id, 40) : null as string | null, amount, kind: v.kind === 'recipient' ? 'recipient' : 'nomination', status: FUND_STATUS.includes(v.status) ? v.status : 'nominated', on_date: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null, notes: str(v.notes, 2000) };
+}
+/** A funding linked to a fund carries the fund's own name, so the two cannot drift apart. */
+async function linkFund(env: Env, b: any) {
+  if (!b.fund_id) return b;
+  const f = await env.DB.prepare('SELECT id, name FROM funds WHERE id = ?').bind(str(b.fund_id, 40)).first<any>();
+  if (!f) throw new HttpError(400, 'That fund does not exist');
+  return { ...b, fund_id: f.id, fund: f.name };
 }
 on('POST', '/api/spaces/:id/fundings', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'edit');
-  const b = await body(req), v = fundingValues(b), fid = uid();
+  const b = await linkFund(env, await body(req)), v = fundingValues(b), fid = uid();
   const item = await env.DB.prepare('SELECT id FROM items WHERE id = ? AND space_id = ?').bind(str(b.item_id, 40), id).first<any>();
   if (!item) throw new HttpError(400, 'Choose a startup from this pipeline');
   await env.DB.batch([
-    env.DB.prepare('INSERT INTO fundings (id,space_id,item_id,kind,fund,amount,status,on_date,notes,created_by,at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(fid, id, item.id, v.kind, v.fund, v.amount, v.status, v.on_date, v.notes, user.id, now()),
+    env.DB.prepare('INSERT INTO fundings (id,space_id,item_id,kind,fund,fund_id,amount,status,on_date,notes,created_by,at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)').bind(fid, id, item.id, v.kind, v.fund, v.fund_id, v.amount, v.status, v.on_date, v.notes, user.id, now()),
     history(env, item.id, user.id, v.kind === 'recipient' ? 'funding' : 'nomination', null, v.fund),
   ]);
   return json({ id: fid });
@@ -174,8 +181,11 @@ on('PATCH', '/api/fundings/:id', async ({ env, req, user, params: [id] }) => {
   const f = await env.DB.prepare('SELECT * FROM fundings WHERE id = ?').bind(id).first<any>();
   if (!f) throw new HttpError(404, 'Funding not found');
   await requireSpace(env, user, f.space_id, 'edit');
-  const v = fundingValues(await body(req), f);
-  await env.DB.prepare('UPDATE fundings SET kind = ?, fund = ?, amount = ?, status = ?, on_date = ?, notes = ? WHERE id = ?').bind(v.kind, v.fund, v.amount, v.status, v.on_date, v.notes, id).run();
+  const v = fundingValues(await linkFund(env, await body(req)), f);
+  await env.DB.batch([
+    env.DB.prepare('UPDATE fundings SET kind = ?, fund = ?, fund_id = ?, amount = ?, status = ?, on_date = ?, notes = ? WHERE id = ?').bind(v.kind, v.fund, v.fund_id, v.amount, v.status, v.on_date, v.notes, id),
+    ...(v.status !== f.status ? [history(env, f.item_id, user.id, 'funding status', f.status, v.status)] : []),
+  ]);
   return json({ ok: true });
 });
 on('DELETE', '/api/fundings/:id', async ({ env, user, params: [id] }) => {

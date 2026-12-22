@@ -9,6 +9,7 @@ import { currentUser, handleAuth } from './auth';
 import { handleTracking, handleUnsubscribe, processAnnouncements, processCampaigns } from './mail';
 import './comms';
 import './startups';
+import './funding';
 import './mentoring';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';

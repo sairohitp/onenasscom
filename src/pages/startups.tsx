@@ -265,17 +265,22 @@ function Fundings({ space, can, onOpen }: { space: Space; can: boolean; onOpen: 
 
 function FundingDialog({ space, kind, onClose, onSaved }: { space: Space; kind: string; onClose: () => void; onSaved: () => void }) {
   const [item, setItem] = useState<Item | null>(null);
-  const [v, setV] = useState({ fund: '', amount: '', on_date: '', status: kind === 'recipient' ? 'disbursed' : 'nominated', notes: '' });
+  const [v, setV] = useState({ fund: '', fund_id: '', amount: '', on_date: '', status: kind === 'recipient' ? 'disbursed' : 'nominated', notes: '' });
+  const [funds, setFunds] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ funds: { id: string; name: string }[] }>('/api/funds').then(r => setFunds(r.funds)).catch(() => setFunds([])); }, []);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); if (!item) return; setBusy(true);
-    try { await post(`/api/spaces/${space.id}/fundings`, { ...v, kind, item_id: item.id }); ok('Saved'); onSaved(); } catch (err) { fail(err); setBusy(false); }
+    try { await post(`/api/spaces/${space.id}/fundings`, { ...v, fund_id: v.fund_id || null, kind, item_id: item.id }); ok('Saved'); onSaved(); } catch (err) { fail(err); setBusy(false); }
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={kind === 'recipient' ? 'Add funding recipient' : 'Add nomination'} className="sm:max-w-md">
       <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
         <Field><FieldLabel>Startup{item ? `: ${item.title}` : ''}</FieldLabel><StartupPicker space={space} value={item} onChange={setItem} /></Field>
-        <Field><FieldLabel htmlFor="fd-f">Fund or grant</FieldLabel><Input id="fd-f" required maxLength={120} value={v.fund} onChange={e => setV({ ...v, fund: e.target.value })} /></Field>
+        {funds.length > 0 && <Field><FieldLabel htmlFor="fd-l">Fund</FieldLabel>
+          <Select value={v.fund_id || 'other'} onValueChange={id => setV({ ...v, fund_id: id === 'other' ? '' : id, fund: funds.find(f => f.id === id)?.name ?? '' })}><SelectTrigger id="fd-l" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>{funds.map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}<SelectItem value="other">Another fund or grant</SelectItem></SelectContent></Select></Field>}
+        {!v.fund_id && <Field><FieldLabel htmlFor="fd-f">{funds.length ? 'Name of the fund or grant' : 'Fund or grant'}</FieldLabel><Input id="fd-f" required maxLength={120} value={v.fund} onChange={e => setV({ ...v, fund: e.target.value })} /></Field>}
         <div className="grid gap-3 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="fd-a">Amount (INR)</FieldLabel><Input id="fd-a" inputMode="decimal" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
           <Field><FieldLabel htmlFor="fd-d">Date</FieldLabel><Input id="fd-d" type="date" value={v.on_date} onChange={e => setV({ ...v, on_date: e.target.value })} /></Field>

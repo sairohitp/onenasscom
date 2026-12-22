@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
-  Bell, BookOpen, Handshake, Rocket, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, KeyRound, LogOut, Mail, Megaphone,
+  Bell, BookOpen, HandCoins, Handshake, Rocket, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, KeyRound, LogOut, Mail, Megaphone,
   Plus, ScrollText, Search, ShieldCheck, Target, Trophy, UserRound, UsersRound,
 } from 'lucide-react';
 import { api, post } from '@/lib/api';
@@ -55,6 +55,7 @@ function navGroups(admin: boolean): NavGroup[] {
       { label: 'Mentoring', to: '/mentoring', icon: Handshake },
       { label: 'Forms', to: '/forms', icon: ClipboardList },
       { label: 'Events', to: '/events', icon: CalendarDays },
+      { label: 'Funding', to: '/funding', icon: HandCoins },
     ] },
     { label: 'Directory', items: [
       { label: 'Organizations', to: '/organizations', icon: Building2 },
@@ -256,7 +257,7 @@ export function CommandPalette() {
   const lq = q.trim().toLowerCase();
   const match = (s: string) => !lq || s.toLowerCase().includes(lq);
   const pages = [
-    ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays],
+    ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Funding', '/funding', HandCoins],
     ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Mailing list', '/mail', Mail],
     ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
     ...(isAdmin(me) ? [['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText]] : []),

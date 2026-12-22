@@ -22,7 +22,7 @@ import { FormFill, type Question } from '@/components/app/form-fill';
 import { PublicFrame } from '@/components/app/public-frame';
 import { SignIn } from '@/pages/login';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ConnectDialog, DocChecklist, Milestones, Tickets } from '@/components/app/startups';
+import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } from '@/components/app/startups';
 import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
 
 type Props = { page: 'portal' | 'apply'; me: Me | null; programKey?: string };
@@ -176,7 +176,7 @@ function EditAnswers({ app, onClose, onDone }: { app: App; onClose: () => void; 
 type MyStartup = { id: string; title: string; status: string; scope_frozen: number; pipeline: string };
 const STATUS_LABEL: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
 
-/** A founder's onboarded startups (SRS 6.3): milestones, documents, help tickets and connect requests. */
+/** A founder's onboarded startups (SRS 6.3): milestones, documents, funding requests, help tickets and connect requests. */
 function MyStartups() {
   const [d, setD] = useState<{ rows: MyStartup[]; docTypes: Record<string, string[]> } | null>(null);
   const [connect, setConnect] = useState<string | null>(null);
@@ -191,9 +191,10 @@ function MyStartups() {
             <CardAction><Badge variant="secondary" className="font-normal">{STATUS_LABEL[s.status] ?? s.status}</Badge></CardAction></CardHeader>
           <CardContent>
             <Tabs defaultValue="milestones" className="gap-3">
-              <TabsList className="flex-wrap"><TabsTrigger value="milestones">Milestones</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="help">Help</TabsTrigger></TabsList>
+              <TabsList className="flex-wrap"><TabsTrigger value="milestones">Milestones</TabsTrigger><TabsTrigger value="documents">Documents</TabsTrigger><TabsTrigger value="funding">Funding</TabsTrigger><TabsTrigger value="help">Help</TabsTrigger></TabsList>
               <TabsContent value="milestones"><Milestones id={s.id} can /></TabsContent>
               <TabsContent value="documents"><DocChecklist id={s.id} docTypes={d.docTypes} can /></TabsContent>
+              <TabsContent value="funding"><FundingRequests id={s.id} /></TabsContent>
               <TabsContent value="help"><Tickets id={s.id} /></TabsContent>
             </Tabs>
             <Button variant="outline" size="sm" className="mt-3" onClick={() => setConnect(s.id)}>Ask for a mentor, investor or market connect</Button>

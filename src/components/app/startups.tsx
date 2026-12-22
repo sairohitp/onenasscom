@@ -389,3 +389,62 @@ export function ConnectDialog({ itemId, onClose }: { itemId: string; onClose: ()
     </ResponsiveDialog>
   );
 }
+
+type FundingRequest = { id: string; fund_id: string | null; fund: string | null; amount: number | null; purpose: string; status: string; response: string; at: number; decided_at: number | null };
+type OpenFund = { id: string; name: string; kind: string; description: string; eligibility: string; closes_on: string | null; currency: string };
+const REQUEST_STATUS: Record<string, string> = { pending: 'Waiting for a decision', approved: 'Approved', rejected: 'Not approved' };
+
+/** A founder's funding requests (SRS 9.3) and the form to raise one against an open fund. */
+export function FundingRequests({ id }: { id: string }) {
+  const [rows, setRows] = useState<FundingRequest[] | null>(null);
+  const [asking, setAsking] = useState(false);
+  const load = () => api<{ rows: FundingRequest[] }>(`/api/items/${id}/funding-requests`).then(r => setRows(r.rows)).catch(fail);
+  useEffect(() => { load(); }, [id]);
+  if (!rows) return <Skeleton className="h-24 w-full" />;
+  return (
+    <div className="flex flex-col gap-3">
+      {!rows.length ? <p className="text-muted-foreground">No funding requests yet. Ask the program team for funding from one of the open funds.</p> : (
+        <ul className="flex flex-col gap-2">{rows.map(r => (
+          <li key={r.id} className="rounded-lg border px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.fund ?? 'Any fund'}</span>
+              {r.amount != null && <span className="tabular-nums text-muted-foreground">₹{num(r.amount)}</span>}
+              <Badge variant={r.status === 'pending' ? 'secondary' : 'outline'} className="ms-auto font-normal">{REQUEST_STATUS[r.status] ?? r.status}</Badge></div>
+            <p className="mt-1 whitespace-pre-wrap">{r.purpose}</p>
+            {r.response && <p className="mt-1 text-muted-foreground">Reply: {r.response}</p>}
+            <p className="mt-1 text-muted-foreground">Asked {date(r.at)}{r.decided_at ? `, decided ${date(r.decided_at)}` : ''}</p>
+          </li>
+        ))}</ul>
+      )}
+      <Button variant="outline" size="sm" className="self-start" onClick={() => setAsking(true)}><Plus /> Request funding</Button>
+      {asking && <FundingRequestDialog itemId={id} onClose={() => setAsking(false)} onDone={() => { setAsking(false); load(); }} />}
+    </div>
+  );
+}
+
+function FundingRequestDialog({ itemId, onClose, onDone }: { itemId: string; onClose: () => void; onDone: () => void }) {
+  const [funds, setFunds] = useState<OpenFund[] | null>(null);
+  const [v, setV] = useState({ fund_id: 'any', amount: '', purpose: '' });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api<{ funds: OpenFund[] }>('/api/portal/funds').then(r => setFunds(r.funds)).catch(fail); }, []);
+  const fund = funds?.find(f => f.id === v.fund_id);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    try { await post(`/api/items/${itemId}/funding-requests`, { ...v, fund_id: v.fund_id === 'any' ? null : v.fund_id }); ok('Request sent to the program team'); onDone(); }
+    catch (err) { fail(err); setBusy(false); }
+  };
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request funding" description="The program team reviews the request and replies here." className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+        <Field><FieldLabel htmlFor="fr-f">Fund</FieldLabel>
+          <Select value={v.fund_id} onValueChange={fund_id => setV({ ...v, fund_id })} disabled={!funds}><SelectTrigger id="fr-f" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="any">Any fund the team suggests</SelectItem>{funds?.map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent></Select></Field>
+        {fund && (fund.eligibility || fund.closes_on) && <div className="rounded-lg border px-3 py-2 text-muted-foreground">
+          {fund.eligibility && <p className="whitespace-pre-wrap"><span className="font-medium text-foreground">Eligibility: </span>{fund.eligibility}</p>}
+          {fund.closes_on && <p>Closes {date(fund.closes_on)}</p>}</div>}
+        <Field><FieldLabel htmlFor="fr-a">Amount sought (INR)</FieldLabel><Input id="fr-a" inputMode="decimal" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
+        <Field><FieldLabel htmlFor="fr-p">What is the funding for?</FieldLabel><Textarea id="fr-p" required rows={4} maxLength={2000} value={v.purpose} onChange={e => setV({ ...v, purpose: e.target.value })} /></Field>
+        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.purpose.trim()}>{busy && <Spinner />} Send request</Button></div>
+      </form>
+    </ResponsiveDialog>
+  );
+}
