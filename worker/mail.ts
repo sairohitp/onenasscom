@@ -190,8 +190,11 @@ export async function handleTracking(env: Env, req: Request, path: string) {
 
 /** One transactional message (tickets, replies, invitations) through Cloudflare Email Sending. Never throws: callers
  *  record the in-app side regardless, and report whether the mail left. */
+/** Outgoing event and ticket email stays off until OUTBOUND_MAIL is set to "on". */
+export const outboundMail = (env: Env) => env.OUTBOUND_MAIL === 'on';
+
 export async function sendTransactional(env: Env, to: string, subject: string, text: string) {
-  if (!env.EMAIL || !env.MAIL_FROM) return false;
+  if (!outboundMail(env) || !env.EMAIL || !env.MAIL_FROM) return false;
   try { await env.EMAIL.send({ to, from: { email: env.MAIL_FROM, name: env.APP_NAME }, subject: subject.slice(0, 250), text }); return true; }
   catch (e: any) { console.error('sendTransactional failed', e?.code ?? e); return false; }
 }

@@ -1,7 +1,7 @@
 import { requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { loadEvent, logActivity, nowIn } from './events';
-import { sendTransactional } from './mail';
+import { outboundMail, sendTransactional } from './mail';
 import { on, str } from './router';
 import { body, EMAIL_RE, Env, hmac, HttpError, json, now, safeEqual, uid } from './util';
 
@@ -346,6 +346,7 @@ on('GET', '/api/events/:id/messages', async ({ env, user, params: [id] }) => {
 });
 on('POST', '/api/events/:id/messages', async ({ env, req, user, params: [id] }) => {
   requireAdmin(user);
+  if (!outboundMail(env)) throw new HttpError(409, 'Outgoing email is switched off, so messages cannot be sent or scheduled yet.');
   const e = await loadEvent(env, id), b = await body(req);
   const audience = str(b.audience, 60), subject = str(b.subject, 200), text = str(b.body, 8000);
   if (!AUDIENCE.test(audience)) throw new HttpError(400, 'Choose who receives it');
@@ -381,6 +382,7 @@ async function deliverMessage(env: Env, id: string) {
 
 /** The minute job: sends scheduled event messages that are due. One indexed read when nothing is due. */
 export async function processEventMessages(env: Env) {
+  if (!outboundMail(env)) return;
   const { results } = await env.DB.prepare("SELECT id FROM event_messages WHERE status = 'scheduled' AND send_at <= ? ORDER BY send_at LIMIT 3").bind(Date.now()).all<any>();
   for (const m of results) await deliverMessage(env, m.id).catch(err => console.error('event message failed', m.id, String(err?.message)));
 }

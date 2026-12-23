@@ -9,6 +9,7 @@ export interface Env {
   APP_NAME: string;
   APP_ORIGIN: string;
   MAIL_FROM: string;
+  OUTBOUND_MAIL?: string; // "on" lets event and ticket email leave; anything else keeps it off (sign-in codes are separate)
   MS_TENANT_ID: string;      // the staff Microsoft 365 tenant id
   OWNER_EMAILS?: string;    // secret: comma-separated superadmin emails; they become Superadmin on first sign-in
   MAIL_PROVIDER: string;     // none | graph

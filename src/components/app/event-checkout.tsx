@@ -205,7 +205,7 @@ export function MyEventOrders({ eventId, me, version }: { eventId: string; me: M
   return (
     <Card>
       <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> Your {plural(orders.length, 'order')}</CardTitle>
-        <CardDescription>Show the ticket code at the entrance. Tickets are also in your email.</CardDescription></CardHeader>
+        <CardDescription>Show the ticket code at the entrance.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">{orders.map((o, i) => (
         <div key={o.id} className="flex flex-col gap-3">
           {i > 0 && <Separator />}

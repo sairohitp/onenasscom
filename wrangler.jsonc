@@ -28,7 +28,8 @@
     "APP_ORIGIN": "https://onenasscom.in",
     "MAIL_FROM": "no-reply@onenasscom.in",
     "MS_TENANT_ID": "",
-    "MAIL_PROVIDER": "none"
+    "MAIL_PROVIDER": "none",
+    "OUTBOUND_MAIL": "off"
   },
   "observability": { "enabled": true }
 }

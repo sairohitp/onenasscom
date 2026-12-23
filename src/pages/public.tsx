@@ -341,7 +341,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   else if (!e) body = <Loading />;
   else body = <>
     {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
-    {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below and in your email.</AlertDescription></Alert>}
+    {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below.</AlertDescription></Alert>}
     {e.banner_url && <img src={e.banner_url} alt="" className="aspect-[3/1] w-full rounded-lg border object-cover" referrerPolicy="no-referrer" onError={x => (x.currentTarget.style.display = 'none')} />}
     <header className="flex gap-4">
       <DateTile iso={e.starts_at} />
