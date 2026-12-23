@@ -18,9 +18,9 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
  * password (default) | code -> codeVerify (signs in) | reset -> resetVerify -> resetNew -> resetDone.
  * A reset never signs in from the code screen; the password is set on its own screen and confirmed on another.
  */
-type Step = 'password' | 'code' | 'codeVerify' | 'reset' | 'resetVerify' | 'resetNew' | 'resetDone';
+type Step = 'password' | 'code' | 'codeVerify' | 'reset' | 'resetVerify' | 'resetNew' | 'resetDone' | 'mfa';
 
-function Otp({ value, onChange, onComplete, disabled }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; disabled?: boolean }) {
+export function Otp({ value, onChange, onComplete, disabled }: { value: string; onChange: (v: string) => void; onComplete?: (v: string) => void; disabled?: boolean }) {
   return (
     <InputOTP id="otp" maxLength={6} value={value} onChange={onChange} onComplete={onComplete} autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="^[0-9]*$" disabled={disabled}>
       <InputOTPGroup><InputOTPSlot index={0} /><InputOTPSlot index={1} /><InputOTPSlot index={2} /></InputOTPGroup>
@@ -31,8 +31,9 @@ function Otp({ value, onChange, onComplete, disabled }: { value: string; onChang
 }
 
 /** Sign-in options. `next` brings people back where they started (an application, a form, an event). `heading` renders each step's title as the page h1. */
-export function SignIn({ next = '/', heading = false }: { next?: string; heading?: boolean }) {
-  const [step, setStep] = useState<Step>('password');
+export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: string; heading?: boolean; mfa?: string }) {
+  const [step, setStep] = useState<Step>(mfa ? 'mfa' : 'password');
+  const [recovery, setRecovery] = useState(false);
   const [creating, setCreating] = useState(false);   // the reset screens double as sign-up; only the wording changes
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -72,17 +73,24 @@ export function SignIn({ next = '/', heading = false }: { next?: string; heading
     if (step === 'resetVerify') { setReset(r.reset); go('resetNew'); }
     else location.assign(r.next || '/');
   });
+  const secondStep = (value = code) => run(async () => {
+    if (!recovery && value.length !== 6) throw new Error('Enter the six-digit code');
+    if (recovery && value.replace(/[^a-z0-9]/gi, '').length !== 8) throw new Error('Enter a recovery code, like abcd-2345');
+    const r = await post('/auth/mfa', { mfa, code: value }).catch(e => { setCode(''); throw e; });
+    location.assign(r.next || '/');
+  });
   const savePassword = () => run(async () => {
     if (password.length < 12) throw new Error('Use at least 12 characters.');
     if (password !== confirm) throw new Error('The two passwords do not match.');
     const r = await post('/auth/password/reset', { reset, password });
+    if (String(r.next).startsWith('/login?mfa=')) { location.assign(r.next); return; }   // password saved; the two-step code is still to come
     setDest(r.next || '/'); go('resetDone');
   });
 
   const titles: Record<Step, string> = {
     password: 'Sign in', code: 'Sign in with an email code', codeVerify: 'Check your email',
     reset: creating ? 'Create an account' : 'Reset your password', resetVerify: 'Check your email',
-    resetNew: creating ? 'Choose a password' : 'Choose a new password', resetDone: creating ? 'Account ready' : 'Password updated',
+    resetNew: creating ? 'Choose a password' : 'Choose a new password', resetDone: creating ? 'Account ready' : 'Password updated', mfa: 'Two-step sign-in',
   };
   const back = <Button type="button" variant="ghost" onClick={() => go('password')}>Back to sign in</Button>;
   const emailField = (
@@ -143,6 +151,19 @@ export function SignIn({ next = '/', heading = false }: { next?: string; heading
         </form>
       )}
 
+      {step === 'mfa' && (
+        <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); secondStep(); }}>
+          <p className="text-muted-foreground">{recovery ? 'Enter one of the recovery codes you saved when you turned on two-step sign-in. Each works once.' : 'Enter the six-digit code from your authenticator app.'}</p>
+          <Field>
+            <FieldLabel htmlFor={recovery ? 'recovery' : 'otp'}>{recovery ? 'Recovery code' : 'Six-digit code'}</FieldLabel>
+            {recovery ? <Input id="recovery" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} autoFocus />
+              : <Otp value={code} onChange={setCode} onComplete={v => secondStep(v)} />}
+          </Field>
+          <Button type="submit" disabled={busy || !code}>{busy && <Spinner />} Sign in</Button>
+          <Button type="button" variant="ghost" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use the authenticator app' : 'Use a recovery code instead'}</Button>
+          <Button type="button" variant="ghost" onClick={() => { history.replaceState(null, '', `/login?next=${encodeURIComponent(next)}`); go('password'); }}>Back to sign in</Button>
+        </form>
+      )}
       {step === 'codeVerify' && codeForm('email', 'Sign in')}
       {step === 'resetVerify' && codeForm('reset', 'Continue')}
 
@@ -211,7 +232,7 @@ export default function Login() {
       <div className="flex w-full max-w-sm flex-col gap-5">
         <a href="/explore" className="text-lg font-semibold">onenasscom</a>
         {error && <Alert variant="destructive" role="alert"><AlertDescription>{error}</AlertDescription></Alert>}
-        <SignIn next={params.get('next') || '/'} heading />
+        <SignIn next={params.get('next') || '/'} mfa={params.get('mfa') || ''} heading />
       </div>
     </main>
   );

@@ -3,16 +3,26 @@ import {
   flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState, type VisibilityState,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, ArrowUpDown, Columns3, Download, RotateCw, Search, X } from 'lucide-react';
-import { api } from '@/lib/api';
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Download, RotateCw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { api, del, patch, post } from '@/lib/api';
+import { fail, ok } from '@/lib/app';
 import { num } from '@/lib/format';
+import { navigate } from '@/lib/router';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Badge } from '@/components/ui/badge';
+import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
+import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Kbd } from '@/components/ui/kbd';
@@ -88,6 +98,7 @@ type Props<T extends { id: string }> = {
   exportRow?: (row: T) => Record<string, unknown>;
   empty?: { title: string; description: string; action?: ReactNode; icon?: ReactNode };
   height?: string;                            // CSS height of the scroll frame
+  saved?: boolean;                            // offer saved searches (the page keeps its whole state in the address)
 };
 
 /** The one list component (docs/DESIGN.md 4): endless scroll, virtual rows, two-line cells, sticky header and first column. */
@@ -99,6 +110,10 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
     try { return { ...hidden, ...JSON.parse(localStorage.getItem(store) || '{}') }; } catch { return hidden; }
   });
   const [sizes, setSizes] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem(store + ':w') || '{}'); } catch { return {}; } });
+  const [order, setOrder] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(store + ':order') || '[]'); } catch { return []; } });
+  const [density, setDensity] = useState<Density>(() => (localStorage.getItem(store + ':density') as Density) || 'comfortable');
+  useEffect(() => { localStorage.setItem(store + ':order', JSON.stringify(order)); }, [order, store]);
+  useEffect(() => { localStorage.setItem(store + ':density', density); }, [density, store]);
   const [selection, setSelection] = useState<RowSelectionState>({});
   useEffect(() => { localStorage.setItem(store, JSON.stringify(visibility)); }, [visibility, store]);
   useEffect(() => { localStorage.setItem(store + ':w', JSON.stringify(sizes)); }, [sizes, store]);
@@ -114,7 +129,8 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const table = useReactTable({
     data: source.rows, columns, getRowId: r => r.id, getCoreRowModel: getCoreRowModel(),
     manualSorting: true, enableMultiSort: false, columnResizeMode: 'onChange',
-    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: sizes, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
+    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: sizes, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
+    onColumnOrderChange: u => setOrder(o => typeof u === 'function' ? u(o) : u),
     onSortingChange: u => p.sort?.onChange(typeof u === 'function' ? u(p.sort.value) : u),
     onColumnVisibilityChange: setVisibility, onRowSelectionChange: setSelection,
     onColumnSizingChange: u => setSizes(s => typeof u === 'function' ? u(s) : u),
@@ -124,7 +140,8 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
 
   const frame = useRef<HTMLDivElement>(null);
   const scroller = () => frame.current?.querySelector<HTMLDivElement>('[data-slot=table-container]') ?? null;
-  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => 41, overscan: 12 });
+  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => ROW_H[density] + 1, overscan: 12 });
+  useEffect(() => { virt.measure(); }, [density, virt]);
   const items = virt.getVirtualItems();
   const last = items[items.length - 1]?.index ?? 0;
   useEffect(() => { if (rows.length && last >= rows.length - 25) source.loadMore(); }, [last, rows.length, source.loadMore]);
@@ -137,25 +154,37 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   }, []);
 
   const [exporting, setExporting] = useState(false);
-  const exportCsv = async (format: 'csv' | 'xlsx' = 'csv') => {
+  const [exportOpen, setExportOpen] = useState(false);
+  // "Open again" from the export log lands here with ?export=<table id>.
+  useEffect(() => { if (p.exportRow && new URLSearchParams(location.search).get('export') === p.id) setExportOpen(true); }, [p.id]);
+  /** Rows to export: the ticked ones, or everything that matches (walks the cursor, bounded). */
+  const exportRows = async (onlyIds: string[] | null) => {
+    if (onlyIds) return source.rows.filter(r => onlyIds.includes(r.id));
+    let all = [...source.rows], next = source.next, pages = 0;
+    while (next && pages++ < 60) {
+      const url = source.url;
+      if (!url) break;
+      const r = await api<Page<T>>(`${url}${url.includes('?') ? '&' : '?'}limit=200&after=${encodeURIComponent(next)}`);
+      all = all.concat(r.rows); next = r.next;
+    }
+    return all;
+  };
+  const runExport = async (o: { fields: string[]; format: 'csv' | 'xlsx'; scope: 'all' | 'selected' }) => {
     if (!p.exportRow) return;
     setExporting(true);
     try {
-      const { toCsv, download } = await import('@/lib/csv');
-      // Export everything that matches, not just what is loaded: walk the cursor (bounded).
-      let all = [...source.rows], next = source.next, pages = 0;
-      while (next && pages++ < 60) {
-        const url = source.url;
-        if (!url) break;
-        const r = await api<Page<T>>(`${url}${url.includes('?') ? '&' : '?'}limit=200&after=${encodeURIComponent(next)}`);
-        all = all.concat(r.rows); next = r.next;
-      }
-      const objs = all.map(p.exportRow);
-      const head = Object.keys(objs[0] ?? {}), rows = [head, ...objs.map(o => head.map(h => o[h]))];
-      if (format === 'xlsx') await (await import('@/lib/csv')).downloadXlsx(`${p.exportName ?? p.id}.xlsx`, rows);
-      else download(`${p.exportName ?? p.id}.csv`, toCsv(rows));
-    } finally { setExporting(false); }
+      const rowsOut = (await exportRows(o.scope === 'selected' ? selected : null)).map(p.exportRow);
+      const head = o.fields, data = [head, ...rowsOut.map(r => head.map(h => r[h]))];
+      const { toCsv, download, downloadXlsx } = await import('@/lib/csv');
+      const name = p.exportName ?? p.id;
+      const q = new URLSearchParams(location.search); q.delete('export');
+      await post('/api/exports', { table_id: p.id, label: document.title.split(' · ')[0] || name, path: `${location.pathname}${q.size ? `?${q}` : ''}`, fields: head, rows: rowsOut.length, format: o.format, scope: o.scope, confirm: true });
+      if (o.format === 'xlsx') await downloadXlsx(`${name}.xlsx`, data); else download(`${name}.csv`, toCsv(data));
+      ok(`Exported ${num(rowsOut.length)} ${rowsOut.length === 1 ? p.noun[0] : p.noun[1]}`);
+      setExportOpen(false);
+    } catch (e) { fail(e); } finally { setExporting(false); }
   };
+  const exportFields = useMemo(() => p.exportRow && source.rows[0] ? Object.keys(p.exportRow(source.rows[0])) : [], [p.exportRow, source.rows[0]]);
 
   const selected = Object.keys(selection).filter(k => selection[k]);
   const pad = (i: number) => (items[i]?.start ?? 0);
@@ -179,32 +208,22 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         )}
         {p.filters}
         <div className="ms-auto flex flex-wrap items-center gap-2">
+          {p.saved && <SavedSearches />}
           <ButtonGroup>
-            {hidable.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Columns3 /> Columns</Button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuLabel>Show columns</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  {hidable.map(c => (
-                    <DropdownMenuCheckboxItem key={c.id} checked={c.getIsVisible()} onCheckedChange={v => c.toggleVisibility(!!v)} onSelect={e => e.preventDefault()}>
-                      {c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id)}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            <ViewMenu columns={hidable.map(c => ({ id: c.id, label: String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id)), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
+              order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder} density={density} setDensity={setDensity}
+              reset={() => { setOrder([]); setVisibility(Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]))); setSizes({}); setDensity('comfortable'); }} />
             {p.exportRow && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={exporting || !source.total}>{exporting ? <Spinner /> : <Download />} Export</Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => exportCsv('xlsx')}>Excel workbook (.xlsx)</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => exportCsv('csv')}>CSV file</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setExportOpen(true)}>Export to Excel or CSV</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => print()}>Print or save as PDF</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
           </ButtonGroup>
+          {exportOpen && <ExportDialog id={p.id} fields={exportFields} total={source.total} selected={selected.length} noun={p.noun} busy={exporting} onClose={() => setExportOpen(false)} onExport={runExport} />}
           {p.actions}
         </div>
       </div>
@@ -264,14 +283,14 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                 const row = rows[v.index];
                 const tr = (
                   <TableRow key={row.id} data-index={v.index} data-state={row.getIsSelected() || row.id === p.activeId ? 'selected' : undefined}
-                    className={cn('group/row h-10', p.onOpen && 'cursor-pointer')}
+                    className={cn('group/row', DENSITY_ROW[density], p.onOpen && 'cursor-pointer')}
                     onClick={e => { if (p.onOpen && !(e.target as HTMLElement).closest('a,button,input,[role=checkbox],[role=menuitem]')) p.onOpen(row.original); }}
                     onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) p.onOpen?.(row.original); }} tabIndex={p.onOpen ? 0 : undefined}>
                     {row.getVisibleCells().map(c => {
                       const meta = c.column.columnDef.meta;
                       return (
                         <TableCell key={c.id} style={pinStyle(c.column.id)}
-                          className={cn('py-1.5 text-sm whitespace-normal', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end tabular-nums', meta?.className)}>
+                          className={cn(DENSITY_CELL[density], 'text-sm whitespace-normal', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end tabular-nums', meta?.className)}>
                           {flexRender(c.column.columnDef.cell, c.getContext())}
                         </TableCell>
                       );
@@ -301,6 +320,165 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         </div>
       )}
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- view, export and saved searches
+
+type Density = 'compact' | 'comfortable' | 'relaxed';
+const ROW_H: Record<Density, number> = { compact: 32, comfortable: 40, relaxed: 52 };
+const DENSITY_ROW: Record<Density, string> = { compact: 'h-8', comfortable: 'h-10', relaxed: 'h-13' };
+const DENSITY_CELL: Record<Density, string> = { compact: 'py-0.5', comfortable: 'py-1.5', relaxed: 'py-3' };
+
+/** Columns to show and their order, row density, and a reset; kept per table in this browser. */
+function ViewMenu({ columns, order, setOrder, density, setDensity, reset }: {
+  columns: { id: string; label: string; visible: boolean; toggle: (v: boolean) => void }[]; order: string[]; setOrder: (o: string[]) => void;
+  density: Density; setDensity: (d: Density) => void; reset: () => void;
+}) {
+  const ids = columns.map(c => c.id);
+  const move = (id: string, by: -1 | 1) => {
+    const o = [...order], i = o.indexOf(id);
+    // Step past columns that cannot be moved (selection, the pinned name column).
+    let j = i + by;
+    while (j >= 0 && j < o.length && !ids.includes(o[j])) j += by;
+    if (j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]]; setOrder(o);
+  };
+  const sorted = [...columns].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return (
+    <Popover>
+      <PopoverTrigger asChild><Button variant="outline" size="sm"><SlidersHorizontal /> View</Button></PopoverTrigger>
+      <PopoverContent align="end" className="w-72 p-0">
+        <div className="flex flex-col gap-3 p-3">
+          <FieldSet>
+            <FieldLegend variant="label">Density</FieldLegend>
+            <RadioGroup value={density} onValueChange={v => setDensity(v as Density)} className="flex gap-3">
+              {(['compact', 'comfortable', 'relaxed'] as Density[]).map(d => (
+                <div key={d} className="flex items-center gap-1.5"><RadioGroupItem value={d} id={`dn-${d}`} /><Label htmlFor={`dn-${d}`} className="font-normal capitalize">{d}</Label></div>
+              ))}
+            </RadioGroup>
+          </FieldSet>
+          {sorted.length > 0 && <FieldSet>
+            <FieldLegend variant="label">Columns</FieldLegend>
+            <ul className="max-h-72 overflow-auto rounded-md border">
+              {sorted.map((c, i) => (
+                <li key={c.id} className="flex items-center gap-2 border-b px-2 py-1 last:border-b-0">
+                  <Checkbox id={`col-${c.id}`} checked={c.visible} onCheckedChange={v => c.toggle(!!v)} />
+                  <Label htmlFor={`col-${c.id}`} className="min-w-0 flex-1 truncate font-normal">{c.label}</Label>
+                  <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => move(c.id, -1)}><ArrowUp /></Button>
+                  <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} right`} disabled={i === sorted.length - 1} onClick={() => move(c.id, 1)}><ArrowDown /></Button>
+                </li>
+              ))}
+            </ul>
+          </FieldSet>}
+          <Button variant="ghost" size="sm" onClick={reset}>Reset to default</Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Choose the rows and fields, the format, and confirm internal use; the export is logged with its filters (Account, Exports). */
+function ExportDialog({ id, fields, total, selected, noun, busy, onClose, onExport }: {
+  id: string; fields: string[]; total: number; selected: number; noun: [string, string]; busy: boolean; onClose: () => void;
+  onExport: (o: { fields: string[]; format: 'csv' | 'xlsx'; scope: 'all' | 'selected' }) => void;
+}) {
+  const [chosen, setChosen] = useState<string[]>(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem(`export:${id}`) || 'null'); sessionStorage.removeItem(`export:${id}`); if (Array.isArray(saved)) return fields.filter(f => saved.includes(f)); } catch { /* all */ }
+    return fields;
+  });
+  const [format, setFormat] = useState<'csv' | 'xlsx'>('xlsx');
+  const [scope, setScope] = useState<'all' | 'selected'>(selected ? 'selected' : 'all');
+  const [agree, setAgree] = useState(false);
+  const toggle = (f: string, on: boolean) => setChosen(c => on ? fields.filter(x => x === f || c.includes(x)) : c.filter(x => x !== f));
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Export ${noun[1]}`} className="sm:max-w-lg">
+      <div className="flex flex-col gap-4">
+        <FieldSet>
+          <FieldLegend variant="label">Rows</FieldLegend>
+          <RadioGroup value={scope} onValueChange={v => setScope(v as 'all' | 'selected')}>
+            <div className="flex items-center gap-2"><RadioGroupItem value="all" id="ex-all" /><Label htmlFor="ex-all" className="font-normal">The whole list ({num(total)} {total === 1 ? noun[0] : noun[1]})</Label></div>
+            <div className="flex items-center gap-2"><RadioGroupItem value="selected" id="ex-sel" disabled={!selected} /><Label htmlFor="ex-sel" className="font-normal">Ticked rows only ({num(selected)})</Label></div>
+          </RadioGroup>
+        </FieldSet>
+        <FieldSet>
+          <div className="flex items-center justify-between">
+            <FieldLegend variant="label">Fields ({chosen.length} of {fields.length})</FieldLegend>
+            <div className="flex gap-1"><Button variant="ghost" size="xs" onClick={() => setChosen(fields)}>Select all</Button><Button variant="ghost" size="xs" onClick={() => setChosen([])}>Clear all</Button></div>
+          </div>
+          <ul className="grid max-h-56 grid-cols-2 gap-x-3 gap-y-1.5 overflow-auto rounded-md border p-2">
+            {fields.map(f => <li key={f} className="flex items-center gap-2"><Checkbox id={`ef-${f}`} checked={chosen.includes(f)} onCheckedChange={v => toggle(f, !!v)} /><Label htmlFor={`ef-${f}`} className="truncate font-normal">{f}</Label></li>)}
+          </ul>
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend variant="label">Format</FieldLegend>
+          <RadioGroup value={format} onValueChange={v => setFormat(v as 'csv' | 'xlsx')} className="flex gap-4">
+            <div className="flex items-center gap-2"><RadioGroupItem value="xlsx" id="ex-x" /><Label htmlFor="ex-x" className="font-normal">Excel (.xlsx)</Label></div>
+            <div className="flex items-center gap-2"><RadioGroupItem value="csv" id="ex-c" /><Label htmlFor="ex-c" className="font-normal">CSV</Label></div>
+          </RadioGroup>
+        </FieldSet>
+        <Field orientation="horizontal">
+          <Checkbox id="ex-ok" checked={agree} onCheckedChange={v => setAgree(!!v)} />
+          <FieldContent><FieldLabel htmlFor="ex-ok" className="font-normal">This export is for internal Nasscom use only</FieldLabel>
+            <FieldDescription>It holds personal and business data. Exports are logged with your name, the filters and the fields.</FieldDescription></FieldContent>
+        </Field>
+        <Button disabled={busy || !agree || !chosen.length} onClick={() => onExport({ fields: chosen, format, scope })}>{busy && <Spinner />} Export</Button>
+      </div>
+    </ResponsiveDialog>
+  );
+}
+
+type View = { id: string; name: string; path: string; query: string; alert: number; new: number | null };
+/** Name the current filters and search, open them again later, and (where offered) hear about new matches in the app. */
+function SavedSearches() {
+  const path = location.pathname;
+  const [rows, setRows] = useState<View[] | null>(null);
+  const [alertable, setAlertable] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const load = () => api(`/api/saved-views?path=${encodeURIComponent(path)}`).then(r => { setRows(r.rows); setAlertable(r.alertable.includes(path)); }).catch(() => setRows([]));
+  useEffect(() => { load(); }, [path]);
+  const open = (v: View) => { patch(`/api/saved-views/${v.id}`, { seen: true }).catch(() => {}); navigate(`${v.path}${v.query ? `?${v.query}` : ''}`); };
+  const remove = async (v: View) => { try { await del(`/api/saved-views/${v.id}`); ok('Saved search deleted'); load(); } catch (e) { fail(e); } };
+  const fresh = rows?.reduce((n, v) => n + (v.new ?? 0), 0) ?? 0;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Bookmark /> Saved{fresh > 0 && <Badge className="h-4 px-1 tabular-nums">{num(fresh)}</Badge>}</Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-72">
+          <DropdownMenuItem onSelect={() => setSaving(true)}>Save this search…</DropdownMenuItem>
+          {!!rows?.length && <DropdownMenuSeparator />}
+          {rows?.map(v => (
+            <DropdownMenuItem key={v.id} onSelect={() => open(v)} className="group/sv">
+              <span className="min-w-0 flex-1 truncate">{v.name}</span>
+              {!!v.new && <Badge variant="secondary" className="tabular-nums">{num(v.new)} new</Badge>}
+              <Button variant="ghost" size="icon-xs" aria-label={`Delete ${v.name}`} className="opacity-0 group-hover/sv:opacity-100 focus-visible:opacity-100" onClick={e => { e.stopPropagation(); e.preventDefault(); remove(v); }}><Trash2 /></Button>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {saving && <SaveSearchDialog path={path} alertable={alertable} onClose={() => setSaving(false)} onSaved={() => { setSaving(false); load(); }} />}
+    </>
+  );
+}
+
+function SaveSearchDialog({ path, alertable, onClose, onSaved }: { path: string; alertable: boolean; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(document.title.split(' · ')[0] || '');
+  const [alert, setAlert] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    try { await post('/api/saved-views', { path, query: location.search, name: name.trim(), alert }); ok('Search saved. Find it under Saved and on Home.'); onSaved(); } catch (err) { fail(err); }
+    setBusy(false);
+  };
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Save this search" description="Keeps the tab, filters and search text as they are now.">
+      <form onSubmit={save} className="flex flex-col gap-4">
+        <Field><FieldLabel htmlFor="sv-name">Name</FieldLabel><Input id="sv-name" autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
+        {alertable && <Field orientation="horizontal"><Switch id="sv-alert" checked={alert} onCheckedChange={setAlert} />
+          <div className="flex flex-col gap-1"><FieldLabel htmlFor="sv-alert" className="font-normal">Tell me when a new organisation matches</FieldLabel><FieldDescription>An in-app notification; nothing is emailed.</FieldDescription></div></Field>}
+        <Button type="submit" disabled={busy || !name.trim()}>{busy && <Spinner />} Save search</Button>
+      </form>
+    </ResponsiveDialog>
   );
 }
 

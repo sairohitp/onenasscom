@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BadgeCheck, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, KeyRound, Layers, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { BadgeCheck, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
 import { initials, ROLE_LABEL } from '@/lib/format';
@@ -12,7 +12,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Separator } from '@/components/ui/separator';
@@ -21,7 +22,10 @@ import {
   SidebarMenuSkeleton, SidebarRail, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
-import { PasswordDialog } from '@/pages/login';
+const FeedbackDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.FeedbackDialog })));
+const ShortcutsDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.ShortcutsDialog })));
+import { applyTheme, theme, type Theme } from '@/lib/theme';
+import { put } from '@/lib/api';
 
 // ------------------------------------------------------------------------------------------- breadcrumbs
 
@@ -43,7 +47,7 @@ const useCrumbList = () => useSyncExternalStore(l => { crumbListeners.add(l); re
 type NavEntry = { label: string; to: string; icon: typeof House; match?: (p: string) => boolean; external?: boolean };
 type NavGroup = { label: string; items: NavEntry[] };
 
-function navGroups(admin: boolean): NavGroup[] {
+export function navGroups(admin: boolean): NavGroup[] {
   const groups: NavGroup[] = [
     { label: 'Work', items: [
       { label: 'Programs', to: '/programs', icon: Layers, match: p => p.startsWith('/programs') || p.startsWith('/s/') },
@@ -162,7 +166,15 @@ export function SiteHeader() {
   const list = useCrumbList();
   const { me } = useApp();
   const signOut = () => post('/auth/logout').then(() => location.assign('/login')).catch(fail);
-  const [pw, setPw] = useState(false);
+  const signOutAll = () => post('/api/me/sessions/end', { all: true }).then(() => location.assign('/login')).catch(fail);
+  const [help, setHelp] = useState<'keys' | 'rate' | null>(null);
+  const [mode, setMode] = useState<Theme>(theme());
+  const pickTheme = (t: Theme) => { setMode(t); applyTheme(t); put('/api/me/prefs', { theme: t }).catch(fail); };
+  // "?" opens the shortcuts, outside text boxes.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === '?' && !(e.target as HTMLElement).closest('input,textarea,select,[contenteditable],[role=dialog]')) { e.preventDefault(); setHelp('keys'); } };
+    addEventListener('keydown', h); return () => removeEventListener('keydown', h);
+  }, []);
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <SidebarTrigger className="-ms-1" aria-label="Toggle sidebar" />
@@ -186,6 +198,18 @@ export function SiteHeader() {
       <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Search" onClick={openPalette}><Search /></Button>
       <HeaderLinks />
       <DropdownMenu>
+        <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Help" title="Help"><CircleHelp /></Button></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuLabel>Help</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => setHelp('keys')}><Keyboard /> Keyboard shortcuts<DropdownMenuShortcut>?</DropdownMenuShortcut></DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/functions')}><LayoutGrid /> All functions</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/grievances')}><MessageSquareWarning /> Report a problem</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setHelp('rate')}><MessageCircleHeart /> Rate onenasscom</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Suspense fallback={null}>{help === 'keys' && <ShortcutsDialog onClose={() => setHelp(null)} />}{help === 'rate' && <FeedbackDialog onClose={() => setHelp(null)} />}</Suspense>
+      <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
             <Avatar className="size-8"><AvatarFallback className="text-xs">{initials(me.name)}</AvatarFallback></Avatar>
@@ -205,11 +229,22 @@ export function SiteHeader() {
             <DropdownMenuItem asChild><a href="/explore" target="_blank" rel="noopener"><Globe /> Public site</a></DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setPw(true)}><KeyRound /> Password</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/account')}><UserCog /> Account</DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger><SunMoon /> Appearance</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              <DropdownMenuRadioGroup value={mode} onValueChange={v => pickTheme(v as Theme)}>
+                <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="system">Follow this device</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out</DropdownMenuItem>
+          <DropdownMenuItem onSelect={signOutAll}><LogOut /> Sign out everywhere</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <PasswordDialog open={pw} onOpenChange={setPw} />
     </header>
   );
 }

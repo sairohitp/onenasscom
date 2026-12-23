@@ -4,7 +4,7 @@ import { Building2, ListPlus, Plus, Trash2, X } from 'lucide-react';
 import { post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
-import { host, num, PARTNER_STATUS, RELATION } from '@/lib/format';
+import { date, host, num, PARTNER_STATUS, RELATION } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
 import { Badge } from '@/components/ui/badge';
@@ -87,7 +87,7 @@ export default function Organizations() {
       { id: 'engaged', header: tab === 'startups' ? 'Corporates engaged' : 'Startups engaged', size: 150, enableSorting: false, meta: { align: 'end', priority: true, label: 'Engaged' },
         cell: ({ row: { original: o } }) => o.engaged_count ? <Button variant="link" size="sm" className="h-auto p-0 tabular-nums" onClick={() => setEngaged(o)}>{num(o.engaged_count)}</Button> : <span className="text-muted-foreground">0</span> },
       { id: 'website', header: 'Website', size: 170, enableSorting: false, cell: ({ row: { original: o } }) => { const u = safeUrl(o.website); return u ? <Clamp lines={1}><a href={u} target="_blank" rel="noopener noreferrer" className="hover:underline">{host(o.website)}</a></Clamp> : null; } },
-      { id: 'updated_at', accessorKey: 'updated_at', header: 'Updated', size: 120, sortDescFirst: true, cell: ({ getValue }) => <span className="tabular-nums text-muted-foreground">{new Date(getValue() as number).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span> },
+      { id: 'updated_at', accessorKey: 'updated_at', header: 'Updated', size: 120, sortDescFirst: true, cell: ({ getValue }) => <span className="tabular-nums text-muted-foreground">{date(getValue() as number)}</span> },
     );
     return cols;
   }, [tab]);
@@ -101,7 +101,7 @@ export default function Organizations() {
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
         <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
       </Tabs>
-      <DataTable id={`orgs-${tab}`} columns={columns} source={source} noun={['organization', 'organizations']}
+      <DataTable id={`orgs-${tab}`} columns={columns} source={source} noun={['organization', 'organizations']} saved
         search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} ${tab === 'all' ? 'organizations' : TABS[tab][0].toLowerCase()} by name, sector or website` }}
         sort={{ value: sorting, onChange: s => setSorting(s.length ? [{ id: s[0].id === 'updated_at' ? 'updated_at' : 'name', desc: s[0].id === 'updated_at' }] : [{ id: 'name', desc: false }]) }}
         filters={<>

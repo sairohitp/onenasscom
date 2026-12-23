@@ -71,7 +71,7 @@ export default function People() {
       {bin && <RecycleBin source="/api/directory/trash?kind=person" what="people" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="People" description="Everyone Nasscom works with, at startups, corporates and elsewhere, and the Nasscom team. Engagements counts the startups a person has worked with."
         actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New person</Button></div>} />
-      <DataTable id={`people-${who}`} columns={columns} source={source} noun={['person', 'people']}
+      <DataTable id={`people-${who}`} columns={columns} source={source} noun={['person', 'people']} saved
         search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} people by name, email, organization or designation` }}
         filters={<>
           <ToggleGroup type="single" variant="outline" size="sm" value={who} onValueChange={v => v && setQuery({ who: v === 'external' ? null : v })} aria-label="Whose contacts">

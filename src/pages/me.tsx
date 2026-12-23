@@ -221,7 +221,7 @@ export function Inbox({ path }: { path: string }) {
 // ------------------------------------------------------------------------------------------- notifications
 
 type Note = { id: string; kind: string; title: string; body: string; link: string; at: number; read_at: number | null };
-export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['startups', 'Startups'], ['meetings', 'Meetings'], ['events', 'Events'], ['mentoring', 'Mentoring'], ['funding', 'Funding'], ['learning', 'Learning'], ['tasks', 'Tasks']];
+export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['events', 'Events'], ['meetings', 'Meetings'], ['mentoring', 'Mentoring'], ['funding', 'Funding'], ['learning', 'Learning'], ['tasks', 'Tasks'], ['directory', 'Directory'], ['account', 'Sign-ins']];
 
 /** Day-grouped feed of what happened, newest first, with type chips and search (FR-USR-01). */
 export function Notifications() {
@@ -242,10 +242,10 @@ export function Notifications() {
   };
   return (
     <Page>
-      <PageHeader title="Notifications" actions={<Button variant="outline" onClick={readAll}>Mark all as read</Button>} />
+      <PageHeader title="Notifications" actions={<div className="flex gap-2"><Button variant="outline" onClick={() => navigate('/account?tab=notifications')}>Settings</Button><Button variant="outline" onClick={readAll}>Mark all as read</Button></div>} />
       <div className="flex flex-wrap items-center gap-2">
         <Input className="h-8 sm:w-64" placeholder="Search notifications" value={q} onChange={e => setQ(e.target.value)} aria-label="Search notifications" />
-        <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v)}>
+        <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v)} className="flex-wrap">
           <ToggleGroupItem value="all">All</ToggleGroupItem>{NOTE_KINDS.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>

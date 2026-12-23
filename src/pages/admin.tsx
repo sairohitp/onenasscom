@@ -42,7 +42,7 @@ const ROLE_HELP: Record<string, string> = {
   admin: 'The nasscom team: every program, the directory, imports, mailings and evaluations.',
   owner: 'Everything, including roles, publishing and archiving.',
 };
-type U = { id: string; email: string; name: string; role: string; roles: string[]; disabled: number; created_at: number; last_login: number | null };
+type U = { id: string; email: string; name: string; role: string; roles: string[]; disabled: number; created_at: number; last_login: number | null; totp_on?: number };
 
 function Access() {
   const { me, reload } = useApp();
@@ -67,6 +67,10 @@ function Access() {
   const update = async (u: U, body: { role?: string; disabled?: boolean }, what: string) => {
     if (!await confirm({ title: what, description: `${u.name || u.email} is signed out everywhere and signs in again with the new access.`, action: 'Change access', destructive: body.disabled === true })) return;
     try { await patch(`/api/users/${u.id}`, body); await load(); reload(); ok('Access changed'); } catch (e) { fail(e); }
+  };
+  const resetTwoStep = async (u: U) => {
+    if (!await confirm({ title: `Turn off two-step sign-in for ${u.name || u.email}?`, description: 'Only for someone who lost their phone and recovery codes, after you confirm it is them. They are signed out everywhere and can turn it on again under Account.', action: 'Turn off two-step', destructive: true })) return;
+    try { await post(`/api/users/${u.id}/2fa-reset`, {}); await load(); ok('Two-step sign-in turned off'); } catch (e) { fail(e); }
   };
   const invite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -111,14 +115,15 @@ function Access() {
               const locked = !superadmin || u.id === me.id;
               return (
                 <TableRow key={u.id} className={u.disabled ? 'text-muted-foreground' : ''}>
-                  <TableCell className="ps-4"><div className="font-medium">{u.name || u.email}</div><div className="text-xs text-muted-foreground">{u.email}</div></TableCell>
+                  <TableCell className="ps-4"><div className="font-medium">{u.name || u.email}</div><div className="text-xs text-muted-foreground">{u.email}{!!u.totp_on && ', two-step on'}</div></TableCell>
                   <TableCell>{locked ? <Badge variant="outline" className="font-normal">{ROLE_LABEL[u.role]}</Badge>
                     : <RoleSelect id={`role-${u.id}`} label={`Role for ${u.name || u.email}`} value={u.role} onChange={role => update(u, { role }, `Make ${u.name || u.email} ${ROLE_LABEL[role]}?`)} />}</TableCell>
                   <TableCell className="hidden max-w-72 lg:table-cell"><MultiChoice value={u.roles || []} choices={roleList} onChange={v => setRoles(u, v)} placeholder="Add role" /></TableCell>
                   <TableCell className="hidden md:table-cell">{date(u.created_at)}</TableCell>
                   <TableCell className="hidden md:table-cell">{u.last_login ? ago(u.last_login) : 'Never'}</TableCell>
                   <TableCell className="pe-4 text-end">{u.disabled ? <Button variant="outline" size="sm" disabled={locked} onClick={() => update(u, { disabled: false }, `Turn ${u.name || u.email} back on?`)}>Turn on</Button>
-                    : <Button variant="ghost" size="sm" disabled={locked} onClick={() => update(u, { disabled: true }, `Turn off ${u.name || u.email}?`)}>Turn off</Button>}</TableCell>
+                    : <Button variant="ghost" size="sm" disabled={locked} onClick={() => update(u, { disabled: true }, `Turn off ${u.name || u.email}?`)}>Turn off</Button>}
+                    {!!u.totp_on && superadmin && u.id !== me.id && <Button variant="ghost" size="sm" onClick={() => resetTwoStep(u)}>Reset two-step</Button>}</TableCell>
                 </TableRow>
               );
             })}</TableBody>

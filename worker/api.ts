@@ -73,11 +73,14 @@ async function staffIdByEmailOrId(env: Env, v: unknown) {
 
 // ---------------------------------------------------------------------------------------------- session
 
-on('GET', '/api/me', async ({ env, user }) => json({
-  user: { id: user.id, email: user.email, name: user.name, role: user.role }, csrf: user.csrf,
-  mail: mailConfigured(env), appName: env.APP_NAME,
-  hasPassword: !!(await env.DB.prepare('SELECT password_hash FROM users WHERE id = ?').bind(user.id).first<any>())?.password_hash,
-}));
+on('GET', '/api/me', async ({ env, user }) => {
+  const u = await env.DB.prepare('SELECT password_hash, time_zone, prefs, totp_on FROM users WHERE id = ?').bind(user.id).first<any>();
+  let prefs = {}; try { prefs = JSON.parse(u?.prefs || '{}'); } catch { /* keep defaults */ }
+  return json({
+    user: { id: user.id, email: user.email, name: user.name, role: user.role, time_zone: u?.time_zone || 'Asia/Kolkata', prefs, totp_on: !!u?.totp_on }, csrf: user.csrf,
+    mail: mailConfigured(env), appName: env.APP_NAME, hasPassword: !!u?.password_hash,
+  });
+});
 on('POST', '/api/me/password', async ({ env, req, user }) => changePassword(env, req, user, await body(req)));
 
 on('GET', '/api/bootstrap', async ({ env, user }) => {
@@ -671,7 +674,7 @@ on('GET', '/api/search', async ({ env, req, user }) => {
 
 on('GET', '/api/users', async ({ env, user }) => {
   requireAdmin(user);
-  const { results } = await env.DB.prepare('SELECT id, email, name, role, roles, disabled, created_at, last_login FROM users ORDER BY role = \'applicant\', name').all<any>();
+  const { results } = await env.DB.prepare('SELECT id, email, name, role, roles, disabled, created_at, last_login, totp_on FROM users ORDER BY role = \'applicant\', name').all<any>();
   return json({ users: results.map(u => ({ ...u, roles: parse(u.roles) })) });
 });
 

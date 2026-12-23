@@ -76,7 +76,7 @@ function Lists() {
   const tab = query.get('tab') || 'lists';
   const lists = useGet<{ rows: ListRow[] }>('/api/org-lists');
   const following = useGet<{ rows: (Org & { followed_at: number; updated_at: number })[] }>(tab === 'following' ? '/api/me/following' : null);
-  const [create, setCreate] = useState<'list' | 'board' | null>(null);
+  const [create, setCreate] = useState<'list' | 'board' | null>(() => new URLSearchParams(location.search).get('new') === '1' ? 'list' : null);
   return (
     <Page>
       <PageHeader title="Lists" description="Collect organisations for a purpose. Sourcing boards carry a mandate and tell you when a new organisation matches."

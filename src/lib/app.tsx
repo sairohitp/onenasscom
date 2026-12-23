@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react';
 import { toast } from 'sonner';
 
-export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant' };
+export type Prefs = { mute?: string[]; quick?: string[]; theme?: 'light' | 'dark' | 'system'; onboarding_hidden?: boolean; zone_checked?: number; feedback_at?: number };
+export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant'; time_zone?: string; prefs?: Prefs; totp_on?: boolean };
 export type Space = {
   id: string; key: string; program_id: string | null; role: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program';
   section: string; icon: string; color: string; description: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number;
@@ -21,7 +22,7 @@ export type User = { id: string; name: string; email: string; role: string };
 export type Refs = Record<string, { title: string; space_id?: string; type?: 'organization' | 'person' }>;
 export type Boot = { settings?: { event_categories: string[]; notice_categories: string[]; currency: string; timezone: string }; programs: Program[]; spaces: Space[]; users: User[]; templates: any[]; fieldTypes: string[] };
 
-type AppCtx = { me: Me; boot: Boot; reload: () => Promise<void>; mail: boolean };
+type AppCtx = { me: Me; boot: Boot; reload: () => Promise<void>; mail: boolean; refreshMe: () => Promise<void> };
 export const AppContext = createContext<AppCtx>(null as any);
 export const useApp = () => useContext(AppContext);
 export const isAdmin = (me: Me) => me.role === 'owner' || me.role === 'admin';

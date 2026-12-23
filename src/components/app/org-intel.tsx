@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bell, BellOff, Check, ExternalLink, KanbanSquare, ListPlus, Lock, MoreHorizontal, Plus, Printer, Trash2 } from 'lucide-react';
+import { Bell, BellOff, Check, Copy, ExternalLink, KanbanSquare, ListPlus, Lock, Mail, MoreHorizontal, Plus, Printer, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago, date, num, plural } from '@/lib/format';
@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle } from '@/components/ui/item';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
@@ -47,8 +48,10 @@ export function useIntel(id: string) {
 
 // ---------------------------------------------------------------------------------------------- header actions
 
-export function ProfileActions({ id, name, intel, reload, onPrint }: { id: string; name: string; intel: Intel | null; reload: () => void; onPrint: () => void }) {
+type MsgContext = { sector?: string; city?: string; country?: string; people?: { full_name: string; designation?: string; email?: string; is_signatory?: number }[] };
+export function ProfileActions({ id, name, intel, reload, onPrint, context }: { id: string; name: string; intel: Intel | null; reload: () => void; onPrint: () => void; context?: MsgContext }) {
   const [pipe, setPipe] = useState(false);
+  const [write, setWrite] = useState(false);
   const [ask, setAsk] = useState<string | null>(null);
   const follow = async () => {
     try {
@@ -77,10 +80,12 @@ export function ProfileActions({ id, name, intel, reload, onPrint }: { id: strin
           <DropdownMenuItem onSelect={() => setAsk('question')}>Ask a question</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setAsk('membership')}>Membership request</DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setWrite(true)}><Mail /> Write a message</DropdownMenuItem>
           <DropdownMenuItem onSelect={onPrint}><Printer /> Download profile (PDF)</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {pipe && <PipelineDialog org={{ id, name }} onClose={() => setPipe(false)} onDone={() => { setPipe(false); reload(); }} />}
+      {write && <MessageDialog org={name} context={context ?? {}} onClose={() => setWrite(false)} />}
       {ask && <RequestDialog kind={ask} org={{ id, name }} onClose={() => setAsk(null)} onDone={() => { setAsk(null); reload(); }} />}
     </>
   );
@@ -399,5 +404,46 @@ export function ProfileSheet({ d, intel }: { d: any; intel: Intel | null }) {
         <table className="mb-4 w-full"><tbody>{d.people.slice(0, 40).map((p: any) => <tr key={p.id}><td className="py-1 pr-4">{p.full_name}</td><td className="py-1 pr-4">{p.designation}</td><td className="py-1">{p.email}</td></tr>)}</tbody></table></>}
       <p className="mt-6">onenasscom · internal, for Nasscom staff · printed {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- write a message
+
+/** Fills one of the person's own templates for this organisation, to copy or open in their own email app. onenasscom sends nothing. */
+function MessageDialog({ org, context, onClose }: { org: string; context: MsgContext; onClose: () => void }) {
+  const { me } = useApp();
+  const [tpls, setTpls] = useState<{ id: string; name: string; subject: string; body: string }[] | null>(null);
+  const [pick, setPick] = useState('');
+  const [to, setTo] = useState('');
+  useEffect(() => { api('/api/me/templates').then(r => { setTpls(r.rows); if (r.rows[0]) setPick(r.rows[0].id); }).catch(fail); }, []);
+  const people = context.people ?? [];
+  const founders = people.filter(p => /founder|ceo|managing director|\bmd\b/i.test(p.designation ?? '')).map(p => p.full_name);
+  const vars: Record<string, string> = {
+    organisation: org, sector: context.sector ?? '', location: [context.city, context.country].filter(Boolean).join(', '), my_name: me.name,
+    founders: (founders.length ? founders : people.filter(p => p.is_signatory).map(p => p.full_name)).slice(0, 3).join(', ') || 'the team',
+  };
+  const fill = (t: string) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => k in vars ? vars[k] : m);
+  const t = tpls?.find(x => x.id === pick);
+  const subject = t ? fill(t.subject) : '', text = t ? fill(t.body) : '';
+  const emails = people.map(p => p.email).filter(Boolean) as string[];
+  return (
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Write to ${org}`} description="Filled from your message templates. Copy it, or open it in your own email app; onenasscom sends nothing." className="sm:max-w-xl">
+      {!tpls ? <Skeleton className="h-40" /> : !tpls.length ? (
+        <div className="flex flex-col gap-3"><p className="text-sm text-muted-foreground">You have no message templates yet.</p><Button asChild><a href="/account?tab=templates" onClick={e => linkClick(e, '/account?tab=templates')}>Create a template</a></Button></div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <Field><FieldLabel htmlFor="mt-pick">Template</FieldLabel>
+            <Select value={pick} onValueChange={setPick}><SelectTrigger id="mt-pick"><SelectValue /></SelectTrigger><SelectContent>{tpls.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select></Field>
+          {emails.length > 0 && <Field><FieldLabel htmlFor="mt-to">To</FieldLabel>
+            <Select value={to} onValueChange={setTo}><SelectTrigger id="mt-to"><SelectValue placeholder="Choose a contact (optional)" /></SelectTrigger><SelectContent>{people.filter(p => p.email).map(p => <SelectItem key={p.email} value={p.email!}>{p.full_name}, {p.email}</SelectItem>)}</SelectContent></Select></Field>}
+          {subject && <p className="text-sm"><span className="text-muted-foreground">Subject: </span>{subject}</p>}
+          <pre className="max-h-72 overflow-auto rounded-md border bg-muted/40 p-3 font-sans text-sm whitespace-pre-wrap">{text}</pre>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => navigator.clipboard.writeText(subject ? `${subject}\n\n${text}` : text).then(() => ok('Message copied'), fail)}><Copy /> Copy</Button>
+            <Button variant="outline" asChild><a href={`mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`}><Mail /> Open in email app</a></Button>
+          </div>
+        </div>
+      )}
+    </ResponsiveDialog>
   );
 }

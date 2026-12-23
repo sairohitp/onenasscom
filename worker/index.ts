@@ -2,6 +2,7 @@ import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
 import './programs';
 import './directory';
 import './intel';
+import './account';
 import { publicForm, submitForm } from './forms';
 import { paymentReturn, publicBanner, publicEvent } from './events';
 import { runUpgrade } from './upgrade';

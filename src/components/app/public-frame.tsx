@@ -1,9 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { KeyRound, LogOut } from 'lucide-react';
+import { UserCog, LogOut } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import type { Me } from '@/lib/app';
 import { linkClick } from '@/lib/router';
-import { PasswordDialog } from '@/pages/login';
 import { Button } from '@/components/ui/button';
 import {
   NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, navigationMenuTriggerStyle,
@@ -22,7 +21,6 @@ const go = (to: string) => (e: React.MouseEvent) => linkClick(e as any, to);
 export function PublicFrame({ me, children, narrow }: { me: Me | null; children: ReactNode; narrow?: boolean }) {
   const [repos, setRepos] = useState<PublicHome['repositories']>([]);
   const [site, setSite] = useState<Pick<PublicHome, 'site' | 'calendar'>>({});
-  const [pw, setPw] = useState(false);
   useEffect(() => { loadPublicHome().then(h => { setRepos(h.repositories); setSite({ site: h.site, calendar: h.calendar }); }).catch(() => {}); }, []);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -48,8 +46,7 @@ export function PublicFrame({ me, children, narrow }: { me: Me | null; children:
             {me ? <>
               {me.role === 'applicant' ? <Button variant="ghost" size="sm" asChild><a href="/portal" onClick={go('/portal')}>My applications</a></Button>
                 : <Button variant="ghost" size="sm" asChild><a href="/" onClick={go('/')}>Open workspace</a></Button>}
-              <Button variant="ghost" size="sm" onClick={() => setPw(true)}><KeyRound /> Password</Button>
-              <PasswordDialog open={pw} onOpenChange={setPw} />
+              <Button variant="ghost" size="sm" asChild><a href="/account" onClick={go('/account')}><UserCog /> Account</a></Button>
               <Button variant="ghost" size="sm" onClick={() => post('/auth/logout').then(() => location.assign('/explore'))}><LogOut /> Sign out</Button>
             </> : <Button size="sm" variant="outline" asChild><a href={`/login?next=${encodeURIComponent(location.pathname)}`}>Sign in</a></Button>}
           </div>

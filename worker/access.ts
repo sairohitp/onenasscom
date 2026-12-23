@@ -3,7 +3,7 @@ import { Env, HttpError } from './util';
 // Three roles. Stored values are owner / admin / applicant; the interface calls them Superadmin / Admin / User.
 export type Role = 'owner' | 'admin' | 'applicant';
 export type Level = 'none' | 'view' | 'edit' | 'manage';
-export interface User { id: string; email: string; name: string; role: Role; csrf: string }
+export interface User { id: string; email: string; name: string; role: Role; csrf: string; sid?: string }
 
 const RANK: Record<Level, number> = { none: 0, view: 1, edit: 2, manage: 3 };
 export const isAdmin = (u: User) => u.role === 'owner' || u.role === 'admin';

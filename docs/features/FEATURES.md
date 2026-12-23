@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 37 | 227 |
-| partial | 49 | 575 |
-| build | 28 | 200 |
+| have | 50 | 336 |
+| partial | 48 | 530 |
+| build | 16 | 136 |
 | na | 4 | 52 |
 
 ## Shell
@@ -38,7 +38,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:17.1.1, E:3.12.3, E:3.12.6, E:25.2.2, E:25.4.1, S:22.1.1, T:18.5.1
 
-### Module launcher and product search (build)
+### Module launcher and product search (have)
 
 **Intent.** People find any module or page by name, even ones they rarely use.
 
@@ -62,7 +62,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:4.4.5, A:4.4.12, A:4.4.13, T:4.9.9
 
-### Help menu (build)
+### Help menu (have)
 
 **Intent.** Help is one click away from every page.
 
@@ -70,7 +70,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:3.12.7, S:4.6.1, S:4.7.1, S:4.7.2, T:4.9.10
 
-### Account menu and theme (partial)
+### Account menu and theme (have)
 
 **Intent.** Personal settings and sign-out are always in the same place.
 
@@ -78,7 +78,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:4.4.2, S:4.4.1, S:4.4.2, S:4.4.3, S:4.4.4, S:4.5.1, S:4.5.2, T:16.7.5, T:16.7.6
 
-### Exports panel (build)
+### Exports panel (partial)
 
 **Intent.** Large exports finish in the background and are easy to find again.
 
@@ -104,7 +104,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:4.4.14
 
-### Personal dashboard (build)
+### Personal dashboard (have)
 
 **Intent.** Home adapts to each person: shortcuts, watched records and setup progress.
 
@@ -114,7 +114,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 ## Lists
 
-### Shared table behaviour (partial)
+### Shared table behaviour (have)
 
 **Intent.** Every list behaves the same, so one learnt habit works everywhere.
 
@@ -122,7 +122,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:3.4.1, A:3.4.2, A:3.4.3, A:5.3.12, E:5.3.2, E:8.3.2, E:8.3.3, E:8.3.4, E:8.3.5, E:8.3.7, E:9.3.5, E:25.1.1, T:6.11.1, T:6.11.4, T:6.11.5, T:6.11.12, T:18.4.3, T:19.2.5, T:19.2.6
 
-### Views, columns and density (build)
+### Views, columns and density (partial)
 
 **Intent.** People shape a list to their task and find it the same way next time.
 
@@ -130,7 +130,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:6.4.4, E:5.2.7, E:8.5.1, E:8.5.2, T:6.11.2, T:6.11.3, T:6.11.6, T:6.11.7, T:6.11.8, T:6.11.9, T:16.4.7, T:19.2.4
 
-### Shareable list addresses (build)
+### Shareable list addresses (partial)
 
 **Intent.** A copied link opens the same list a colleague sees.
 
@@ -146,7 +146,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:3.4.4, E:8.4.1, E:8.4.2, E:8.4.3, E:9.3.3, E:9.7.4, T:6.12.1, T:6.12.2, T:6.12.3, T:6.12.4, T:6.12.5, T:6.12.6, T:6.12.7, T:6.12.8, T:6.12.9, T:6.12.10, T:16.4.9, T:19.2.7, T:19.2.8
 
-### Saved searches and alerts (build)
+### Saved searches and alerts (have)
 
 **Intent.** A search worth repeating is saved and watched.
 
@@ -154,7 +154,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:6.13.7, T:6.13.8, T:6.13.12, T:12.12.12, T:16.4.4, T:19.2.12
 
-### Export with field choice (partial)
+### Export with field choice (have)
 
 **Intent.** Data leaves the platform in the shape the reader needs, and every export is accounted for.
 
@@ -728,7 +728,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:12.8.12, A:12.8.13, E:7.3.1, E:7.3.2, E:7.3.4, E:7.3.5
 
-### Two-step sign-in (build)
+### Two-step sign-in (partial)
 
 **Intent.** Accounts stay safe even if a password leaks.
 
@@ -736,7 +736,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:12.8.14, E:25.2.6, T:13.5.6
 
-### Login history and activity log (partial)
+### Login history and activity log (have)
 
 **Intent.** Every sign-in and change can be traced.
 
@@ -844,7 +844,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:13.2.1, E:13.2.2, E:13.2.5, E:13.2.6, E:13.3.1, E:13.3.2, E:13.3.3, E:13.3.4, E:13.4.1, E:13.4.2, T:13.5.1, T:13.5.2, T:13.5.3, T:19.2.19
 
-### Password and recovery (partial)
+### Password and recovery (have)
 
 **Intent.** Passwords change safely and can be recovered.
 
@@ -852,7 +852,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:13.5.1, E:13.5.2, E:13.5.3, E:22.7.1, E:22.7.2, E:22.8.1, E:22.8.2, E:22.8.3
 
-### Sessions and sign-in alerts (build)
+### Sessions and sign-in alerts (have)
 
 **Intent.** People can see and end their own sessions.
 
@@ -868,7 +868,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:17.1.9, E:13.2.3, E:13.2.4, E:24.5.4, E:24.5.5, E:25.3.4, E:25.3.5, T:18.5.3, T:18.5.4
 
-### Notification settings and templates (build)
+### Notification settings and templates (have)
 
 **Intent.** Each person decides what reaches them, and reuses their own wording.
 
@@ -876,7 +876,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:13.5.7, T:13.5.11
 
-### Saved guests (build)
+### Saved guests (have)
 
 **Intent.** Register colleagues quickly without retyping.
 
@@ -884,7 +884,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:13.7.1, E:13.7.2, E:13.7.3, E:13.8.1, E:13.8.2
 
-### My orders and tickets (build)
+### My orders and tickets (have)
 
 **Intent.** Attendees find their own tickets and receipts.
 

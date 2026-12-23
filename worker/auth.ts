@@ -2,6 +2,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { Role, User } from './access';
 import { audit, body, clientIp, EMAIL_RE, Env, HttpError, json, list, now, randomToken, safeEqual, sha256, uid } from './util';
 import { sendOtp } from './mail';
+import { checkSecondFactor } from './account';
 
 const COOKIE = '__Host-sid';
 const SESSION_MS = 12 * 60 * 60 * 1000;   // absolute lifetime: sign in again every 12 hours
@@ -106,15 +107,29 @@ async function resolveUser(env: Env, email: string, name: string, via: string) {
   return user;
 }
 
-async function login(env: Env, req: Request, user: any, next: string, via: string) {
+async function login(env: Env, req: Request, user: any, next: string, via: string, secondDone = false) {
+  // Two-step sign-in: the first factor only earns a short-lived step-up token; the session comes after the code (POST /auth/mfa).
+  if (user.totp_on && !secondDone) {
+    const t = randomToken();
+    await env.DB.prepare("INSERT INTO auth_flows (id,kind,email,nonce,next,expires_at) VALUES (?,'mfa',?,?,?,?)").bind(await sha256(t), user.email, via, next, now() + FLOW_MS).run();
+    return new Response(null, { status: 302, headers: { location: `/login?mfa=${t}&next=${encodeURIComponent(next)}` } });
+  }
   const token = randomToken(), csrf = randomToken();
+  const ua = (req.headers.get('user-agent') || '').slice(0, 200);
+  // A sign-in from a browser not seen in 90 days tells the person in the app (no email), unless it is their first ever.
+  const [seen, before] = await Promise.all([
+    env.DB.prepare('SELECT 1 FROM logins WHERE user_id = ? AND ua = ? AND at > ? LIMIT 1').bind(user.id, ua, now() - 90 * 86400_000).first(),
+    env.DB.prepare('SELECT 1 FROM logins WHERE user_id = ? LIMIT 1').bind(user.id).first(),
+  ]);
   await env.DB.batch([
     env.DB.prepare('INSERT INTO sessions (id,user_id,csrf,expires_at,created_at,ip,ua) VALUES (?,?,?,?,?,?,?)')
-      .bind(await sha256(token), user.id, csrf, now() + SESSION_MS, now(), clientIp(req), (req.headers.get('user-agent') || '').slice(0, 200)),
+      .bind(await sha256(token), user.id, csrf, now() + SESSION_MS, now(), clientIp(req), ua),
     env.DB.prepare('UPDATE users SET last_login = ? WHERE id = ?').bind(now(), user.id),
-    env.DB.prepare('INSERT INTO logins (user_id,method,ua,ip,at) VALUES (?,?,?,?,?)').bind(user.id, via, (req.headers.get('user-agent') || '').slice(0, 200), clientIp(req), now()),
+    env.DB.prepare('INSERT INTO logins (user_id,method,ua,ip,at) VALUES (?,?,?,?,?)').bind(user.id, via, ua, clientIp(req), now()),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()),
     env.DB.prepare('DELETE FROM auth_flows WHERE expires_at < ?').bind(now()),
+    ...(before && !seen ? [env.DB.prepare('INSERT INTO notifications (user_id,kind,title,body,link,at) VALUES (?,?,?,?,?,?)').bind(user.id, 'account', 'New sign-in to your account',
+      `${browserName(ua)}, from ${clientIp(req) || 'an unknown address'}. If this was not you, change your password and end your other sessions under Account.`, '/account?tab=security', now())] : []),
   ]);
   await audit(env, req, user.id, 'auth.login', user.email, via);
   // Applicants go back to the public page they came from (an application, form, event or catalogue); anything else is the workspace, so the portal.
@@ -123,6 +138,13 @@ async function login(env: Env, req: Request, user: any, next: string, via: strin
     status: 302,
     headers: { location: dest, 'set-cookie': `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_MS / 1000}` },
   });
+}
+
+/** "Chrome on Windows" from a user agent, for sign-in notices and the sessions list. */
+export function browserName(ua: string) {
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const o = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux' : '';
+  return o ? `${b} on ${o}` : b;
 }
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -155,6 +177,9 @@ export async function validatePassword(password: string, email: string) {
   } catch (e) { if (e instanceof HttpError) throw e; /* fails open if the breach service is unreachable */ }
 }
 
+/** Carries a new session cookie into a JSON answer; none when sign-in still waits for the two-step code. */
+const cookieOf = (r: Response): Record<string, string> => { const c = r.headers.get('set-cookie'); return c ? { 'set-cookie': c } : {}; };
+
 async function setPassword(env: Env, userId: string, password: string) {
   await env.DB.batch([
     env.DB.prepare('UPDATE users SET password_hash = ?, password_at = ? WHERE id = ?').bind(await hashPassword(password), now(), userId),
@@ -170,18 +195,19 @@ export async function changePassword(env: Env, req: Request, user: User, b: any)
   await validatePassword(password, user.email);
   await setPassword(env, user.id, password);
   await audit(env, req, user.id, 'auth.password_changed', user.email, null);
-  const r = await login(env, req, { id: user.id, email: user.email, role: user.role }, '/me', 'password');
-  return json({ ok: true }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+  const r = await login(env, req, { id: user.id, email: user.email, role: user.role }, '/me', 'password', true);   // already signed in, so no second step
+  return json({ ok: true }, 200, cookieOf(r));
 }
 
 export async function currentUser(env: Env, req: Request): Promise<User | null> {
   const m = (req.headers.get('cookie') || '').match(/(?:^|;\s*)__Host-sid=([A-Za-z0-9_-]{20,})/);
   if (!m) return null;
+  const sid = await sha256(m[1]);
   const row = await env.DB.prepare(
     'SELECT u.id, u.email, u.name, u.role, u.disabled, s.csrf, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
-  ).bind(await sha256(m[1])).first<any>();
+  ).bind(sid).first<any>();
   if (!row || row.disabled || row.expires_at < now()) return null;
-  return { id: row.id, email: row.email, name: row.name, role: row.role, csrf: row.csrf };
+  return { id: row.id, email: row.email, name: row.name, role: row.role, csrf: row.csrf, sid };
 }
 
 export async function handleAuth(env: Env, req: Request, path: string): Promise<Response> {
@@ -203,7 +229,7 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     }
     if (user.disabled) throw new HttpError(403, 'Your access has been turned off. Contact an administrator.');
     const r = await login(env, req, user, safeNext(b.next), 'password');
-    return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+    return json({ next: r.headers.get('location') }, 200, cookieOf(r));
   }
   // Email codes serve two separate purposes, each its own flow: 'email' signs in; 'reset' proves the inbox so a password can be set.
   if (req.method === 'POST' && path === '/auth/email/start') {
@@ -239,7 +265,7 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
     const user = await resolveUser(env, flow.email, '', 'email');
     const r = await login(env, req, user, flow.next, 'email');
-    return json({ next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+    return json({ next: r.headers.get('location') }, 200, cookieOf(r));
   }
   if (req.method === 'POST' && path === '/auth/password/reset') {
     const b = await body(req);
@@ -252,7 +278,22 @@ export async function handleAuth(env: Env, req: Request, path: string): Promise<
     await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
     await audit(env, req, user.id, 'auth.password_set', flow.email, null);
     const r = await login(env, req, user, flow.next, 'password');
-    return json({ ok: true, next: r.headers.get('location') }, 200, { 'set-cookie': r.headers.get('set-cookie')! });
+    return json({ ok: true, next: r.headers.get('location') }, 200, cookieOf(r));
+  }
+  if (req.method === 'POST' && path === '/auth/mfa') {
+    const b = await body(req);
+    const key = await sha256(String(b.mfa || ''));
+    const flow = await env.DB.prepare("UPDATE auth_flows SET attempts = attempts + 1 WHERE id = ? AND kind = 'mfa' RETURNING *").bind(key).first<any>();
+    if (!flow || flow.expires_at < now() || flow.attempts > 5) throw new HttpError(401, 'This sign-in has expired. Sign in again.');
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: `mfa:${flow.email}` })).success) throw new HttpError(429, 'Too many attempts. Wait a minute and try again.');
+    const user = await env.DB.prepare('SELECT * FROM users WHERE email = ?').bind(flow.email).first<any>();
+    if (!user || user.disabled) throw new HttpError(403, 'Your access has been turned off. Contact an administrator.');
+    const how = await checkSecondFactor(env, user, String(b.code || '').slice(0, 20));
+    if (!how) { await audit(env, req, user.id, 'auth.2fa_failed', user.email, null); throw new HttpError(401, 'That code is not right. Enter the newest code from your authenticator app, or a recovery code.'); }
+    await env.DB.prepare('DELETE FROM auth_flows WHERE id = ?').bind(key).run();
+    if (how === 'recovery') await audit(env, req, user.id, 'auth.recovery_used', user.email, null);
+    const r = await login(env, req, user, safeNext(flow.next), flow.nonce || 'password', true);
+    return json({ next: r.headers.get('location') }, 200, cookieOf(r));
   }
   if (req.method === 'POST' && path === '/auth/logout') {
     const m = (req.headers.get('cookie') || '').match(/__Host-sid=([A-Za-z0-9_-]+)/);

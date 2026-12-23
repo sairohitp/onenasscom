@@ -1,4 +1,5 @@
 import { isAdmin, requireAdmin, requireStaff, User } from './access';
+import { savedSearchAlerts } from './account';
 import { notifyUsers } from './comms';
 import { on, parse, str } from './router';
 import { audit, body, Env, HttpError, json, now, uid } from './util';
@@ -59,6 +60,7 @@ const ORG_COLS = `o.id, o.name, o.kind, o.sector, o.city, o.country, o.website, 
 
 /** Called after an organisation is created or changed: alert sourcing boards it now matches, and tell its followers. */
 export async function onOrgSaved(env: Env, orgId: string, actor: User, created: boolean, changes = 0) {
+  if (created) await savedSearchAlerts(env, orgId, actor);
   const { results: boards } = await q(env, "SELECT id, name, owner_id, rule FROM org_lists WHERE alert = 1 AND rule != '{}'").all<any>();
   for (const b of boards) {
     const [where, args] = ruleSql(cleanRule(parse(b.rule)));

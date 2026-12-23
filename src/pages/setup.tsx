@@ -415,17 +415,64 @@ const MAIL_STATUS = ['sent', 'pending', 'failed', 'suppressed', 'skipped'];
 
 function Usage() {
   const { query } = useLocation();
-  const tab = query.get('tab') === 'logins' ? 'logins' : 'resources';
+  const tab = ['logins', 'exports', 'feedback'].includes(query.get('tab') ?? '') ? query.get('tab')! : 'resources';
   useCrumbs([{ label: 'Setup', to: '/setup' }, { label: 'Site usage' }]);
   return (
     <Page>
       <PageHeader title="Site usage" description="What the site holds, how much storage it uses, how mail is delivering and who signed in." />
       <Tabs value={tab} onValueChange={t => setQuery({ tab: t === 'resources' ? null : t, q: null, limit: null })}>
-        <TabsList><TabsTrigger value="resources">Resources</TabsTrigger><TabsTrigger value="logins">Login history</TabsTrigger></TabsList>
+        <TabsList><TabsTrigger value="resources">Resources</TabsTrigger><TabsTrigger value="logins">Login history</TabsTrigger><TabsTrigger value="exports">Exports</TabsTrigger><TabsTrigger value="feedback">Product feedback</TabsTrigger></TabsList>
         <TabsContent value="resources"><Resources /></TabsContent>
         <TabsContent value="logins"><Logins /></TabsContent>
+        <TabsContent value="exports"><ExportLog /></TabsContent>
+        <TabsContent value="feedback"><Feedback /></TabsContent>
       </Tabs>
     </Page>
+  );
+}
+
+/** Every export from any list: who, when, which filters and fields (the same log as Account, Exports, for everyone). */
+function ExportLog() {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { api('/api/exports?all=1').then(r => setRows(r.rows)).catch(() => setRows([])); }, []);
+  if (!rows) return <Skeleton className="h-40" />;
+  if (!rows.length) return <p className="text-sm text-muted-foreground">No exports yet.</p>;
+  return (
+    <div className="overflow-hidden rounded-lg border"><Table>
+      <TableHeader className="bg-muted"><TableRow><TableHead>When</TableHead><TableHead>By</TableHead><TableHead>What</TableHead><TableHead className="max-md:hidden">Filters</TableHead><TableHead className="text-end">Rows</TableHead><TableHead className="text-end max-md:hidden">Fields</TableHead></TableRow></TableHeader>
+      <TableBody>{rows.map(e => (
+        <TableRow key={e.id}>
+          <TableCell className="tabular-nums">{dateTime(e.at)}</TableCell><TableCell>{e.user_name}</TableCell>
+          <TableCell>{e.label}<p className="text-xs text-muted-foreground">{e.format === 'xlsx' ? 'Excel' : 'CSV'}, {e.scope === 'selected' ? 'selected rows' : 'whole list'}</p></TableCell>
+          <TableCell className="max-w-72 whitespace-normal text-muted-foreground max-md:hidden">{[...new URLSearchParams(String(e.path).split('?')[1] ?? '')].map(([k, v]) => `${k}: ${v}`).join(', ') || 'No filters'}</TableCell>
+          <TableCell className="text-end tabular-nums">{num(e.rows)}</TableCell><TableCell className="text-end tabular-nums max-md:hidden">{e.fields.length}</TableCell>
+        </TableRow>
+      ))}</TableBody>
+    </Table></div>
+  );
+}
+
+/** Ratings from Help, Rate onenasscom: net promoter score over 90 days and every comment. */
+function Feedback() {
+  const [d, setD] = useState<{ rows: any[]; summary: { n: number; avg: number | null; nps: number | null } } | null>(null);
+  useEffect(() => { api('/api/feedback').then(setD).catch(() => setD({ rows: [], summary: { n: 0, avg: null, nps: null } })); }, []);
+  if (!d) return <Skeleton className="h-40" />;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-3 gap-4 sm:max-w-xl">
+        {([['Ratings, 90 days', num(d.summary.n)], ['Average', d.summary.avg ?? 'None yet'], ['Net promoter score', d.summary.nps ?? 'None yet']] as [string, string | number][]).map(([k, v]) => (
+          <Card key={k} className="gap-1 py-4"><CardHeader className="px-4"><CardDescription>{k}</CardDescription><CardTitle className="text-2xl tabular-nums">{v}</CardTitle></CardHeader></Card>
+        ))}
+      </div>
+      {!d.rows.length ? <p className="text-sm text-muted-foreground">No ratings yet. People rate onenasscom from the Help menu.</p> : (
+        <div className="overflow-hidden rounded-lg border"><Table>
+          <TableHeader className="bg-muted"><TableRow><TableHead>When</TableHead><TableHead>By</TableHead><TableHead className="text-end">Score</TableHead><TableHead>Comment</TableHead></TableRow></TableHeader>
+          <TableBody>{d.rows.map((r, i) => (
+            <TableRow key={i}><TableCell className="tabular-nums">{dateTime(r.at)}</TableCell><TableCell>{r.user_name ?? 'Former user'}</TableCell><TableCell className="text-end tabular-nums">{r.score}</TableCell><TableCell className="max-w-xl whitespace-normal">{r.comment}</TableCell></TableRow>
+          ))}</TableBody>
+        </Table></div>
+      )}
+    </div>
   );
 }
 

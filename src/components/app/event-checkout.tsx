@@ -73,6 +73,8 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
   const [method, setMethod] = useState<'online' | 'offline'>(e.payments ? 'online' : 'offline');
   const [quote, setQuote] = useState<{ subtotal: number; discount: number; total: number; discount_label: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [guests, setGuests] = useState<{ id: string; first_name: string; last_name: string; email: string; phone: string; organization: string }[]>([]);
+  useEffect(() => { if (me) api('/api/me/guests').then(r => setGuests(r.rows)).catch(() => {}); }, [me?.id]);
   const lines = e.tickets.filter(t => (qty[t.id] ?? 0) > 0).map(t => ({ ticket_type_id: t.id, qty: qty[t.id]!, amount: t.kind === 'donation' ? Number(gift[t.id] || 0) : undefined }));
   const count = lines.reduce((a, l) => a + l.qty, 0);
   const key = useDebounced(JSON.stringify([lines, applied]), 300);
@@ -149,7 +151,15 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
             {count > 0 && <>
               {people.map((p, i) => (
                 <FieldSet key={i}>
-                  <FieldLegend variant="label">{count === 1 ? 'Attendee' : `Attendee ${i + 1}`}</FieldLegend>
+                  <div className="flex items-center justify-between gap-2">
+                    <FieldLegend variant="label">{count === 1 ? 'Attendee' : `Attendee ${i + 1}`}</FieldLegend>
+                    {guests.length > 0 && (
+                      <Select value="" onValueChange={id => { const g = guests.find(x => x.id === id); if (g) setP(i, { name: `${g.first_name} ${g.last_name}`, email: g.email, phone: g.phone, organization: g.organization }); }}>
+                        <SelectTrigger size="sm" className="w-48" aria-label={`Fill attendee ${i + 1} from saved guests`}><SelectValue placeholder="Saved guests" /></SelectTrigger>
+                        <SelectContent>{guests.map(g => <SelectItem key={g.id} value={g.id}>{g.first_name} {g.last_name}</SelectItem>)}</SelectContent>
+                      </Select>
+                    )}
+                  </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field><FieldLabel htmlFor={`p${i}-n`}>Name</FieldLabel><Input id={`p${i}-n`} required maxLength={120} value={p.name} onChange={x => setP(i, { name: x.target.value })} /></Field>
                     <Field><FieldLabel htmlFor={`p${i}-e`}>Email</FieldLabel><Input id={`p${i}-e`} required type="email" maxLength={200} value={p.email} onChange={x => setP(i, { email: x.target.value })} /></Field>

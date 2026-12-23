@@ -2,6 +2,8 @@ import { lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 
 import { createRoot } from 'react-dom/client';
 import { api, setCsrf } from '@/lib/api';
 import { AppContext, type Boot, type Me } from '@/lib/app';
+import { setZone } from '@/lib/format';
+import { applyTheme } from '@/lib/theme';
 import { navigate, useLocation } from '@/lib/router';
 import { DirectionProvider } from '@/components/ui/direction';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
@@ -42,6 +44,9 @@ const MailTemplates = lazy(() => import('@/pages/mail-templates'));
 const Tasks = lazy(() => import('@/pages/me').then(m => ({ default: m.Tasks })));
 const Inbox = lazy(() => import('@/pages/me').then(m => ({ default: m.Inbox })));
 const Notifications = lazy(() => import('@/pages/me').then(m => ({ default: m.Notifications })));
+const Account = lazy(() => import('@/pages/account'));
+const Functions = lazy(() => import('@/pages/functions'));
+const PublicFrame = lazy(() => import('@/components/app/public-frame').then(m => ({ default: m.PublicFrame })));
 
 const UUID = '([0-9a-f-]{36})';
 
@@ -55,9 +60,14 @@ function App() {
   const [mail, setMail] = useState(false);
   const [boot, setBoot] = useState<Boot | null>(null);
   const reload = async () => { setBoot(await api<Boot>('/api/bootstrap')); };
+  const refreshMe = async () => {
+    const r = await api('/api/me');
+    setCsrf(r.csrf); setZone(r.user.time_zone); if (r.user.prefs?.theme) applyTheme(r.user.prefs.theme);
+    setMe(r.user); setMail(r.mail);
+  };
 
   useEffect(() => {
-    api('/api/me').then(r => { setCsrf(r.csrf); setMe(r.user); setMail(r.mail); }).catch(() => setMe(null));
+    refreshMe().catch(() => setMe(null));
     // A request answered 401 means the session ended: go to sign in once, keeping the page to come back to.
     const out = () => { setMe(null); if (!location.pathname.startsWith('/login')) navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, true); };
     addEventListener('unauthenticated', out);
@@ -84,6 +94,11 @@ function App() {
     if (!me) { navigate('/login?next=/portal', true); return null; }
     return shell(<Portal page="portal" me={me} />);
   }
+  if (path === '/account' && me?.role === 'applicant') return shell(
+    <AppContext.Provider value={{ me, boot: { programs: [], spaces: [], users: [], templates: [], fieldTypes: [] }, reload, mail, refreshMe }}>
+      <PublicFrame me={me}><Account me={me} framed /></PublicFrame>
+    </AppContext.Provider>,
+  );
   // People who are not staff see the public site, never the workspace.
   if (!me || me.role === 'applicant' || path === '/explore') return shell(<Public page="home" me={me} />);
 
@@ -113,10 +128,12 @@ function App() {
   else if (path === '/tasks') page = <Tasks />;
   else if (path === '/inbox' || path.startsWith('/inbox/')) page = <Inbox path={path} />;
   else if (path === '/notifications') page = <Notifications />;
+  else if (path === '/account') page = <Account me={me} />;
+  else if (path === '/functions') page = <Functions />;
   else page = <NotFound />;
 
   return (
-    <AppContext.Provider value={{ me, boot: boot ?? { programs: [], spaces: [], users: [], templates: [], fieldTypes: [] }, reload, mail }}>
+    <AppContext.Provider value={{ me, boot: boot ?? { programs: [], spaces: [], users: [], templates: [], fieldTypes: [] }, reload, mail, refreshMe }}>
       <SidebarProvider>
         <AppSidebar loading={!boot} />
         <SidebarInset className="min-w-0">

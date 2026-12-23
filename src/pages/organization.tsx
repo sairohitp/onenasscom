@@ -71,7 +71,7 @@ export default function Organization({ id }: { id: string }) {
         title={<span className="flex flex-wrap items-center gap-2">{o.name}{!!o.is_startup && <Badge variant="outline" className="font-normal">Startup</Badge>}{!!o.is_corporate && <Badge variant="outline" className="font-normal">Corporate</Badge>}{o.partner_status && <Badge variant="secondary" className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge>}</span>}
         description={[o.legal_name && o.legal_name !== o.name ? o.legal_name : null, o.sector, [o.city, o.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || undefined}
         actions={<>
-          <ProfileActions id={id} name={o.name} intel={intel} reload={reloadIntel} onPrint={() => window.print()} />
+          <ProfileActions id={id} name={o.name} intel={intel} reload={reloadIntel} onPrint={() => window.print()} context={{ sector: o.sector, city: o.city, country: o.country, people: d.people }} />
           {web && <Button variant="outline" size="sm" asChild><a href={web} target="_blank" rel="noopener noreferrer"><ExternalLink /> {host(o.website)}</a></Button>}
           <Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button>
           <DropdownMenu>

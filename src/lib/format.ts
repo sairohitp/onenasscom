@@ -9,15 +9,29 @@ export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-
 export const isoDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const toDate = (iso: string) => new Date(iso.length === 10 ? iso + 'T00:00:00' : iso);
 
+/** Moments (timestamps) show in the person's own time zone (Account); calendar dates ("2026-12-19") never shift. */
+let zone: Intl.DateTimeFormat | null = null;
+export function setZone(tz?: string) {
+  try { zone = tz ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : null; } catch { zone = null; }
+}
+function parts(v: string | number) {
+  const d = typeof v === 'number' ? new Date(v) : toDate(v);
+  if (isNaN(d.getTime())) return null;
+  if (!zone || (typeof v === 'string' && v.length <= 10)) return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), hh: d.getHours(), mm: d.getMinutes() };
+  const o: Record<string, number> = {};
+  for (const p of zone.formatToParts(d)) if (p.type !== 'literal') o[p.type] = Number(p.value);
+  return { y: o.year, m: o.month - 1, d: o.day, hh: o.hour % 24, mm: o.minute };
+}
+
 /** "19 Dec 2026"; the year is dropped for this year when `short`. */
 export function date(v: string | number | null | undefined, short = false) {
   if (v == null || v === '') return '';
-  const d = typeof v === 'number' ? new Date(v) : toDate(v);
-  if (isNaN(d.getTime())) return String(v);
-  const y = short && d.getFullYear() === new Date().getFullYear() ? '' : ` ${d.getFullYear()}`;
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${y}`;
+  const p = parts(v);
+  if (!p) return String(v);
+  const y = short && p.y === new Date().getFullYear() ? '' : ` ${p.y}`;
+  return `${p.d} ${MONTHS[p.m]}${y}`;
 }
-export const time = (v: string | number) => { const d = typeof v === 'number' ? new Date(v) : toDate(v); return d.toTimeString().slice(0, 5); };
+export const time = (v: string | number) => { const p = parts(v); return p ? `${String(p.hh).padStart(2, '0')}:${String(p.mm).padStart(2, '0')}` : ''; };
 export const dateTime = (v: string | number | null | undefined) => v == null || v === '' ? '' : typeof v === 'string' && v.length <= 10 ? date(v) : `${date(v)}, ${time(v)}`;
 export const eventWhen = (s: string | null) => s ? dateTime(s) : 'Date to be announced';
 
@@ -38,3 +52,9 @@ export const host = (u: string) => String(u).replace(/^https?:\/\/(www\.)?/, '')
 export const ROLE_LABEL: Record<string, string> = { owner: 'Superadmin', admin: 'Admin', applicant: 'User' };
 export const PARTNER_STATUS: Record<string, string> = { current: 'Current partner', past: 'Past partner', prospective: 'Prospective', dropped: 'Dropped', on_hold: 'On hold' };
 export const RELATION: Record<string, string> = { subsidiary: 'Subsidiary', gcc: 'GCC', indian_entity: 'Indian entity', division: 'Division', affiliate: 'Affiliate' };
+/** "Chrome on Windows" from a browser's user agent. */
+export function browser(ua: string) {
+  const b = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'A browser';
+  const o = /Windows/.test(ua) ? 'Windows' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux' : '';
+  return o ? `${b} on ${o}` : b;
+}

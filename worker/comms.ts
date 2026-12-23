@@ -12,10 +12,25 @@ export const ROLES = ['Academic Project Manager', 'Academic Project Owner', 'Aca
 const ACCESS: Record<string, string> = { all: 'All users', owner: 'Superadmins', admin: 'Admins', applicant: 'Users' };
 const MAX_RECIPIENTS = 20_000;
 
+/** Notification kinds grouped into the categories people filter by and can switch off. */
+export const CATEGORY: Record<string, string> = {
+  application: 'applications', evaluation: 'applications', connect: 'applications', events: 'events', ticket: 'events', meeting: 'meetings',
+  mentoring: 'mentoring', funding: 'funding', learning: 'learning', tasks: 'tasks', 'org.update': 'directory', 'org.request': 'directory', 'list.match': 'directory', 'search.match': 'directory',
+};
+const kindsOf = (cat: string) => cat === 'account' ? ['account'] : Object.keys(CATEGORY).filter(k => CATEGORY[k] === cat);
+
 /** Creates in-app notifications; kind drives the filter chips on the Notifications page. */
 export async function notifyUsers(env: Env, userIds: (string | null | undefined)[], n: { kind: string; title: string; body?: string; link?: string }) {
-  const ids = [...new Set(userIds.filter(Boolean))] as string[];
+  let ids = [...new Set(userIds.filter(Boolean))] as string[];
   if (!ids.length) return;
+  // People can switch a category off under Account; account and security notices always arrive.
+  const cat = CATEGORY[n.kind];
+  if (cat) {
+    const muted = await env.DB.prepare(`SELECT u.id FROM users u, json_each(u.prefs, '$.mute') m WHERE m.value = ? AND u.id IN (${ids.map(() => '?').join(',')})`).bind(cat, ...ids).all<any>();
+    const off = new Set(muted.results.map(r => r.id));
+    ids = ids.filter(id => !off.has(id));
+    if (!ids.length) return;
+  }
   await env.DB.batch(ids.map(id => env.DB.prepare('INSERT INTO notifications (user_id,kind,title,body,link,at) VALUES (?,?,?,?,?,?)')
     .bind(id, n.kind, n.title.slice(0, 200), (n.body || '').slice(0, 500), n.link || '', now())));
 }
@@ -417,7 +432,7 @@ on('GET', '/api/me/inbox/:id', async ({ env, user, params: [id] }) => {
 on('GET', '/api/me/notifications', async ({ env, req, user }) => {
   const p = new URL(req.url).searchParams, limit = pageSize(p, 50), q = str(p.get('q'), 100), kind = str(p.get('kind'), 20), after = Number(p.get('after')) || 0;
   const where = ['user_id = ?'], args: unknown[] = [user.id];
-  if (kind) { where.push('kind = ?'); args.push(kind); }
+  if (kind) { const ks = kindsOf(kind).length ? kindsOf(kind) : [kind]; where.push(`kind IN (${ks.map(() => '?').join(',')})`); args.push(...ks); }
   if (q) { where.push("(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
   const [total, unread] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE ${where.join(' AND ')}`).bind(...args).first<any>(),

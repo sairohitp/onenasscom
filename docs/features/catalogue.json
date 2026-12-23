@@ -150,7 +150,7 @@
   "title": "Module launcher and product search",
   "intent": "People find any module or page by name, even ones they rarely use.",
   "how": "A Product search page lists every module and page with a filter box; the rail groups sub-pages in flyouts.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:4.2.1",
@@ -305,7 +305,7 @@
   "title": "Help menu",
   "intent": "Help is one click away from every page.",
   "how": "Help menu with the support form, keyboard shortcuts, feature guide and contact routes; product feedback rating 0 to 10 that can be dismissed.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:3.12.7",
@@ -340,7 +340,7 @@
   "title": "Account menu and theme",
   "intent": "Personal settings and sign-out are always in the same place.",
   "how": "Account menu shows name and email, profile, privacy, dark mode switch and log out that ends every session of the browser.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "E:4.4.2",
@@ -395,7 +395,7 @@
   "title": "Exports panel",
   "intent": "Large exports finish in the background and are easy to find again.",
   "how": "Exports above a threshold are prepared in the background and listed in an exports panel with download links.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:25.1.3",
@@ -460,7 +460,7 @@
   "title": "Personal dashboard",
   "intent": "Home adapts to each person: shortcuts, watched records and setup progress.",
   "how": "Customisable quick access shortcuts; resource panel of my lists, boards and saved searches with a plus to create; feed of updates on followed organisations; onboarding checklist with count completed; greeting by first name.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:4.2.2",
@@ -535,7 +535,7 @@
   "title": "Shared table behaviour",
   "intent": "Every list behaves the same, so one learnt habit works everywhere.",
   "how": "Count beside the title; sort by column; row ticks kept across loads; toolbar actions need ticked rows; bulk actions replace the toolbar when rows are ticked; endless scroll keeps visible rows in place; name column stays put when scrolling sideways.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "A:3.4.1",
@@ -640,7 +640,7 @@
   "title": "Views, columns and density",
   "intent": "People shape a list to their task and find it the same way next time.",
   "how": "Table, card and grid views of one result set; the last view chosen is remembered; column picker, column order and presets saved per person; relaxed, comfortable and compact density; a summary line above the table.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "A:6.4.4",
@@ -710,7 +710,7 @@
   "title": "Shareable list addresses",
   "intent": "A copied link opens the same list a colleague sees.",
   "how": "Filters, sort, view and search are kept in the page address and restored when the link is opened.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:3.8.1",
@@ -850,7 +850,7 @@
   "title": "Saved searches and alerts",
   "intent": "A search worth repeating is saved and watched.",
   "how": "Save a filtered list under a name; open it from Home; get an email and a notification when new records match.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:6.13.7",
@@ -890,7 +890,7 @@
   "title": "Export with field choice",
   "intent": "Data leaves the platform in the shape the reader needs, and every export is accounted for.",
   "how": "Export the ticked rows or the whole list; choose fields with Select all and Clear all; CSV and Excel; an internal-use statement must be ticked; exports are logged with their filters and can be repeated.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "A:17.1.8",
@@ -4910,7 +4910,7 @@
   "title": "Two-step sign-in",
   "intent": "Accounts stay safe even if a password leaks.",
   "how": "Second sign-in factor (authenticator code or passkey), optional per user and required by an MFA switch.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "A:12.8.14",
@@ -4935,7 +4935,7 @@
   "title": "Login history and activity log",
   "intent": "Every sign-in and change can be traced.",
   "how": "Fifty most recent logins with user, type, application and time; activity log with time, user, channel and IP, newest first; exports logged.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "A:12.8.16",
@@ -5665,7 +5665,7 @@
   "title": "Password and recovery",
   "intent": "Passwords change safely and can be recovered.",
   "how": "Change needs the current password, matching entries and shows the rules; forgot password by code with the same answer for any address.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "E:13.5.1",
@@ -5715,7 +5715,7 @@
   "title": "Sessions and sign-in alerts",
   "intent": "People can see and end their own sessions.",
   "how": "List active sessions and sign one out; email alert on a new sign-in.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:13.5.4",
@@ -5795,7 +5795,7 @@
   "title": "Notification settings and templates",
   "intent": "Each person decides what reaches them, and reuses their own wording.",
   "how": "Notification switches saved at once; personal message templates with variables for organisation, founders and location.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:13.5.7",
@@ -5815,7 +5815,7 @@
   "title": "Saved guests",
   "intent": "Register colleagues quickly without retyping.",
   "how": "Guest list with add, edit and delete; first name, last name and email required.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:13.7.1",
@@ -5850,7 +5850,7 @@
   "title": "My orders and tickets",
   "intent": "Attendees find their own tickets and receipts.",
   "how": "My orders with event, date, status, order number and amount; printable receipt.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:20.2.1",

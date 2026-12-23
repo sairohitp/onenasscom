@@ -2,6 +2,7 @@ import { isStaff, requireAdmin, requireStaff, User } from './access';
 import { nameKey, planRemap } from './dirmove';
 import { mergeIntel, onOrgSaved } from './intel';
 import { KEEP_DAYS, listTrash, toTrash } from './trash';
+import { ORG_FROM, orgWhere } from './org-filter';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
 
@@ -56,19 +57,8 @@ const ORG_LIST = `SELECT o.id, o.name, o.kind, o.sector, o.sub_sector, o.website
 on('GET', '/api/organizations', async ({ env, req, user }) => {
   requireStaff(user);
   const p = new URL(req.url).searchParams, limit = clampLimit(p.get('limit'));
-  const where = ['o.archived = 0'], args: unknown[] = [];
-  const kind = p.get('kind');
-  if (kind === 'startup') where.push('st.org_id IS NOT NULL');
-  else if (kind === 'corporate') where.push('cp.org_id IS NOT NULL');
-  else if (kind && KINDS.includes(kind)) { where.push('o.kind = ?'); args.push(kind); }
-  else where.push("o.kind != 'nasscom'");
-  for (const [param, col] of [['team', 'o.team_id'], ['spoc', 'o.spoc_id'], ['parent', 'o.parent_id'], ['sector', 'o.sector']] as const) {
-    const v = p.get(param); if (v) { where.push(`${col} = ?`); args.push(v); }
-  }
-  const ps = p.get('partner_status'); if (ps) { where.push('cp.partner_status = ?'); args.push(ps); }
-  const term = str(p.get('q'), 100);
-  if (term) { where.push("(o.name_key LIKE ? ESCAPE '\\' OR LOWER(o.website) LIKE ? ESCAPE '\\' OR LOWER(o.sector) LIKE ? ESCAPE '\\')"); args.push(like(term), like(term), like(term)); }
-  const total = (await q(env, `SELECT COUNT(*) AS n FROM organizations o LEFT JOIN startup_profiles st ON st.org_id = o.id LEFT JOIN corporate_profiles cp ON cp.org_id = o.id WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
+  const { where, args } = orgWhere(p);
+  const total = (await q(env, `SELECT COUNT(*) AS n FROM ${ORG_FROM} WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
   const sort = p.get('sort') === 'updated' ? 'updated' : 'name';
   const cur = dec(p.get('after'));
   if (cur) {
