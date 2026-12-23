@@ -10,7 +10,8 @@ import {
 } from '@/components/ui/navigation-menu';
 
 export type PublicHome = { repositories: { key: string; name: string; description: string; count: number }[]; calls: { key: string; name: string; section: string; description: string }[];
-  events: { id: string; title: string; starts_at: string | null; timezone: string; mode: string; category: string; banner_url: string; venue: string }[] };
+  events: { id: string; title: string; starts_at: string | null; timezone: string; mode: string; category: string; banner_url: string; venue: string }[];
+  site?: { org_name: string; support_email: string; website: string; linkedin: string; x_url: string }; calendar?: boolean };
 let home: Promise<PublicHome> | null = null;
 /** The public front page's data, fetched once per visit (the server caches it for a minute too). */
 export const loadPublicHome = () => (home ??= api<PublicHome>('/api/public/home').catch(e => { home = null; throw e; }));
@@ -20,8 +21,9 @@ const go = (to: string) => (e: React.MouseEvent) => linkClick(e as any, to);
 /** Header and frame for everything outside the workspace: the public site, forms, events and the applicant portal. */
 export function PublicFrame({ me, children, narrow }: { me: Me | null; children: ReactNode; narrow?: boolean }) {
   const [repos, setRepos] = useState<PublicHome['repositories']>([]);
+  const [site, setSite] = useState<Pick<PublicHome, 'site' | 'calendar'>>({});
   const [pw, setPw] = useState(false);
-  useEffect(() => { loadPublicHome().then(h => setRepos(h.repositories)).catch(() => {}); }, []);
+  useEffect(() => { loadPublicHome().then(h => { setRepos(h.repositories); setSite({ site: h.site, calendar: h.calendar }); }).catch(() => {}); }, []);
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -59,6 +61,10 @@ export function PublicFrame({ me, children, narrow }: { me: Me | null; children:
           <span>onenasscom</span>
           <a className="hover:text-foreground hover:underline" href="/support" onClick={go('/support')}>Support</a>
           <a className="hover:text-foreground hover:underline" href="/explore#calls" onClick={go('/explore#calls')}>Open calls</a>
+          {site.calendar && <a className="hover:text-foreground hover:underline" href="/calendar" onClick={go('/calendar')}>Calendar</a>}
+          {([['Website', site.site?.website], ['LinkedIn', site.site?.linkedin], ['X', site.site?.x_url]] as [string, string | undefined][]).filter(([, u]) => u).map(([l, u]) => (
+            <a key={l} className="hover:text-foreground hover:underline" href={u} target="_blank" rel="noopener noreferrer">{l}</a>
+          ))}
         </div>
       </footer>
     </div>

@@ -19,7 +19,7 @@ export type Item = {
 export type Program = { id: string; name: string; short: string; description: string; lead_id: string | null };
 export type User = { id: string; name: string; email: string; role: string };
 export type Refs = Record<string, { title: string; space_id?: string; type?: 'organization' | 'person' }>;
-export type Boot = { programs: Program[]; spaces: Space[]; users: User[]; templates: any[]; fieldTypes: string[] };
+export type Boot = { settings?: { event_categories: string[]; notice_categories: string[]; currency: string; timezone: string }; programs: Program[]; spaces: Space[]; users: User[]; templates: any[]; fieldTypes: string[] };
 
 type AppCtx = { me: Me; boot: Boot; reload: () => Promise<void>; mail: boolean };
 export const AppContext = createContext<AppCtx>(null as any);

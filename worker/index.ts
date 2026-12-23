@@ -13,6 +13,7 @@ import './funding';
 import { publicSupport } from './tools';
 import './mentoring';
 import './learning';
+import { publicCalendar } from './setup';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
 
@@ -57,6 +58,13 @@ async function api(env: Env, req: Request, path: string) {
       await logVisit(env, sp?.id ?? null, new URL(req.url).searchParams.get('ref'));
     }
     return program ? publicProgram(env, program[1]) : catalog ? publicCatalog(env, catalog[1]) : publicHome(env);
+  }
+
+  // The public calendar: off unless the superadmin publishes it.
+  if (path === '/api/public/calendar' && req.method === 'GET') {
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    return publicCalendar(env, req);
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.

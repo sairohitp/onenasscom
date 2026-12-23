@@ -1,3 +1,4 @@
+import { readSettings } from './setup';
 import { Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
@@ -90,7 +91,9 @@ on('GET', '/api/bootstrap', async ({ env, user }) => {
   const spaces = results.map(s => ({ ...s, section: s.section || sectionFor(s.kind), settings: parse(s.settings), level: levelFor(user, s, s.member_level) })).filter(s => s.level !== 'none');
   const users = (await env.DB.prepare("SELECT id, name, email, role FROM users WHERE role != 'applicant' AND disabled = 0 ORDER BY name").all()).results;
   const programs = (await env.DB.prepare('SELECT id, name, short, description, lead_id, position FROM programs WHERE archived = 0 ORDER BY position, name').all()).results;
-  return json({ programs, spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
+  const site = await readSettings(env);
+  const settings = { event_categories: site.event_categories, notice_categories: site.notice_categories, currency: site.currency, timezone: site.timezone };
+  return json({ settings, programs, spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
 });
 
 // ---------------------------------------------------------------------------------------------- spaces
@@ -918,7 +921,8 @@ export async function publicHome(env: Env) {
       repositories.push({ key: s.key, name: s.name, description: s.description, count: n.n });
     } else if (s.kind === 'program' && st.open) calls.push({ key: s.key, name: s.name, section: s.section || sectionFor(s.kind), description: st.intro || s.description });
   }
-  return json({ repositories, calls, events: await publicEvents(env) }, 200, { 'cache-control': 'public, max-age=60' });
+  const all = await readSettings(env), site = { org_name: all.org_name, support_email: all.support_email, website: all.website, linkedin: all.linkedin, x_url: all.x_url };
+  return json({ repositories, calls, events: await publicEvents(env), site, calendar: !!all.calendar_public }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
 export async function publicCatalog(env: Env, key: string) {

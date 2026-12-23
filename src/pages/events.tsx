@@ -42,7 +42,7 @@ type Ev = {
 };
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
-const ZONES: string[] = (() => { try { return ['Asia/Kolkata', ...(Intl as any).supportedValuesOf('timeZone').filter((z: string) => z !== 'Asia/Calcutta' && z !== 'Asia/Kolkata')]; } catch { return ['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York']; } })();
+export const ZONES: string[] = (() => { try { return ['Asia/Kolkata', ...(Intl as any).supportedValuesOf('timeZone').filter((z: string) => z !== 'Asia/Calcutta' && z !== 'Asia/Kolkata')]; } catch { return ['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York']; } })();
 const EDITABLE = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'category', 'subcategory', 'banner_file', 'listed', 'attendee_limit', 'show_address', 'agenda',
   'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url', 'requires_approval'] as const;
 const editable = (v: Partial<Ev>) => Object.fromEntries(EDITABLE.map(k => [k, v[k] ?? (k === 'attendee_limit' ? null : k === 'program_id' ? '' : (v as any)[k])]));
@@ -159,7 +159,7 @@ function EventFields({ v, set, disabled, full }: { v: Partial<Ev>; set: (p: Part
       <Field><FieldLabel htmlFor="ev-title">Title</FieldLabel><Input id="ev-title" maxLength={200} disabled={disabled} value={v.title ?? ''} onChange={e => set({ title: e.target.value })} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field><FieldLabel htmlFor="ev-cat">Category</FieldLabel><Input id="ev-cat" list="ev-cats" maxLength={80} disabled={disabled} value={v.category ?? ''} onChange={e => set({ category: e.target.value })} />
-          <datalist id="ev-cats">{EVENT_CATEGORIES.map(c => <option key={c} value={c} />)}</datalist></Field>
+          <datalist id="ev-cats">{(boot.settings?.event_categories ?? EVENT_CATEGORIES).map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field><FieldLabel htmlFor="ev-sub">Sub-category</FieldLabel><Input id="ev-sub" maxLength={80} placeholder="For example, AI or deep tech" disabled={disabled} value={v.subcategory ?? ''} onChange={e => set({ subcategory: e.target.value })} /></Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">

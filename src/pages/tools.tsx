@@ -127,7 +127,7 @@ function Grievances() {
 type NoticeRow = Notice & { active: number; user_name: string | null; updated_at: number };
 
 function NoticeboardPage() {
-  const { me } = useApp();
+  const { me, boot } = useApp();
   const [d, setD] = useState<{ notices: NoticeRow[]; today: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [editing, setEditing] = useState<NoticeRow | 'new' | null>(null);
@@ -178,7 +178,7 @@ function NoticeboardPage() {
           </Table>
         </div>
       )}
-      {editing && <NoticeDialog notice={editing === 'new' ? undefined : editing} categories={[...new Set(['Promotion', 'Event', 'Deadline', 'Others', ...(d?.notices ?? []).map(n => n.category)])]}
+      {editing && <NoticeDialog notice={editing === 'new' ? undefined : editing} categories={[...new Set([...(boot.settings?.notice_categories ?? ['Promotion', 'Event', 'Deadline', 'Others']), ...(d?.notices ?? []).map(n => n.category)])]}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {dialog}
     </Page>

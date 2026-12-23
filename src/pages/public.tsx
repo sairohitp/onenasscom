@@ -25,15 +25,17 @@ import { ISSUE } from '@/components/app/tickets';
 import { DateTile } from '@/components/app/date-tile';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
+import { MonthGrid, monthLabel, shiftMonth, todayIst, type DayEntry } from '@/components/app/month-grid';
 import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
 
-type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support'; me: Me | null; id?: string; catalogKey?: string };
+type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support' | 'calendar'; me: Me | null; id?: string; catalogKey?: string };
 
 export default function Public({ page, me, id, catalogKey }: Props) {
   if (page === 'catalog') return <Catalog key={catalogKey} catalogKey={catalogKey!} me={me} />;
   if (page === 'form') return <PublicForm key={id} id={id!} me={me} />;
   if (page === 'event') return <PublicEvent key={id} id={id!} me={me} />;
   if (page === 'support') return <Support me={me} />;
+  if (page === 'calendar') return <PublicCalendar me={me} />;
   return <Home me={me} />;
 }
 
@@ -199,11 +201,46 @@ function Catalog({ catalogKey, me }: { catalogKey: string; me: Me | null }) {
 type PublicFormData = { id: string; title: string; type: string; description: string; questions: Question[]; settings: { login_required: boolean; one_response: boolean; closes_at: string | null }; closed: string; preview: boolean; submitted: number | null };
 
 /** The public support form (FR-GEN-06): anyone can reach the team, signed in or not. */
+// ---------------------------------------------------------------------------------------------- public calendar
+
+type PubCal = { month: string; org_name: string; working_days: number[]; holidays: { on_date: string; name: string; kind: string }[]; events: { id: string; title: string; on_date: string; time: string }[] };
+
+function PublicCalendar({ me }: { me: Me | null }) {
+  const [month, setMonth] = useState(todayIst().slice(0, 7));
+  const [d, setD] = useState<PubCal | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { document.title = 'Calendar - onenasscom'; }, []);
+  useEffect(() => { setD(null); api<PubCal>(`/api/public/calendar?month=${month}`).then(r => { setD(r); setErr(null); }).catch(e => setErr(e instanceof ApiError && e.status === 404 ? 'The calendar is not public.' : e.message)); }, [month]);
+  const entries = useMemo(() => {
+    const out: Record<string, DayEntry[]> = {};
+    const add = (day: string, e: DayEntry) => (out[day] ??= []).push(e);
+    d?.holidays.forEach((h, i) => add(h.on_date, { key: 'h' + i, muted: h.kind === 'holiday', label: <span className="font-medium">{h.name}{h.kind === 'optional' ? ' (optional)' : ''}</span> }));
+    d?.events.forEach(e => add(e.on_date, { key: e.id, label: <a className="hover:underline" href={`/e/${e.id}`} onClick={ev => linkClick(ev, `/e/${e.id}`)}>{e.time} {e.title}</a> }));
+    return out;
+  }, [d]);
+  return (
+    <PublicFrame me={me}>
+      <div className="flex flex-col gap-1"><h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
+        <p className="text-muted-foreground">Working days, holidays and public events{d ? ` at ${d.org_name}` : ''}.</p></div>
+      {err ? <Empty className="border"><EmptyHeader><EmptyTitle>Calendar not available</EmptyTitle><EmptyDescription>{err}</EmptyDescription></EmptyHeader></Empty> : <>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, -1))}>Previous</Button>
+          <Button variant="outline" size="sm" onClick={() => setMonth(todayIst().slice(0, 7))}>This month</Button>
+          <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, 1))}>Next</Button>
+          <h2 className="ms-2 text-base font-semibold">{monthLabel(month)}</h2>
+        </div>
+        {!d ? <Skeleton className="h-[32rem]" /> : <MonthGrid month={month} workingDays={d.working_days} entries={entries} />}
+      </>}
+    </PublicFrame>
+  );
+}
+
 function Support({ me }: { me: Me | null }) {
   const [v, setV] = useState({ name: me?.name ?? '', email: me?.email ?? '', issue_type: 'other', subject: '', body: '', website: '' });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
-  useEffect(() => { document.title = 'Support - onenasscom'; }, []);
+  const [mail, setMail] = useState('');
+  useEffect(() => { document.title = 'Support - onenasscom'; loadPublicHome().then(h => setMail(h.site?.support_email ?? '')).catch(() => {}); }, []);
   const send = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
     try { await post('/api/public/support', v); setSent(true); } catch (err) { fail(err); }
@@ -212,7 +249,7 @@ function Support({ me }: { me: Me | null }) {
   return (
     <PublicFrame me={me} narrow>
       <div className="flex flex-col gap-1"><h1 className="text-2xl font-semibold tracking-tight">Support</h1>
-        <p className="text-muted-foreground">Report a problem, raise a grievance or ask the nasscom team a question. The team replies by email.</p></div>
+        <p className="text-muted-foreground">Report a problem, raise a grievance or ask the nasscom team a question. The team replies by email.{mail ? <> You can also write to <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${mail}`}>{mail}</a>.</> : null}</p></div>
       {sent ? (
         <Alert><AlertTitle>Your request is with the team</AlertTitle><AlertDescription>
           A reply will come to {v.email}.{me ? ' You can also follow your requests from the portal.' : ''}

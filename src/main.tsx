@@ -32,6 +32,7 @@ const Events = lazy(() => import('@/pages/events'));
 const Funding = lazy(() => import('@/pages/funding'));
 const Tools = lazy(() => import('@/pages/tools'));
 const Learning = lazy(() => import('@/pages/learning'));
+const Setup = lazy(() => import('@/pages/setup'));
 const SpacePage = lazy(() => import('@/pages/space'));
 const Admin = lazy(() => import('@/pages/admin'));
 const Announcements = lazy(() => import('@/pages/announcements'));
@@ -73,6 +74,7 @@ function App() {
   if ((m = path.match(new RegExp(`^/e/${UUID}$`)))) return shell(<Public page="event" id={m[1]} me={me} />);
   if ((m = path.match(/^\/r\/([A-Za-z0-9]+)$/))) return shell(<Public page="catalog" catalogKey={m[1]} me={me} />);
   if (path === '/support') return shell(<Public page="support" me={me} />);
+  if (path === '/calendar') return shell(<Public page="calendar" me={me} />);
   if (path === '/login') {
     if (me) { navigate(new URLSearchParams(location.search).get('next') || (me.role === 'applicant' ? '/portal' : '/'), true); return null; }
     return shell(<Login />);
@@ -102,6 +104,7 @@ function App() {
   else if (path === '/learning' || path.startsWith('/learning/')) page = <Learning path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;
   else if (path.startsWith('/admin/')) page = <Admin path={path} />;
+  else if (path === '/setup' || path.startsWith('/setup/')) page = <Setup path={path} />;
   else if (path === '/announcements' || path.startsWith('/announcements/')) page = <Announcements key={path} path={path} />;
   else if (path === '/groups' || path.startsWith('/groups/')) page = <Groups key={path} path={path} />;
   else if (path === '/mail-templates' || path.startsWith('/mail-templates/')) page = <MailTemplates key={path} path={path} />;
