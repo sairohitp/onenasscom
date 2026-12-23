@@ -23,6 +23,7 @@ import { PublicFrame } from '@/components/app/public-frame';
 import { SignIn } from '@/pages/login';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } from '@/components/app/startups';
+import { PortalLearning } from '@/components/app/portal-learning';
 import { Noticeboard } from '@/components/app/notices';
 import { NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
@@ -124,6 +125,7 @@ function MyApplications({ me }: { me: Me }) {
       })}
       {asking && <AskEdit app={asking} onClose={() => setAsking(null)} onDone={() => { setAsking(null); load(); }} />}
       {editing && <EditAnswers app={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); load(); }} />}
+      <PortalLearning />
       <MySupport />
     </PublicFrame>
   );

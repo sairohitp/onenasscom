@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRightLeft, Download, Lock, LockOpen, Plus, Tags, Trash2, Upload } from 'lucide-react';
 import { api, del, patch, post, put, upload } from '@/lib/api';
 import { fail, ok, useApp, type Space } from '@/lib/app';
-import { ago, date, num, plural } from '@/lib/format';
+import { ago, date, fileSize, num, plural } from '@/lib/format';
 import { linkClick } from '@/lib/router';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
@@ -25,7 +25,6 @@ import { NewTicketDialog, TICKET_KIND, TicketThread, type Ticket } from '@/compo
 
 export const STARTUP_STATUS: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
 const splitTags = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
-const fileSize = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 
 /** Status chips above the startups list (FR-STU-02). */
 export function StatusChips({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {

@@ -30,6 +30,8 @@ export function ago(ms: number) {
 }
 export const isOverdue = (iso: string | null | undefined) => !!iso && iso < isoDay();
 export const initials = (name = '') => name.split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || '?';
+export const fileSize = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+export const AUDIENCE: Record<string, string> = { all: 'Everyone', staff: 'Staff only', users: 'Users only (portal)' };
 export const host = (u: string) => String(u).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 export const ROLE_LABEL: Record<string, string> = { owner: 'Superadmin', admin: 'Admin', applicant: 'User' };
 export const PARTNER_STATUS: Record<string, string> = { current: 'Current partner', past: 'Past partner', prospective: 'Prospective', dropped: 'Dropped', on_hold: 'On hold' };

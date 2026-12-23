@@ -1,3 +1,4 @@
+import { libraryFileVisible } from './learning';
 import { isAdmin, isStaff, requireAdmin, requireSpace, requireStaff, User } from './access';
 import { mailConfigured } from './mail';
 import { decCursor, encCursor, like, on, pageSize, parse, str } from './router';
@@ -532,7 +533,8 @@ on('GET', '/api/files/:id', async ({ env, user, params: [id] }) => {
   const f = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(id).first<any>();
   // Applicants read their own uploads, and every file on a record they are the applicant or founder of.
   const own = f && (isStaff(user) || f.uploaded_by === user.id
-    || (f.owner_kind === 'item' && await env.DB.prepare('SELECT 1 FROM items WHERE id = ? AND applicant_id = ?').bind(f.owner_id, user.id).first()));
+    || (f.owner_kind === 'item' && await env.DB.prepare('SELECT 1 FROM items WHERE id = ? AND applicant_id = ?').bind(f.owner_id, user.id).first())
+    || (f.owner_kind === 'library' && await libraryFileVisible(env, id)));
   if (!own) throw new HttpError(404, 'File not found');
   const obj = env.FILES && await env.FILES.get(id);
   if (!obj) throw new HttpError(404, 'File not found');

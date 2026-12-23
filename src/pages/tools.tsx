@@ -3,7 +3,7 @@ import { Download, MessageSquareWarning, Pencil, Pin, Plus, Search, Trash2 } fro
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { download, toCsv } from '@/lib/csv';
-import { ago, date, dateTime, num, plural } from '@/lib/format';
+import { AUDIENCE, ago, date, dateTime, num, plural } from '@/lib/format';
 import { setQuery, useLocation } from '@/lib/router';
 import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
@@ -125,7 +125,6 @@ function Grievances() {
 // ---------------------------------------------------------------------------------------------- noticeboard
 
 type NoticeRow = Notice & { active: number; user_name: string | null; updated_at: number };
-const AUDIENCE: Record<string, string> = { all: 'Everyone', staff: 'Staff only', users: 'Users only (portal)' };
 
 function NoticeboardPage() {
   const { me } = useApp();

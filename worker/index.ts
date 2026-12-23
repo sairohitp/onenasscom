@@ -12,6 +12,7 @@ import './startups';
 import './funding';
 import { publicSupport } from './tools';
 import './mentoring';
+import './learning';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
 

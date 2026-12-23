@@ -31,6 +31,7 @@ const Forms = lazy(() => import('@/pages/forms'));
 const Events = lazy(() => import('@/pages/events'));
 const Funding = lazy(() => import('@/pages/funding'));
 const Tools = lazy(() => import('@/pages/tools'));
+const Learning = lazy(() => import('@/pages/learning'));
 const SpacePage = lazy(() => import('@/pages/space'));
 const Admin = lazy(() => import('@/pages/admin'));
 const Announcements = lazy(() => import('@/pages/announcements'));
@@ -98,6 +99,7 @@ function App() {
   else if (path === '/events' || path.startsWith('/events/')) page = <Events path={path} />;
   else if (path === '/funding' || path.startsWith('/funding/')) page = <Funding path={path} />;
   else if (path === '/grievances' || path === '/noticeboard') page = <Tools path={path} />;
+  else if (path === '/learning' || path.startsWith('/learning/')) page = <Learning path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;
   else if (path.startsWith('/admin/')) page = <Admin path={path} />;
   else if (path === '/announcements' || path.startsWith('/announcements/')) page = <Announcements key={path} path={path} />;
