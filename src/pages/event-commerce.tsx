@@ -266,7 +266,7 @@ export type Reg = {
   checked_in_at: number | null; seat: string; bib: string; source: string; answers: string;
 };
 type AttendeeProps = {
-  event: { id: string; title: string; status: string; attendee_form_id?: string | null }; tickets: { id: string; name: string; active: number; left: number | null }[];
+  event: { id: string; title: string; status: string; attendee_form_id?: string | null; mail?: boolean }; tickets: { id: string; name: string; active: number; left: number | null }[];
   registrations: Reg[]; admin: boolean; onChanged: () => void;
 };
 const SOURCE: Record<string, string> = { online: 'Online', manual: 'Added by hand', upload: 'Uploaded list', invitation: 'Invitation' };
@@ -346,7 +346,14 @@ function TicketPick({ tickets, value, onChange }: { tickets: AttendeeProps['tick
     <Field><FieldLabel htmlFor="at-tk">Ticket type</FieldLabel>
       <Select value={value} onValueChange={onChange}><SelectTrigger id="at-tk" className="w-full"><SelectValue placeholder="Choose a ticket" /></SelectTrigger>
         <SelectContent>{tickets.filter(t => t.active).map(t => <SelectItem key={t.id} value={t.id}>{t.name}{t.left != null ? `, ${t.left} left` : ''}</SelectItem>)}</SelectContent></Select>
-      <FieldDescription>Issued free of charge; the ticket is the same as one bought online.</FieldDescription></Field>
+      <FieldDescription>Complimentary: issued free of charge whatever the ticket's price, with no payment asked for. The receipt says Complimentary.</FieldDescription></Field>
+  );
+}
+/** The email switch on staff actions: off and locked while outgoing email is switched off, so nothing is promised that will not happen. */
+function MailSwitch({ id, label, checked, onChange, mail }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void; mail?: boolean }) {
+  return (
+    <Field orientation="horizontal"><Switch id={id} checked={!!mail && checked} disabled={!mail} onCheckedChange={onChange} />
+      <FieldContent><FieldLabel htmlFor={id}>{label}</FieldLabel>{!mail && <FieldDescription>Outgoing email is switched off, so nothing is emailed. Tickets show on the person's event page and here.</FieldDescription>}</FieldContent></Field>
   );
 }
 const issued = (r: any) => ok(`${plural(r.added, 'ticket')} issued${r.skipped ? `, ${r.skipped} already registered` : ''}${r.invalid ? `, ${r.invalid} rows without a valid email` : ''}${r.mailed ? `, ${r.mailed} emailed` : ''}`);
@@ -355,12 +362,12 @@ function AddAttendee({ event, tickets, onClose, onDone }: { event: AttendeeProps
   const [v, setV] = useState({ name: '', email: '', phone: '', organization: '' });
   const [tk, setTk] = useState(tickets.find(t => t.active)?.id ?? '');
   const [notify, setNotify] = useState(true);
-  const go = () => post(`/api/events/${event.id}/attendees`, { ticket_type_id: tk, people: [v], notify }).then(r => { issued(r); onDone(); }).catch(fail);
+  const go = () => post(`/api/events/${event.id}/attendees`, { ticket_type_id: tk, people: [v], notify: notify && !!event.mail }).then(r => { issued(r); onDone(); }).catch(fail);
   const f = (k: keyof typeof v, label: string, type = 'text') => <Field><FieldLabel htmlFor={`aa-${k}`}>{label}</FieldLabel><Input id={`aa-${k}`} type={type} value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} /></Field>;
   return (
     <ResponsiveDialog open onOpenChange={onClose} title="Add an attendee" footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!tk || !v.email.trim()}>Issue ticket</Button></>}>
       <FieldGroup><TicketPick tickets={tickets} value={tk} onChange={setTk} />{f('name', 'Name')}{f('email', 'Email', 'email')}<div className="grid grid-cols-2 gap-4">{f('phone', 'Phone', 'tel')}{f('organization', 'Organisation')}</div>
-        <Field orientation="horizontal"><Switch id="aa-n" checked={notify} onCheckedChange={setNotify} /><FieldLabel htmlFor="aa-n">Email the ticket</FieldLabel></Field></FieldGroup>
+        <MailSwitch id="aa-n" label="Email the ticket" checked={notify} onChange={setNotify} mail={event.mail} /></FieldGroup>
     </ResponsiveDialog>
   );
 }
@@ -378,7 +385,7 @@ function UploadAttendees({ event, tickets, onClose, onDone }: { event: AttendeeP
       setRows(rows.map(r => ({ name: r[c.name] ?? '', email: r[c.email] ?? '', phone: r[c.phone] ?? '', organization: r[c.organization] ?? '' })));
     } catch (e) { fail(e); }
   };
-  const go = () => post(`/api/events/${event.id}/attendees`, { ticket_type_id: tk, people: rows, notify, source: 'upload' }).then(r => { issued(r); onDone(); }).catch(fail);
+  const go = () => post(`/api/events/${event.id}/attendees`, { ticket_type_id: tk, people: rows, notify: notify && !!event.mail, source: 'upload' }).then(r => { issued(r); onDone(); }).catch(fail);
   return (
     <ResponsiveDialog open onOpenChange={onClose} title="Upload attendees" description="A .csv or .xlsx file with an Email column; Name, Phone and Organisation are used when present. Duplicates are skipped."
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!tk || !rows?.length}>Issue {rows ? plural(rows.length, 'ticket') : 'tickets'}</Button></>}>
@@ -386,7 +393,7 @@ function UploadAttendees({ event, tickets, onClose, onDone }: { event: AttendeeP
         <TicketPick tickets={tickets} value={tk} onChange={setTk} />
         <Field><FieldLabel htmlFor="up-f">File</FieldLabel><Input id="up-f" type="file" accept=".csv,.xlsx" onChange={e => { const f = e.target.files?.[0]; if (f) read(f); }} />
           {rows && <FieldDescription>{plural(rows.length, 'row')} read. The first is {rows[0]!.name || rows[0]!.email}.</FieldDescription>}</Field>
-        <Field orientation="horizontal"><Switch id="up-n" checked={notify} onCheckedChange={setNotify} /><FieldLabel htmlFor="up-n">Email each ticket (first 200)</FieldLabel></Field>
+        <MailSwitch id="up-n" label="Email each ticket (first 200)" checked={notify} onChange={setNotify} mail={event.mail} />
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -610,16 +617,16 @@ export function EventAccess({ event, admin }: { event: { id: string; visibility?
   );
 }
 
-function InviteDialog({ event, onClose, onDone }: { event: { id: string; status: string }; onClose: () => void; onDone: () => void }) {
+function InviteDialog({ event, onClose, onDone }: { event: { id: string; status: string; mail?: boolean }; onClose: () => void; onDone: () => void }) {
   const [text, setText] = useState('');
   const [notify, setNotify] = useState(true);
-  const go = () => post(`/api/events/${event.id}/invites`, { text, notify }).then(r => { ok(`${plural(r.invited, 'person', 'people')} invited${r.mailed ? `, ${r.mailed} emailed` : ''}`); onDone(); }).catch(fail);
+  const go = () => post(`/api/events/${event.id}/invites`, { text, notify: notify && !!event.mail }).then(r => { ok(`${plural(r.invited, 'person', 'people')} invited${r.mailed ? `, ${r.mailed} emailed` : ''}`); onDone(); }).catch(fail);
   return (
     <ResponsiveDialog open onOpenChange={onClose} title="Invite people" description="One per line: email, then the name if you have it. Invited people register by signing in with that address."
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!text.trim()}>Invite</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="iv-t">People</FieldLabel><Textarea id="iv-t" rows={8} placeholder={'asha@example.com, Asha Rao\nravi@example.com'} value={text} onChange={e => setText(e.target.value)} /></Field>
-        {event.status === 'published' && <Field orientation="horizontal"><Switch id="iv-n" checked={notify} onCheckedChange={setNotify} /><FieldLabel htmlFor="iv-n">Email the invitation (first 500)</FieldLabel></Field>}
+        {event.status === 'published' && <MailSwitch id="iv-n" label="Email the invitation (first 500)" checked={notify} onChange={setNotify} mail={event.mail} />}
       </FieldGroup>
     </ResponsiveDialog>
   );

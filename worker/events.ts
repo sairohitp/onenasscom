@@ -1,6 +1,7 @@
 import { requireAdmin, requireStaff } from './access';
 import { notifyUsers } from './comms';
 import { sendTickets, syncOrder } from './commerce';
+import { outboundMail } from './mail';
 import { on, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 
@@ -129,7 +130,7 @@ on('GET', '/api/events/:id', async ({ env, user, params: [id] }) => {
   requireStaff(user);
   const event = await loadEvent(env, id);
   const { results: regs } = await env.DB.prepare('SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at DESC LIMIT 5000').bind(id).all();
-  return json({ event, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env) });
+  return json({ event: { ...event, mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env) });
 });
 
 on('PATCH', '/api/events/:id', async ({ env, req, user, params: [id] }) => {

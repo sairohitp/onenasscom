@@ -42,7 +42,7 @@ type Ev = {
   organiser_name: string; organiser_email: string; organiser_phone: string; timezone: string; registration: string; external_url: string; requires_approval: number; awaiting?: number;
   event_type: string; visibility: string; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
   seo_title: string; seo_description: string; seo_keywords: string; videos: string; max_per_order: number; gst_number: string; pan: string; visits: number;
-  schedule_public: number; allow_overlap: number; schedule_frozen: number; cfp_open: number; cfp_deadline: string | null; cfp_guidelines: string; feedback_open: number; badge_layout: string;
+  mail?: boolean; schedule_public: number; allow_overlap: number; schedule_frozen: number; cfp_open: number; cfp_deadline: string | null; cfp_guidelines: string; feedback_open: number; badge_layout: string;
 };
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.

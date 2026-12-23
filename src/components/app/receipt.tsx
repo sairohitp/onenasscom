@@ -16,7 +16,7 @@ const REG: Record<string, string> = { pending: 'Awaiting payment', awaiting_appr
 export type Order = {
   id: string; number: string; buyer_name: string; buyer_email: string; buyer_phone: string; organization: string; status: string; method: string; subtotal: number; discount: number; total: number;
   discount_code: string | null; payment_id: string | null; offline_ref: string; gstin: string; gst_company: string; gst_address: string; gst_state: string; gst_pin: string; utm_source: string;
-  refund_amount: number; refund_status: string; refund_note: string; created_at: number; completed_at: number | null; tickets: number; ticket_names: string;
+  payment_ref?: string; refund_amount: number; refund_status: string; refund_note: string; created_at: number; completed_at: number | null; tickets: number; ticket_names: string;
 };
 export const pill = (s: string, label: string) => <Badge variant={s === 'completed' || s === 'checked_in' ? 'secondary' : 'outline'} className={s === 'cancelled' || s === 'incomplete' ? 'font-normal text-muted-foreground' : 'font-normal'}>{label}</Badge>;
 const Loading = () => <div className="flex flex-col gap-2">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>;
@@ -43,7 +43,7 @@ export function Receipt({ url }: { url: string }) {
         <dt className="text-muted-foreground">Order</dt><dd className="tabular-nums">{o.number}</dd>
         <dt className="text-muted-foreground">Placed</dt><dd>{dateTime(new Date(o.created_at).toISOString())}</dd>
         <dt className="text-muted-foreground">Buyer</dt><dd>{o.buyer_name}<br /><span className="text-muted-foreground">{o.buyer_email}</span></dd>
-        <dt className="text-muted-foreground">Payment</dt><dd>{o.method === 'free' ? 'Free' : o.method === 'offline' ? `Offline${o.offline_ref ? `, reference ${o.offline_ref}` : ''}` : `Online${o.payment_id ? `, ${o.payment_id}` : ''}`}</dd>
+        <dt className="text-muted-foreground">Payment</dt><dd>{o.method === 'free' ? (o.payment_ref === 'complimentary' ? 'Complimentary' : 'Free') : o.method === 'offline' ? `Offline${o.offline_ref ? `, reference ${o.offline_ref}` : ''}` : `Online${o.payment_id ? `, ${o.payment_id}` : ''}`}</dd>
         {o.gstin && <><dt className="text-muted-foreground">Billed to</dt><dd>{o.gst_company}, GSTIN {o.gstin}<br /><span className="text-muted-foreground">{o.gst_address}, {o.gst_state} {o.gst_pin}</span></dd></>}
         {(r.event.gst_number || r.event.pan) && <><dt className="text-muted-foreground">Organiser tax details</dt><dd>{[r.event.gst_number && `GSTIN ${r.event.gst_number}`, r.event.pan && `PAN ${r.event.pan}`].filter(Boolean).join(', ')}</dd></>}
       </dl>

@@ -2,7 +2,7 @@ import { requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { GSTIN, HOLD_MS, TAKEN, code, loadEvent, logActivity, nowIn, paymentsReady, razorpay, saleState, ticketsWithAvailability } from './events';
 import { cleanAnswers } from './forms';
-import { sendTransactional } from './mail';
+import { outboundMail, sendTransactional } from './mail';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 
@@ -43,7 +43,7 @@ export async function sendTickets(env: Env, orderId: string) {
   if (!regs.length) return false;
   const when = [e.starts_at?.replace('T', ' '), e.timezone].filter(Boolean).join(' ');
   const line = (r: any) => `${r.ticket} for ${r.name}: ticket code ${r.code}`;
-  const text = (list: any[]) => `Your tickets for ${e.title}\n\nOrder ${o.number}${o.total ? `, paid ${rupees(o.total)}` : ''}\n${when ? `When: ${when}\n` : ''}${e.venue && e.show_address ? `Where: ${e.venue}\n` : ''}\n${list.map(line).join('\n')}\n\nShow the ticket code at the entrance. Event page: ${env.APP_ORIGIN}/e/${e.id}`;
+  const text = (list: any[]) => `Your tickets for ${e.title}\n\nOrder ${o.number}${o.total ? `, paid ${rupees(o.total)}` : o.payment_ref === 'complimentary' ? ', complimentary from the organisers' : ''}\n${when ? `When: ${when}\n` : ''}${e.venue && e.show_address ? `Where: ${e.venue}\n` : ''}\n${list.map(line).join('\n')}\n\nShow the ticket code at the entrance. Event page: ${env.APP_ORIGIN}/e/${e.id}`;
   const sent = await sendTransactional(env, o.buyer_email, `Your tickets for ${e.title}`, text(regs));
   for (const r of regs.filter(r => r.email.toLowerCase() !== o.buyer_email.toLowerCase())) await sendTransactional(env, r.email, `Your ticket for ${e.title}`, text([r]));
   if (o.user_id) await notifyUsers(env, [o.user_id], { kind: 'events', title: `Your tickets for ${e.title}`, body: `Order ${o.number}`, link: '/portal#orders' });
@@ -363,7 +363,7 @@ on('POST', '/api/events/:id/attendees', async ({ env, req, user, params: [id] })
     for (const p of fresh.slice(i, i + 40)) {
       const oid = uid(); made.push(oid);
       const holder = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(p.email).first<any>();
-      stmts.push(env.DB.prepare("INSERT INTO orders (id,number,event_id,user_id,buyer_name,buyer_email,buyer_phone,organization,status,method,created_at,completed_at,updated_by) VALUES (?,?,?,?,?,?,?,?,'completed','free',?,?,?)")
+      stmts.push(env.DB.prepare("INSERT INTO orders (id,number,event_id,user_id,buyer_name,buyer_email,buyer_phone,organization,status,method,payment_ref,created_at,completed_at,updated_by) VALUES (?,?,?,?,?,?,?,?,'completed','free','complimentary',?,?,?)")
         .bind(oid, await nextNumber(env), id, holder?.id ?? null, p.name, p.email, p.phone, p.organization, at, at, user.id));
       stmts.push(env.DB.prepare("INSERT INTO registrations (id,event_id,ticket_type_id,user_id,name,email,phone,organization,status,amount,code,created_at,order_id,source) VALUES (?,?,?,?,?,?,?,?,'confirmed',0,?,?,?,?)")
         .bind(uid(), id, t.id, holder?.id ?? null, p.name, p.email, p.phone, p.organization, code(), at, oid, src));
@@ -449,6 +449,7 @@ on('POST', '/api/discounts/:id/send', async ({ env, req, user, params: [id] }) =
   requireAdmin(user);
   const d = await env.DB.prepare('SELECT * FROM discounts WHERE id = ?').bind(id).first<any>();
   if (!d || d.kind !== 'code' || !d.active) throw new HttpError(409, 'Only an active code can be sent');
+  if (!outboundMail(env)) throw new HttpError(409, 'Outgoing email is switched off, so the code cannot be emailed yet.');
   const e = await loadEvent(env, d.event_id), from = str((await body(req)).from_event, 40);
   if (!from) throw new HttpError(400, 'Choose the past event whose attendees get the code');
   const { results } = await env.DB.prepare("SELECT DISTINCT lower(email) AS email FROM registrations WHERE event_id = ? AND status IN ('confirmed','checked_in') LIMIT 2000").bind(from).all<any>();
