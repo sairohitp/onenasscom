@@ -187,3 +187,11 @@ export async function handleTracking(env: Env, req: Request, path: string) {
   await env.DB.prepare('UPDATE announcement_recipients SET clicked_at = COALESCE(clicked_at, ?), opened_at = COALESCE(opened_at, ?) WHERE token = ?').bind(now(), now(), m[2]).run();
   return Response.redirect(u, 302);
 }
+
+/** One transactional message (tickets, replies, invitations) through Cloudflare Email Sending. Never throws: callers
+ *  record the in-app side regardless, and report whether the mail left. */
+export async function sendTransactional(env: Env, to: string, subject: string, text: string) {
+  if (!env.EMAIL || !env.MAIL_FROM) return false;
+  try { await env.EMAIL.send({ to, from: { email: env.MAIL_FROM, name: env.APP_NAME }, subject: subject.slice(0, 250), text }); return true; }
+  catch (e: any) { console.error('sendTransactional failed', e?.code ?? e); return false; }
+}

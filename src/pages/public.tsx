@@ -27,6 +27,7 @@ import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { MonthGrid, monthLabel, shiftMonth, todayIst, type DayEntry } from '@/components/app/month-grid';
 import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
+import { AccessGate, EventActions, EventCheckout, MyEventOrders, type CheckoutEvent } from '@/components/app/event-checkout';
 
 type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support' | 'calendar'; me: Me | null; id?: string; catalogKey?: string };
 
@@ -311,107 +312,64 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
 // ---------------------------------------------------------------------------------------------- event
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
-type PublicEventData = { id: string; title: string; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; open: boolean; payments: boolean;
-  tickets: { id: string; name: string; price: number; left: number | null }[]; timezone: string; address_hidden: boolean; category: string; subcategory: string; banner_url: string;
-  agenda: string; speakers: string; details: string; organiser: { name: string; email: string; phone: string } | null; registration: string; external_url: string; approval: boolean };
+type PublicEventData = CheckoutEvent & { starts_at: string | null; ends_at: string | null; description: string; timezone: string; address_hidden: boolean; category: string; subcategory: string;
+  banner_url: string; agenda: string; speakers: string; details: string; organiser: { name: string; email: string; phone: string } | null; registration: string; external_url: string;
+  visibility: string; videos: string[]; seo: { title: string; description: string; keywords: string } };
 /** Event times are wall-clock times in the event's own zone; this names the zone (IST, GMT+4 and so on). */
 const zoneName = (tz: string, iso: string | null) => { try { return new Intl.DateTimeFormat('en-IN', { timeZone: tz, timeZoneName: 'short' }).formatToParts(iso ? new Date(iso) : new Date()).find(p => p.type === 'timeZoneName')?.value ?? tz; } catch { return tz; } };
 const Block = ({ title, text }: { title: string; text: string }) => text ? <section className="space-y-1.5"><h2 className="text-base font-semibold">{title}</h2><p className="whitespace-pre-line">{text}</p></section> : null;
-type MyReg = { event_id: string; status: string; ticket: string; amount: number; code: string; venue: string };
 
 function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   const { query } = useLocation();
   const [e, setE] = useState<PublicEventData | null>(null);
   const [error, setError] = useState('');
-  const [mine, setMine] = useState<MyReg | null>(null);
-  const [v, setV] = useState({ ticket_type_id: '', phone: '', organization: '' });
-  const [busy, setBusy] = useState(false);
-  const loadMine = () => me ? api<{ registrations: MyReg[] }>('/api/portal/registrations').then(r => setMine(r.registrations.find(x => x.event_id === id && x.status !== 'pending') ?? null)).catch(() => {}) : Promise.resolve();
+  const [version, setVersion] = useState(0);
+  const load = () => api<PublicEventData>(`/api/public/event/${id}`).then(setE).catch(x => setError(x.message));
+  useEffect(() => { load(); }, [id]);
   useEffect(() => {
-    api<PublicEventData>(`/api/public/event/${id}`).then(r => { setE(r); setV(x => ({ ...x, ticket_type_id: r.tickets.find(t => t.left !== 0 && (t.price === 0 || r.payments))?.id ?? '' })); }).catch(x => setError(x.message));
-    loadMine();
-  }, [id]);
-  useEffect(() => { if (e) document.title = `${e.title} - onenasscom`; }, [e]);
-  const register = async (x: React.FormEvent) => {
-    x.preventDefault(); setBusy(true);
-    try {
-      const r = await post(`/api/portal/events/${id}/register`, v);
-      if (r.pay_url) { location.assign(r.pay_url); return; }
-      ok(r.status === 'awaiting_approval' ? 'Registration sent for approval' : 'You are registered'); await loadMine();
-    } catch (err) { if ((err as ApiError).status === 409) await loadMine(); fail(err); }
-    setBusy(false);
-  };
-  const chosen = e?.tickets.find(t => t.id === v.ticket_type_id);
+    if (!e) return;
+    document.title = `${e.seo.title || e.title} - onenasscom`;
+    let m = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.append(m); }
+    m.content = e.seo.description || e.description.slice(0, 160);
+  }, [e]);
+  const ordered = () => { setVersion(v => v + 1); load(); };
 
   let body;
   if (error) body = <Unavailable title="Event not available" text={error} />;
   else if (!e) body = <Loading />;
   else body = <>
     {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
+    {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below and in your email.</AlertDescription></Alert>}
     {e.banner_url && <img src={e.banner_url} alt="" className="aspect-[3/1] w-full rounded-lg border object-cover" referrerPolicy="no-referrer" onError={x => (x.currentTarget.style.display = 'none')} />}
     <header className="flex gap-4">
       <DateTile iso={e.starts_at} />
       <div className="min-w-0 space-y-1.5">
         {e.category && <p className="text-sm text-muted-foreground">{[e.category, e.subcategory].filter(Boolean).join(', ')}</p>}
-        <h1 className="text-2xl font-semibold tracking-tight">{e.title}</h1>
+        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">{e.title}{e.sold_out && <Badge variant="outline" className="font-normal">Sold out</Badge>}{e.ended && <Badge variant="outline" className="font-normal">Ended</Badge>}</h1>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}{e.starts_at ? ` (${zoneName(e.timezone, e.starts_at)})` : ''}</p>
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || (e.address_hidden ? `${MODE[e.mode]}, venue shared with registered attendees` : MODE[e.mode])}</p>
       </div>
     </header>
+    <EventActions e={e} me={me} />
     {e.description && <p className="whitespace-pre-line">{e.description}</p>}
     <Block title="Agenda" text={e.agenda} />
     <Block title="Speakers and mentors" text={e.speakers} />
     <Block title="Additional details" text={e.details} />
+    {e.videos.length > 0 && <section className="space-y-1.5"><h2 className="text-base font-semibold">Videos</h2>
+      <ul className="flex flex-col gap-1">{e.videos.map((v, i) => <li key={v}><a className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline" href={v} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" /> Video {i + 1}</a></li>)}</ul></section>}
     {e.organiser && <section className="space-y-1.5"><h2 className="text-base font-semibold">Contact the organiser</h2>
       <p className="flex flex-wrap gap-x-4 gap-y-1">{e.organiser.name && <span>{e.organiser.name}</span>}
         {e.organiser.email && <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${e.organiser.email}`}>{e.organiser.email}</a>}
         {e.organiser.phone && <a className="text-primary underline-offset-4 hover:underline" href={`tel:${e.organiser.phone.replace(/[^\d+]/g, '')}`}>{e.organiser.phone}</a>}</p></section>}
+    <MyEventOrders eventId={id} me={me} version={version} />
     {e.registration === 'external' ? (!e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
       : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>This event takes registrations on the organiser's own site.</CardDescription></CardHeader>
         <CardFooter><Button asChild><a href={e.external_url} target="_blank" rel="noopener noreferrer">Register on the organiser's site</a></Button></CardFooter></Card>)
-    : mine?.status === 'awaiting_approval' ? (
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> Waiting for approval</CardTitle>
-        <CardDescription>The organisers review each registration. Your ticket code appears here once they approve it, and you get a notification.</CardDescription></CardHeader></Card>
-    ) : mine ? (
-      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> You are registered</CardTitle>
-        <CardDescription>{mine.ticket}{mine.amount ? `, paid ${money(mine.amount)}` : ''}{e.address_hidden && mine.venue ? `. Venue: ${mine.venue}` : ''}</CardDescription></CardHeader>
-        <CardContent><p className="text-xs text-muted-foreground">Ticket code, shown at the door</p><p className="font-mono text-2xl font-semibold tracking-widest">{mine.code}</p></CardContent></Card>
-    ) : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
-      : !me ? <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>Sign in first, so your ticket is saved to your account.</CardDescription></CardHeader>
-        <CardFooter><Button asChild><a href={`/login?next=/e/${id}`}>Sign in to register</a></Button></CardFooter></Card>
-      : (
-        <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>As {me.name} ({me.email}){e.approval ? '. The organisers approve each registration.' : ''}</CardDescription></CardHeader>
-          <CardContent>
-            <form id="reg" onSubmit={register}>
-              <FieldGroup>
-                <FieldSet>
-                  <FieldLegend variant="label">Ticket</FieldLegend>
-                  <RadioGroup value={v.ticket_type_id} onValueChange={t => setV({ ...v, ticket_type_id: t })}>
-                    {e.tickets.map(t => {
-                      const off = t.left === 0 || (t.price > 0 && !e.payments);
-                      return (
-                        <FieldLabel key={t.id} htmlFor={`t-${t.id}`} className={off ? 'opacity-60' : ''}>
-                          <Field orientation="horizontal">
-                            <RadioGroupItem id={`t-${t.id}`} value={t.id} disabled={off} />
-                            <div className="flex min-w-0 flex-1 flex-col"><span>{t.name}</span>
-                              <span className="text-xs font-normal text-muted-foreground">{t.left === 0 ? 'Sold out' : t.price > 0 && !e.payments ? 'Online payment opens soon' : t.left != null ? `${t.left} left` : ''}</span></div>
-                            <span className="tabular-nums">{money(t.price)}</span>
-                          </Field>
-                        </FieldLabel>
-                      );
-                    })}
-                  </RadioGroup>
-                </FieldSet>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field><FieldLabel htmlFor="r-org">Organisation</FieldLabel><Input id="r-org" maxLength={200} autoComplete="organization" value={v.organization} onChange={x => setV({ ...v, organization: x.target.value })} /></Field>
-                  <Field><FieldLabel htmlFor="r-phone">Phone</FieldLabel><Input id="r-phone" type="tel" maxLength={30} autoComplete="tel" value={v.phone} onChange={x => setV({ ...v, phone: x.target.value })} /></Field>
-                </div>
-              </FieldGroup>
-            </form>
-          </CardContent>
-          <CardFooter><Button type="submit" form="reg" disabled={busy || !v.ticket_type_id}>{busy ? 'Please wait' : (chosen?.price ?? 0) > 0 ? `Pay ${money(chosen!.price)}` : 'Register'}</Button></CardFooter>
-        </Card>
-      )}
+    : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
+    : e.access !== 'open' && e.access !== 'invited' ? <AccessGate e={e} me={me} onChanged={load} />
+    : e.sold_out ? <Unavailable title="Sold out" text="Every ticket has gone. Ask the organiser about the waitlist or cancellations." />
+    : <EventCheckout key={version} e={e} me={me} onOrdered={ordered} />}
   </>;
   return <PublicFrame me={me} narrow>{body}</PublicFrame>;
 }

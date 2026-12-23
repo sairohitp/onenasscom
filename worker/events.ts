@@ -1,23 +1,46 @@
 import { requireAdmin, requireStaff } from './access';
 import { notifyUsers } from './comms';
+import { sendTickets, syncOrder } from './commerce';
 import { on, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
 
 // Events, ticket types and registrations. Paid tickets use Razorpay Payment Links: the buyer pays on Razorpay's
 // hosted page, and we confirm by reading the link's status from Razorpay with our secret key (never trusting the redirect alone).
 
-const paymentsReady = (env: Env) => !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
-const code = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-const HOLD_MS = 30 * 60_000;   // an unpaid registration holds its seat for 30 minutes
+export const paymentsReady = (env: Env) => !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
+export const code = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+export const HOLD_MS = 30 * 60_000;   // an unpaid registration holds its seat for 30 minutes
 
-async function loadEvent(env: Env, id: string) {
+export async function loadEvent(env: Env, id: string) {
   const e = await env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<any>();
   if (!e) throw new HttpError(404, 'Event not found');
   return e;
 }
-async function ticketsWithAvailability(env: Env, eventId: string) {
-  const { results } = await env.DB.prepare(`SELECT t.*, (SELECT COUNT(*) FROM registrations r WHERE r.ticket_type_id = t.id AND
-      (r.status IN ('confirmed','checked_in') OR (r.status = 'pending' AND r.created_at > ?))) AS taken FROM ticket_types t WHERE t.event_id = ? ORDER BY t.position`).bind(Date.now() - HOLD_MS, eventId).all<any>();
+/** The wall-clock time now in a zone, as YYYY-MM-DDTHH:MM, to compare with sale windows typed in the event's zone. */
+export function nowIn(zone: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+/** live, paused, upcoming, closed, sold_out or off (switched off). */
+export function saleState(t: any, e: any) {
+  if (!t.active) return 'off';
+  if (t.paused) return 'paused';
+  const at = nowIn(e.timezone || 'Asia/Kolkata');
+  if (t.sale_starts && at < t.sale_starts) return 'upcoming';
+  if ((t.sale_ends && at > t.sale_ends) || e.status === 'closed') return 'closed';
+  return t.left === 0 ? 'sold_out' : 'live';
+}
+/** Writes one line to the event's activity log. */
+export const logActivity = (env: Env, eventId: string, userId: string | null, action: string, detail = '') =>
+  env.DB.prepare('INSERT INTO event_activity (event_id,user_id,action,detail,at) VALUES (?,?,?,?,?)').bind(eventId, userId, action, detail.slice(0, 500), now()).run();
+
+// A seat is held by a confirmed, checked-in or awaiting-approval ticket, by an online checkout for 30 minutes, and by an
+// offline order until the organisers confirm or cancel it.
+export const TAKEN = `(r.status IN ('confirmed','checked_in','awaiting_approval') OR (r.status = 'pending' AND (r.created_at > ?1 OR EXISTS (SELECT 1 FROM orders o WHERE o.id = r.order_id AND o.status = 'offline'))))`;
+export async function ticketsWithAvailability(env: Env, eventId: string) {
+  const { results } = await env.DB.prepare(`SELECT t.*, (SELECT COUNT(*) FROM registrations r WHERE r.ticket_type_id = t.id AND ${TAKEN}) AS taken
+      FROM ticket_types t WHERE t.event_id = ?2 ORDER BY t.position`).bind(Date.now() - HOLD_MS, eventId).all<any>();
   const e = await env.DB.prepare('SELECT attendee_limit FROM events WHERE id = ?').bind(eventId).first<any>();
   const overall = e?.attendee_limit == null ? null : Math.max(0, e.attendee_limit - results.reduce((a, t) => a + t.taken, 0));
   return results.map(t => {
@@ -25,6 +48,7 @@ async function ticketsWithAvailability(env: Env, eventId: string) {
     return { ...t, left: own == null ? overall : overall == null ? own : Math.min(own, overall) };
   });
 }
+export const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 const validZone = (z: string) => { try { new Intl.DateTimeFormat('en', { timeZone: z }); return true; } catch { return false; } };
 const httpsUrl = (v: string, label: string) => { if (v && !/^https:\/\/[^\s]+$/i.test(v)) throw new HttpError(400, `The ${label} must start with https://`); return v; };
 function cleanEvent(b: any, old: any = {}) {
@@ -44,12 +68,24 @@ function cleanEvent(b: any, old: any = {}) {
     timezone: (() => { const z = pick('timezone', 60) || 'Asia/Kolkata'; if (!validZone(z)) throw new HttpError(400, 'Choose a valid time zone'); return z; })(),
     registration: b.registration === 'external' || b.registration === 'platform' ? b.registration : old.registration || 'platform',
     external_url: httpsUrl(pick('external_url', 500), 'registration link'),
+    event_type: ['registration', 'ticketing', 'rsvp'].includes(b.event_type) ? b.event_type : old.event_type || 'registration',
+    visibility: b.visibility === 'private' || b.visibility === 'public' ? b.visibility : old.visibility || 'public',
+    unique_attendee: flag('unique_attendee', 1), unique_buyer: flag('unique_buyer', 0), offline_payment: flag('offline_payment', 0),
+    allowed_emails: pick('allowed_emails', 8000).split(/[\s,;]+/).map((x: string) => x.trim().toLowerCase()).filter(Boolean).filter((x: string) => /^@?[^\s@]+(@[^\s@]+)?\.[a-z]{2,}$/i.test(x)).slice(0, 2000).join('\n'),
+    offline_instructions: pick('offline_instructions', 2000), attendee_form_id: ('attendee_form_id' in b ? str(b.attendee_form_id, 40) : old.attendee_form_id) || null,
+    seo_title: pick('seo_title', 120), seo_description: pick('seo_description', 300), seo_keywords: pick('seo_keywords', 300),
+    videos: pick('videos', 2000).split(/\s+/).filter((v: string) => /^https:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w-]{6,}/.test(v)).slice(0, 12).join('\n'),
+    max_per_order: 'max_per_order' in b ? Math.max(1, Math.min(50, Math.floor(Number(b.max_per_order) || 10))) : old.max_per_order ?? 10,
+    gst_number: (() => { const g = pick('gst_number', 15).toUpperCase(); if (g && !GSTIN.test(g)) throw new HttpError(400, 'The GST number must be the 15-character GSTIN'); return g; })(),
+    pan: (() => { const v = pick('pan', 10).toUpperCase(); if (v && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v)) throw new HttpError(400, 'The PAN must look like ABCDE1234F'); return v; })(),
   };
   function flag(k: string, d: number) { return k in b ? (b[k] ? 1 : 0) : old[k] ?? d; }
   function email(v: string) { if (v && !EMAIL_RE.test(v)) throw new HttpError(400, 'Enter a valid organiser email'); return v.toLowerCase(); }
 }
 const COLS = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'status', 'category', 'subcategory', 'banner_file', 'listed', 'show_address',
-  'requires_approval', 'attendee_limit', 'agenda', 'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url'] as const;
+  'requires_approval', 'attendee_limit', 'agenda', 'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url',
+  'event_type', 'visibility', 'unique_attendee', 'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description',
+  'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan'] as const;
 
 /** What must hold before registrations open, and whenever an open event changes. */
 async function checkReady(env: Env, id: string, e: ReturnType<typeof cleanEvent>) {
@@ -59,6 +95,8 @@ async function checkReady(env: Env, id: string, e: ReturnType<typeof cleanEvent>
   if (!e.category) throw new HttpError(400, 'Choose a category before opening registrations');
   if (e.registration === 'external' && !e.external_url) throw new HttpError(400, 'Add the external registration link before opening registrations');
   if (e.ends_at && e.starts_at && e.ends_at < e.starts_at) throw new HttpError(400, 'The event ends before it starts');
+  if (e.event_type !== 'ticketing' && e.registration === 'platform' && await env.DB.prepare("SELECT 1 FROM ticket_types WHERE event_id = ? AND active = 1 AND price > 0 AND kind = 'standard'").bind(id).first())
+    throw new HttpError(400, 'Paid tickets need the Ticketing event type. Change the type or make the tickets free.');
   if (e.requires_approval && e.registration === 'platform' && await env.DB.prepare('SELECT 1 FROM ticket_types WHERE event_id = ? AND active = 1 AND price > 0').bind(id).first())
     throw new HttpError(400, 'Registration approval works with free tickets only. Make the paid tickets free or turn approval off.');
 }
@@ -83,6 +121,7 @@ on('POST', '/api/events', async ({ env, req, user }) => {
     env.DB.prepare('INSERT INTO ticket_types (id,event_id,name,price,capacity,position) VALUES (?,?,?,0,NULL,0)').bind(uid(), id, 'General admission'),
   ]);
   await audit(env, req, user.id, 'event.create', e.title);
+  await logActivity(env, id, user.id, 'Created the event', e.title);
   return json({ id });
 });
 
@@ -99,6 +138,8 @@ on('PATCH', '/api/events/:id', async ({ env, req, user, params: [id] }) => {
   await checkReady(env, id, e);
   await env.DB.prepare(`UPDATE events SET ${COLS.map(k => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).bind(...COLS.map(k => e[k]), now(), id).run();
   if (e.status !== old.status) await audit(env, req, user.id, `event.${e.status}`, e.title);
+  const changed = COLS.filter(k => String(e[k] ?? '') !== String(old[k] ?? ''));
+  if (changed.length) await logActivity(env, id, user.id, e.status !== old.status ? `Status set to ${e.status}` : 'Changed the details', changed.join(', ').replace(/_/g, ' '));
   return json({ ok: true });
 });
 
@@ -116,23 +157,30 @@ on('PUT', '/api/events/:id/tickets', async ({ env, req, user, params: [id] }) =>
   requireAdmin(user);
   const ev = await loadEvent(env, id);
   const list: any[] = (await body(req)).tickets;
-  if (!Array.isArray(list) || !list.length || list.length > 20) throw new HttpError(400, 'An event needs between 1 and 20 ticket types');
+  if (!Array.isArray(list) || !list.length || list.length > 200) throw new HttpError(400, 'An event needs at least one ticket type');
   const old = (await env.DB.prepare('SELECT id FROM ticket_types WHERE event_id = ?').bind(id).all<any>()).results.map(t => t.id);
   const rows = list.map((t, i) => ({
     id: old.includes(t.id) ? t.id : uid(), name: str(t.name, 80) || `Ticket ${i + 1}`, price: Math.max(0, Math.round(Number(t.price_rupees || 0) * 100)),
     capacity: Number(t.capacity) > 0 ? Math.floor(Number(t.capacity)) : null, active: t.active === false ? 0 : 1, position: i,
+    kind: t.kind === 'donation' ? 'donation' : 'standard', category: str(t.category, 60), description: str(t.description, 300), paused: t.paused ? 1 : 0,
+    sale_starts: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t.sale_starts || '') ? t.sale_starts : null, sale_ends: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(t.sale_ends || '') ? t.sale_ends : null,
   }));
+  if (rows.some(r => r.sale_starts && r.sale_ends && r.sale_ends <= r.sale_starts)) throw new HttpError(400, 'A ticket sale must end after it starts');
+  if (ev.event_type !== 'ticketing' && rows.some(r => r.active && r.price > 0 && r.kind === 'standard')) throw new HttpError(400, 'Paid tickets need the Ticketing event type (Details tab)');
   if (rows.some(r => r.price > 0 && r.price < 100)) throw new HttpError(400, 'Paid tickets cost at least ₹1');
   if (ev.requires_approval && rows.some(r => r.active && r.price > 0)) throw new HttpError(400, 'This event approves registrations, which works with free tickets only');
   const removed = old.filter(o => !rows.some(r => r.id === o));
   if (removed.length && await env.DB.prepare("SELECT 1 FROM registrations WHERE ticket_type_id IN (SELECT value FROM json_each(?)) AND status != 'cancelled'").bind(JSON.stringify(removed)).first())
     throw new HttpError(409, 'A ticket type with registrations cannot be removed. Turn it off instead.');
   await env.DB.batch([
-    ...rows.map(r => env.DB.prepare('INSERT INTO ticket_types (id,event_id,name,price,capacity,active,position) VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, price=excluded.price, capacity=excluded.capacity, active=excluded.active, position=excluded.position')
-      .bind(r.id, id, r.name, r.price, r.capacity, r.active, r.position)),
+    ...rows.map(r => env.DB.prepare(`INSERT INTO ticket_types (id,event_id,name,price,capacity,active,position,kind,category,description,paused,sale_starts,sale_ends) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name, price=excluded.price, capacity=excluded.capacity, active=excluded.active, position=excluded.position, kind=excluded.kind,
+      category=excluded.category, description=excluded.description, paused=excluded.paused, sale_starts=excluded.sale_starts, sale_ends=excluded.sale_ends`)
+      .bind(r.id, id, r.name, r.price, r.capacity, r.active, r.position, r.kind, r.category, r.description, r.paused, r.sale_starts, r.sale_ends)),
     env.DB.prepare('DELETE FROM ticket_types WHERE event_id = ? AND id IN (SELECT value FROM json_each(?))').bind(id, JSON.stringify(removed)),
   ]);
   await audit(env, req, user.id, 'event.tickets', id, { count: rows.length });
+  await logActivity(env, id, user.id, 'Changed the ticket types', rows.map(r => r.name).join(', '));
   return json({ ok: true });
 });
 
@@ -171,21 +219,36 @@ on('PATCH', '/api/registrations/:id', async ({ env, req, user, params: [id] }) =
     await notifyUsers(env, [r.user_id], { kind: 'events', title: status === 'confirmed' ? `You are registered for ${e.title}` : `Your registration for ${e.title} was not approved`, link: `/e/${r.event_id}` });
   }
   await audit(env, req, user.id, `registration.${deciding ? (status === 'confirmed' ? 'approved' : 'rejected') : status}`, r.email, { event: r.event_id });
+  if (r.order_id) await syncOrder(env, r.order_id);
+  await logActivity(env, r.event_id, user.id, deciding ? (status === 'confirmed' ? 'Approved a registration' : 'Declined a registration') : status === 'cancelled' ? 'Cancelled a ticket' : status === 'checked_in' ? 'Checked in a ticket' : 'Changed a ticket', r.email);
   return json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------------------------- public and attendees
 
-export async function publicEvent(env: Env, id: string) {
+export async function publicEvent(env: Env, id: string, who: { id: string; email: string; role: string } | null = null) {
   const e = await loadEvent(env, id);
   if (e.status === 'draft') throw new HttpError(404, 'Event not found');
   const external = e.registration === 'external';
-  const tickets = external ? [] : (await ticketsWithAvailability(env, id)).filter(t => t.active).map(({ id, name, price, left }) => ({ id, name, price, left }));
+  const staff = !!who && who.role !== 'applicant';
+  const invite = who && e.visibility === 'private' ? await env.DB.prepare('SELECT status FROM event_invites WHERE event_id = ? AND email = ?').bind(id, who.email).first<any>() : null;
+  // Private events: registration only for invited addresses (and staff); everyone else may ask for access.
+  const access = e.visibility !== 'private' || staff ? 'open' : invite?.status === 'invited' ? 'invited' : invite?.status === 'requested' ? 'requested' : invite?.status === 'declined' ? 'declined' : 'request';
+  const all = external ? [] : await ticketsWithAvailability(env, id);
+  const tickets = all.filter(t => t.active).map(t => ({ id: t.id, name: t.name, price: t.price, left: t.left, kind: t.kind, category: t.category, description: t.description, state: saleState(t, e), sale_starts: t.sale_starts, sale_ends: t.sale_ends }));
+  const form = e.attendee_form_id ? await env.DB.prepare('SELECT questions FROM forms WHERE id = ?').bind(e.attendee_form_id).first<any>() : null;
+  const codes = !!(await env.DB.prepare("SELECT 1 FROM discounts WHERE event_id = ? AND active = 1 AND kind = 'code' LIMIT 1").bind(id).first());
+  if (!staff) await env.DB.prepare('UPDATE events SET visits = visits + 1 WHERE id = ?').bind(id).run();
   return json({
     id: e.id, title: e.title, starts_at: e.starts_at, ends_at: e.ends_at, timezone: e.timezone, venue: e.show_address ? e.venue : '', address_hidden: !e.show_address && !!e.venue,
     mode: e.mode, description: e.description, category: e.category, subcategory: e.subcategory, banner_url: e.banner_file ? `/api/public/event/${e.id}/banner` : '', agenda: e.agenda, speakers: e.speakers, details: e.details,
     organiser: e.organiser_name || e.organiser_email || e.organiser_phone ? { name: e.organiser_name, email: e.organiser_email, phone: e.organiser_phone } : null,
     open: e.status === 'published', registration: e.registration, external_url: external ? e.external_url : '', approval: !!e.requires_approval, tickets, payments: paymentsReady(env),
+    event_type: e.event_type, visibility: e.visibility, access, offline_payment: !!e.offline_payment, offline_instructions: e.offline_payment ? e.offline_instructions : '',
+    questions: form ? JSON.parse(form.questions || '[]') : [], max_per_order: e.event_type === 'rsvp' ? 1 : e.max_per_order, has_codes: codes,
+    videos: e.videos ? e.videos.split('\n') : [], seo: { title: e.seo_title, description: e.seo_description, keywords: e.seo_keywords },
+    sold_out: !external && e.status === 'published' && tickets.length > 0 && tickets.every(t => t.state === 'sold_out' || t.state === 'closed'),
+    ended: !!(e.ends_at || e.starts_at) && String(e.ends_at || e.starts_at).slice(0, 10) < nowIn(e.timezone).slice(0, 10),
   });
 }
 
@@ -205,41 +268,6 @@ export async function publicEvents(env: Env) {
   return results;
 }
 
-on('POST', '/api/portal/events/:id/register', async ({ env, req, user, params: [id] }) => {
-  const e = await loadEvent(env, id);
-  if (e.status !== 'published') throw new HttpError(403, 'Registrations for this event are closed');
-  if (e.registration === 'external') throw new HttpError(409, "This event takes registrations on the organiser's own site");
-  const b = await body(req);
-  const t = (await ticketsWithAvailability(env, id)).find(x => x.id === b.ticket_type_id && x.active);
-  if (!t) throw new HttpError(400, 'Choose a ticket');
-  if (t.left === 0) throw new HttpError(409, 'This ticket is sold out');
-  const name = str(b.name, 120) || user.name, email = user.email, phone = str(b.phone, 30), org = str(b.organization, 200);
-  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Your account has no valid email address');
-  const live = await env.DB.prepare("SELECT * FROM registrations WHERE event_id = ? AND user_id = ? AND (status IN ('confirmed','checked_in','awaiting_approval') OR (status = 'pending' AND created_at > ?))").bind(id, user.id, Date.now() - HOLD_MS).first<any>();
-  if (live?.status === 'awaiting_approval') throw new HttpError(409, 'Your registration is waiting for the organisers to approve it');
-  if (live && live.status !== 'pending') throw new HttpError(409, 'You are already registered for this event');
-  if (e.requires_approval && t.price > 0) throw new HttpError(409, 'This event approves registrations, which works with free tickets only');
-  if (t.price > 0 && !paymentsReady(env)) throw new HttpError(503, 'Online payment is not set up yet for paid tickets. Please contact the organisers.');
-  const rid = live?.id || uid();
-  if (!live) await env.DB.prepare('INSERT INTO registrations (id,event_id,ticket_type_id,user_id,name,email,phone,organization,status,amount,code,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(rid, id, t.id, user.id, name, email, phone, org, t.price > 0 ? 'pending' : e.requires_approval ? 'awaiting_approval' : 'confirmed', t.price, code(), now()).run();
-  if (t.price === 0) {
-    await audit(env, req, user.id, 'event.register', e.title);
-    if (e.requires_approval && !live) await notifyUsers(env, [e.created_by], { kind: 'events', title: `${name} asked to attend ${e.title}`, body: 'Approve or decline in the Registrations tab.', link: `/events/${id}` });
-    return json({ ok: true, status: e.requires_approval ? 'awaiting_approval' : 'confirmed' });
-  }
-
-  const link = await razorpay(env, 'POST', '/v1/payment_links', {
-    amount: t.price, currency: 'INR', reference_id: rid, description: `${e.title}: ${t.name}`.slice(0, 2000),
-    customer: { name, email, ...(phone ? { contact: phone } : {}) }, notify: { sms: false, email: false }, reminder_enable: false,
-    expire_by: Math.floor((Date.now() + 20 * 60_000 + HOLD_MS) / 1000),
-    callback_url: `${env.APP_ORIGIN}/pay/return`, callback_method: 'get',
-  });
-  await env.DB.prepare('UPDATE registrations SET payment_ref = ?, ticket_type_id = ?, amount = ? WHERE id = ?').bind(link.id, t.id, t.price, rid).run();
-  await audit(env, req, user.id, 'event.checkout', e.title, { amount: t.price });
-  return json({ ok: true, status: 'pending', pay_url: link.short_url });
-});
-
 on('GET', '/api/portal/registrations', async ({ env, user }) => {
   const { results } = await env.DB.prepare(`SELECT r.id, r.status, CASE WHEN r.status IN ('confirmed','checked_in') THEN r.code ELSE '' END AS code, r.amount, r.created_at, r.event_id, e.title, e.starts_at,
     CASE WHEN e.show_address = 1 OR r.status IN ('confirmed','checked_in') THEN e.venue ELSE '' END AS venue, t.name AS ticket
@@ -247,7 +275,7 @@ on('GET', '/api/portal/registrations', async ({ env, user }) => {
   return json({ registrations: results });
 });
 
-async function razorpay(env: Env, method: string, path: string, payload?: unknown) {
+export async function razorpay(env: Env, method: string, path: string, payload?: unknown) {
   const res = await fetch(`https://api.razorpay.com${path}`, {
     method, headers: { authorization: `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`, ...(payload ? { 'content-type': 'application/json' } : {}) },
     body: payload ? JSON.stringify(payload) : undefined,
@@ -257,19 +285,23 @@ async function razorpay(env: Env, method: string, path: string, payload?: unknow
   return data;
 }
 
-/** Razorpay sends the buyer back here. The registration is confirmed only if Razorpay itself says the link is paid in full. */
+/** Razorpay sends the buyer back here. The order is completed only if Razorpay itself says the link is paid in full. */
 export async function paymentReturn(env: Env, req: Request) {
   const u = new URL(req.url);
   const linkId = str(u.searchParams.get('razorpay_payment_link_id'), 60);
-  const r = linkId && await env.DB.prepare('SELECT * FROM registrations WHERE payment_ref = ?').bind(linkId).first<any>();
-  if (!r || !paymentsReady(env)) return Response.redirect(`${env.APP_ORIGIN}/portal?payment=unknown`, 302);
+  const o = linkId && await env.DB.prepare('SELECT * FROM orders WHERE payment_ref = ?').bind(linkId).first<any>();
+  if (!o || !paymentsReady(env)) return Response.redirect(`${env.APP_ORIGIN}/portal?payment=unknown`, 302);
   const link = await razorpay(env, 'GET', `/v1/payment_links/${encodeURIComponent(linkId)}`);
-  const paid = link.status === 'paid' && link.reference_id === r.id && Number(link.amount_paid) >= r.amount;
-  if (paid && r.status === 'pending') {
+  const paid = link.status === 'paid' && link.reference_id === o.id && Number(link.amount_paid) >= o.total;
+  if (paid && (o.status === 'pending' || o.status === 'incomplete')) {
     const paymentId = str(link.payments?.[0]?.payment_id || u.searchParams.get('razorpay_payment_id'), 60);
-    await env.DB.prepare("UPDATE registrations SET status = 'confirmed', payment_id = ? WHERE id = ? AND status = 'pending'").bind(paymentId, r.id).run();
-    await audit(env, req, r.user_id, 'event.paid', r.event_id, { amount: r.amount });
+    const res = await env.DB.prepare("UPDATE orders SET status = 'completed', payment_id = ?, completed_at = ? WHERE id = ? AND status IN ('pending','incomplete')").bind(paymentId, now(), o.id).run();
+    if (res.meta.changes) {
+      await env.DB.prepare("UPDATE registrations SET status = 'confirmed', payment_id = ? WHERE order_id = ? AND status = 'pending'").bind(paymentId, o.id).run();
+      await audit(env, req, o.user_id, 'event.paid', o.event_id, { amount: o.total, order: o.number });
+      await logActivity(env, o.event_id, o.user_id, 'Order paid online', `${o.number}, ${o.total / 100} rupees`);
+      await sendTickets(env, o.id);
+    }
   }
-  return Response.redirect(`${env.APP_ORIGIN}/e/${r.event_id}?payment=${paid ? 'ok' : 'pending'}`, 302);
+  return Response.redirect(`${env.APP_ORIGIN}/e/${o.event_id}?payment=${paid ? 'ok' : 'pending'}`, 302);
 }
-

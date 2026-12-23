@@ -31,6 +31,7 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { DateTile } from '@/components/app/date-tile';
+import { EventAccess, EventActivity, EventAttendees, EventDiscounts, EventOrders, EventOverview, EventQuestions, type Reg } from './event-commerce';
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
 const STATUS: Record<string, string> = { draft: 'Draft', published: 'Registrations open', closed: 'Closed' };
@@ -39,15 +40,18 @@ type Ev = {
   id: string; title: string; program_id: string | null; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; status: string; registered: number; checked_in: number;
   category: string; subcategory: string; banner_file: string | null; listed: number; attendee_limit: number | null; show_address: number; agenda: string; speakers: string; details: string;
   organiser_name: string; organiser_email: string; organiser_phone: string; timezone: string; registration: string; external_url: string; requires_approval: number; awaiting?: number;
+  event_type: string; visibility: string; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
+  seo_title: string; seo_description: string; seo_keywords: string; videos: string; max_per_order: number; gst_number: string; pan: string; visits: number;
 };
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
 export const ZONES: string[] = (() => { try { return ['Asia/Kolkata', ...(Intl as any).supportedValuesOf('timeZone').filter((z: string) => z !== 'Asia/Calcutta' && z !== 'Asia/Kolkata')]; } catch { return ['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York']; } })();
 const EDITABLE = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'category', 'subcategory', 'banner_file', 'listed', 'attendee_limit', 'show_address', 'agenda',
-  'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url', 'requires_approval'] as const;
+  'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url', 'requires_approval', 'event_type', 'visibility', 'unique_attendee',
+  'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description', 'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan'] as const;
 const editable = (v: Partial<Ev>) => Object.fromEntries(EDITABLE.map(k => [k, v[k] ?? (k === 'attendee_limit' ? null : k === 'program_id' ? '' : (v as any)[k])]));
-type TicketType = { id: string; name: string; price: number; capacity: number | null; active: number; taken: number; left: number | null };
-type Reg = { id: string; ticket_type_id: string; name: string; email: string; phone: string; organization: string; status: string; amount: number; code: string; created_at: number; checked_in_at: number | null };
+type TicketType = { id: string; name: string; price: number; capacity: number | null; active: number; taken: number; left: number | null; kind: string; category: string; description: string;
+  sale_starts: string | null; sale_ends: string | null; paused: number };
 type Detail = { event: Ev; tickets: TicketType[]; registrations: Reg[]; payments: boolean };
 
 export default function Events({ path }: { path: string }) {
@@ -222,9 +226,65 @@ function EventFields({ v, set, disabled, full }: { v: Partial<Ev>; set: (p: Part
             : sw('requires_approval', 'Approve each registration', 'Registrations wait for the team before they get a ticket code. Free tickets only.')}
         </FieldSet>
         <FieldSeparator />
+        {v.registration !== 'external' && <><RulesFields v={v} set={set} disabled={disabled} /><FieldSeparator /></>}
         {sw('listed', 'List on the public site', 'Off keeps the event reachable by its link only.')}
+        <FieldSeparator />
+        <FieldSet><FieldLegend>Search and sharing</FieldLegend>
+          <Field><FieldLabel htmlFor="ev-st">Search title</FieldLabel><Input id="ev-st" maxLength={120} placeholder={v.title} disabled={disabled} value={v.seo_title ?? ''} onChange={e => set({ seo_title: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="ev-sd">Search description</FieldLabel><Textarea id="ev-sd" rows={2} maxLength={300} disabled={disabled} value={v.seo_description ?? ''} onChange={e => set({ seo_description: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="ev-sk">Keywords</FieldLabel><Input id="ev-sk" maxLength={300} placeholder="Comma separated" disabled={disabled} value={v.seo_keywords ?? ''} onChange={e => set({ seo_keywords: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="ev-vd">Videos</FieldLabel><Textarea id="ev-vd" rows={2} maxLength={2000} placeholder="YouTube links, one per line" disabled={disabled} value={v.videos ?? ''} onChange={e => set({ videos: e.target.value })} />
+            <FieldDescription>Shown on the public page. Only YouTube links are kept.</FieldDescription></Field>
+        </FieldSet>
+        <FieldSeparator />
+        <FieldSet><FieldLegend>Tax details</FieldLegend><FieldDescription>Printed on receipts for paid tickets.</FieldDescription>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field><FieldLabel htmlFor="ev-gst">GST number</FieldLabel><Input id="ev-gst" maxLength={15} className="uppercase" disabled={disabled} value={v.gst_number ?? ''} onChange={e => set({ gst_number: e.target.value.toUpperCase() })} /></Field>
+            <Field><FieldLabel htmlFor="ev-pan">PAN</FieldLabel><Input id="ev-pan" maxLength={10} className="uppercase" disabled={disabled} value={v.pan ?? ''} onChange={e => set({ pan: e.target.value.toUpperCase() })} /></Field>
+          </div>
+        </FieldSet>
       </>}
     </FieldGroup>
+  );
+}
+
+/** Who may register, how many tickets an order holds, how people pay and what each attendee is asked. */
+function RulesFields({ v, set, disabled }: { v: Partial<Ev>; set: (p: Partial<Ev>) => void; disabled?: boolean }) {
+  const [forms, setForms] = useState<{ id: string; title: string; type: string }[]>([]);
+  useEffect(() => { api<any>('/api/forms').then(r => setForms(r.forms.filter((f: any) => f.type === 'registration' || f.type === 'general'))).catch(() => {}); }, []);
+  const sw = (k: 'unique_attendee' | 'unique_buyer' | 'offline_payment', label: string, hint: string) => (
+    <Field orientation="horizontal"><Switch id={`ev-${k}`} checked={!!v[k]} disabled={disabled} onCheckedChange={c => set({ [k]: c ? 1 : 0 })} />
+      <FieldContent><FieldLabel htmlFor={`ev-${k}`}>{label}</FieldLabel><FieldDescription>{hint}</FieldDescription></FieldContent></Field>
+  );
+  return (
+    <FieldSet><FieldLegend>Rules and checkout</FieldLegend>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field><FieldLabel htmlFor="ev-type">Event type</FieldLabel>
+          <Select value={v.event_type || 'registration'} disabled={disabled} onValueChange={event_type => set({ event_type })}><SelectTrigger id="ev-type" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="registration">Registration (free tickets)</SelectItem><SelectItem value="ticketing">Ticketing (paid tickets)</SelectItem><SelectItem value="rsvp">RSVP (one place each)</SelectItem></SelectContent></Select></Field>
+        <Field><FieldLabel htmlFor="ev-vis">Who can register</FieldLabel>
+          <Select value={v.visibility || 'public'} disabled={disabled} onValueChange={visibility => set({ visibility })}><SelectTrigger id="ev-vis" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="public">Anyone with the link</SelectItem><SelectItem value="private">Invited people only</SelectItem></SelectContent></Select>
+          <FieldDescription>Invitations and access requests are under Access.</FieldDescription></Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field><FieldLabel htmlFor="ev-mpo">Tickets per order</FieldLabel><Input id="ev-mpo" type="number" min={1} max={50} disabled={disabled || v.event_type === 'rsvp'} value={v.event_type === 'rsvp' ? 1 : v.max_per_order ?? 10}
+          onChange={e => set({ max_per_order: Number(e.target.value) })} /></Field>
+        <Field><FieldLabel htmlFor="ev-af">Attendee questions</FieldLabel>
+          <Select value={v.attendee_form_id || 'none'} disabled={disabled} onValueChange={f => set({ attendee_form_id: f === 'none' ? null : f })}><SelectTrigger id="ev-af" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="none">Name, email, phone and organisation only</SelectItem>{forms.map(f => <SelectItem key={f.id} value={f.id}>{f.title}</SelectItem>)}</SelectContent></Select>
+          <FieldDescription>A registration form from Forms, asked once per ticket.</FieldDescription></Field>
+      </div>
+      {sw('unique_attendee', 'One ticket per attendee email', 'Stops the same person holding two tickets.')}
+      {sw('unique_buyer', 'One order per buyer', 'A buyer who has ordered cannot order again.')}
+      <Field><FieldLabel htmlFor="ev-allow">Allowed email addresses</FieldLabel><Textarea id="ev-allow" rows={3} placeholder={'@nasscom.in\npartner@example.com'} disabled={disabled} value={v.allowed_emails ?? ''} onChange={e => set({ allowed_emails: e.target.value })} />
+        <FieldDescription>One per line. Start with @ to allow a whole domain. Leave empty to allow everyone.</FieldDescription></Field>
+      {v.event_type === 'ticketing' && <>
+        {sw('offline_payment', 'Accept offline payment', 'Cheque or bank transfer. Seats are held until the team confirms the payment under Orders.')}
+        {!!v.offline_payment && <Field><FieldLabel htmlFor="ev-oi">Payment instructions</FieldLabel><Textarea id="ev-oi" rows={3} maxLength={2000} disabled={disabled} value={v.offline_instructions ?? ''} onChange={e => set({ offline_instructions: e.target.value })} />
+          <FieldDescription>Bank details or where to send the cheque. Shown at checkout and in the email.</FieldDescription></Field>}
+      </>}
+    </FieldSet>
   );
 }
 
@@ -246,7 +306,7 @@ function EventPage({ id }: { id: string }) {
   const { query } = useLocation();
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const tab = query.get('tab') || 'registrations';
+  const tab = query.get('tab') || 'overview';
   const admin = isAdmin(me);
   useCrumbs([{ label: 'Events', to: '/events' }, { label: d?.event.title ?? 'Event' }]);
   const load = () => api<Detail>(`/api/events/${id}`).then(setD).catch(e => setErr(e.message));
@@ -255,11 +315,7 @@ function EventPage({ id }: { id: string }) {
   if (!d) return <Page><Skeleton className="h-10 w-80" /><div className="grid gap-4 sm:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div><Skeleton className="h-64" /></Page>;
   const e = d.event;
   const setStatus = (status: string) => patch(`/api/events/${id}`, { status }).then(load).then(() => ok(STATUS[status]!)).catch(fail);
-  const by = (s: string) => d.registrations.filter(r => r.status === s).length;
-  const collected = d.registrations.filter(r => r.status === 'confirmed' || r.status === 'checked_in').reduce((a, r) => a + r.amount, 0);
-  const stats = [['Registered', num(by('confirmed') + by('checked_in'))], ['Checked in', num(by('checked_in'))],
-    e.requires_approval ? ['Awaiting approval', num(by('awaiting_approval'))] : ['Awaiting payment', num(by('pending'))], ['Collected', collected ? money(collected) : '₹0']];
-
+  const go = (v: string) => setQuery({ tab: v === 'overview' ? null : v });
   return (
     <Page>
       <PageHeader title={e.title}
@@ -272,74 +328,23 @@ function EventPage({ id }: { id: string }) {
           {admin && e.status === 'published' && <Button variant="outline" onClick={() => setStatus('closed')}>Close registrations</Button>}
           {admin && e.status === 'closed' && <Button variant="outline" onClick={() => setStatus('published')}>Reopen</Button>}
         </>} />
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map(([k, v]) => <Card key={k} className="gap-1 py-4"><CardHeader className="px-4"><CardDescription>{k}</CardDescription><CardTitle className="text-2xl tabular-nums">{v}</CardTitle></CardHeader></Card>)}
-      </div>
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'registrations' ? null : v })} className="gap-4">
-        <TabsList><TabsTrigger value="registrations">Registrations</TabsTrigger><TabsTrigger value="checkin">Check-in</TabsTrigger><TabsTrigger value="tickets">Tickets</TabsTrigger><TabsTrigger value="details">Details</TabsTrigger></TabsList>
-        <TabsContent value="registrations"><Registrations d={d} onChanged={load} /></TabsContent>
+      <Tabs value={tab} onValueChange={go} className="gap-4">
+        <div className="-mx-1 overflow-x-auto px-1"><TabsList>
+          {([['overview', 'Overview'], ['orders', 'Orders'], ['attendees', 'Attendees'], ['checkin', 'Check-in'], ['tickets', 'Tickets'], ['discounts', 'Discounts'], ['questions', 'Questions'],
+            ['access', 'Access'], ['details', 'Details'], ['activity', 'Activity']] as const).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
+        </TabsList></div>
+        <TabsContent value="overview"><EventOverview key={d.registrations.length} id={id} go={go} /></TabsContent>
+        <TabsContent value="orders"><EventOrders event={e} admin={admin} onChanged={load} /></TabsContent>
+        <TabsContent value="attendees"><EventAttendees event={e} tickets={d.tickets} registrations={d.registrations} admin={admin} onChanged={load} /></TabsContent>
         <TabsContent value="checkin"><CheckIn id={id} onChanged={load} /></TabsContent>
         <TabsContent value="tickets"><Tickets key={d.tickets.map(t => t.id).join()} d={d} admin={admin} onSaved={load} /></TabsContent>
+        <TabsContent value="discounts"><EventDiscounts id={id} admin={admin} /></TabsContent>
+        <TabsContent value="questions"><EventQuestions id={id} admin={admin} onRefund={load} /></TabsContent>
+        <TabsContent value="access"><EventAccess event={e} admin={admin} /></TabsContent>
         <TabsContent value="details"><Details key={e.id + e.status} e={e} admin={admin} onSaved={load} /></TabsContent>
+        <TabsContent value="activity"><EventActivity key={String(d.registrations.length) + e.status} id={id} /></TabsContent>
       </Tabs>
     </Page>
-  );
-}
-
-function Registrations({ d, onChanged }: { d: Detail; onChanged: () => void }) {
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState<string | null>(null);
-  const [confirm, confirmDialog] = useConfirm();
-  const dq = useDebounced(q, 150).toLowerCase();
-  const tickets = useMemo(() => new Map(d.tickets.map(t => [t.id, t.name])), [d.tickets]);
-  const list = d.registrations.filter(r => (!status || r.status === status) && (!dq || `${r.name} ${r.email} ${r.organization} ${r.code}`.toLowerCase().includes(dq)));
-  const set = (id: string, s: string) => patch(`/api/registrations/${id}`, { status: s }).then(onChanged).then(() => ok(REG[s]!)).catch(fail);
-  const cancel = async (r: Reg) => { if (await confirm({ title: `Cancel ${r.name}'s registration?`, description: r.amount ? 'Refund the payment in Razorpay separately; cancelling here does not move money.' : undefined, action: 'Cancel registration', destructive: true })) set(r.id, 'cancelled'); };
-  const csv = () => download(`${d.event.title.replace(/[^\w]+/g, '-')}-registrations.csv`, toCsv([
-    ['Name', 'Email', 'Phone', 'Organisation', 'Ticket', 'Status', 'Amount (INR)', 'Code', 'Registered'],
-    ...d.registrations.map(r => [r.name, r.email, r.phone, r.organization, tickets.get(r.ticket_type_id), REG[r.status], r.amount / 100, r.code, new Date(r.created_at).toISOString()]),
-  ]));
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-8 w-full sm:w-72"><InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(d.registrations.length, 'registration')}`} aria-label="Search registrations" /></InputGroup>
-        <FacetFilter title="Status" value={status} onChange={setStatus} options={Object.entries(REG).map(([value, label]) => ({ value, label, count: d.registrations.filter(r => r.status === value).length }))} />
-        {d.registrations.length > 0 && <Button variant="outline" size="sm" className="ms-auto" onClick={csv}><Download /> Export</Button>}
-      </div>
-      {!list.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Ticket /></EmptyMedia><EmptyTitle>{d.registrations.length ? 'Nothing matches' : 'No registrations yet'}</EmptyTitle>
-        <EmptyDescription>{d.registrations.length ? 'Clear the search or filter.' : d.event.status === 'draft' ? 'Add tickets, then open registrations.' : 'Share the public link.'}</EmptyDescription></EmptyHeader></Empty> : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader className="bg-muted/50"><TableRow>
-              <TableHead className="ps-4">Name</TableHead><TableHead className="hidden lg:table-cell">Email</TableHead><TableHead className="hidden md:table-cell">Organisation</TableHead>
-              <TableHead>Ticket</TableHead><TableHead>Status</TableHead><TableHead className="hidden text-end sm:table-cell">Paid</TableHead><TableHead className="hidden md:table-cell">Code</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Actions</span></TableHead>
-            </TableRow></TableHeader>
-            <TableBody>{list.map(r => (
-              <TableRow key={r.id}>
-                <TableCell className="ps-4 font-medium">{r.name}</TableCell>
-                <TableCell className="hidden text-muted-foreground lg:table-cell">{r.email}</TableCell>
-                <TableCell className="hidden md:table-cell">{r.organization}</TableCell>
-                <TableCell>{tickets.get(r.ticket_type_id)}</TableCell>
-                <TableCell><Badge variant={r.status === 'checked_in' ? 'secondary' : 'outline'} className={r.status === 'cancelled' ? 'font-normal text-muted-foreground' : 'font-normal'}>{REG[r.status]}</Badge></TableCell>
-                <TableCell className="hidden text-end tabular-nums sm:table-cell">{r.amount ? money(r.amount) : ''}</TableCell>
-                <TableCell className="hidden font-mono text-xs md:table-cell">{r.code}</TableCell>
-                <TableCell className="pe-4 text-end">{r.status === 'awaiting_approval' ? (
-                  <div className="flex justify-end gap-1"><Button size="sm" onClick={() => set(r.id, 'confirmed')}>Approve</Button><Button size="sm" variant="outline" onClick={() => set(r.id, 'cancelled')}>Decline</Button></div>
-                ) : r.status !== 'cancelled' && r.status !== 'checked_in' && (
-                  <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm">Manage</Button></DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {r.status === 'confirmed' && <DropdownMenuItem onSelect={() => set(r.id, 'checked_in')}>Check in</DropdownMenuItem>}
-                      <DropdownMenuItem variant="destructive" onSelect={() => cancel(r)}>Cancel registration</DropdownMenuItem>
-                    </DropdownMenuContent></DropdownMenu>
-                )}</TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
-        </div>
-      )}
-      {confirmDialog}
-    </div>
   );
 }
 
@@ -369,14 +374,16 @@ function CheckIn({ id, onChanged }: { id: string; onChanged: () => void }) {
 }
 
 function Tickets({ d, admin, onSaved }: { d: Detail; admin: boolean; onSaved: () => void }) {
-  type Row = { id?: string; name: string; price_rupees: string; capacity: string; active: boolean; taken: number };
-  const [list, setList] = useState<Row[]>(() => d.tickets.map(t => ({ id: t.id, name: t.name, price_rupees: String(t.price / 100), capacity: t.capacity == null ? '' : String(t.capacity), active: !!t.active, taken: t.taken })));
+  type Row = { id?: string; name: string; price_rupees: string; capacity: string; active: boolean; taken: number; kind: string; category: string; description: string; sale_starts: string; sale_ends: string; paused: boolean };
+  const [list, setList] = useState<Row[]>(() => d.tickets.map(t => ({ id: t.id, name: t.name, price_rupees: String(t.price / 100), capacity: t.capacity == null ? '' : String(t.capacity), active: !!t.active, taken: t.taken,
+    kind: t.kind || 'standard', category: t.category || '', description: t.description || '', sale_starts: t.sale_starts || '', sale_ends: t.sale_ends || '', paused: !!t.paused })));
   const set = (i: number, p: Partial<Row>) => setList(list.map((t, j) => j === i ? { ...t, ...p } : t));
-  const paid = list.some(t => Number(t.price_rupees) > 0);
-  const save = () => put(`/api/events/${d.event.id}/tickets`, { tickets: list.map(t => ({ ...t, price_rupees: Number(t.price_rupees) || 0, capacity: t.capacity === '' ? null : Number(t.capacity) })) })
+  const paid = list.some(t => Number(t.price_rupees) > 0 || t.kind === 'donation');
+  const save = () => put(`/api/events/${d.event.id}/tickets`, { tickets: list.map(t => ({ ...t, price_rupees: Number(t.price_rupees) || 0, capacity: t.capacity === '' ? null : Number(t.capacity), sale_starts: t.sale_starts || null, sale_ends: t.sale_ends || null })) })
     .then(onSaved).then(() => ok('Tickets saved')).catch(fail);
   return (
     <div className="flex flex-col gap-4">
+      {paid && d.event.event_type !== 'ticketing' && <Alert><AlertTitle>Paid tickets need the Ticketing event type</AlertTitle><AlertDescription>Set the event type to Ticketing under Details, or make every ticket free.</AlertDescription></Alert>}
       {paid && !d.payments && <Alert><AlertTitle>Online payment is not set up</AlertTitle><AlertDescription>Paid tickets need the Razorpay keys, which the superadmin adds. Until then, people can take free tickets only.</AlertDescription></Alert>}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {list.map((t, i) => {
@@ -386,8 +393,19 @@ function Tickets({ d, admin, onSaved }: { d: Detail; admin: boolean; onSaved: ()
               <CardHeader><Field><FieldLabel htmlFor={`tk-${i}`} className="sr-only">Ticket name</FieldLabel><Input id={`tk-${i}`} value={t.name} maxLength={80} disabled={!admin} onChange={e => set(i, { name: e.target.value })} className="font-medium" /></Field></CardHeader>
               <CardContent className="flex flex-col gap-4">
                 <div className="grid grid-cols-2 gap-3">
-                  <Field><FieldLabel htmlFor={`tp-${i}`}>Price (₹)</FieldLabel><Input id={`tp-${i}`} type="number" min={0} step={1} disabled={!admin} value={t.price_rupees} onChange={e => set(i, { price_rupees: e.target.value })} /></Field>
+                  <Field><FieldLabel htmlFor={`tkind-${i}`}>Kind</FieldLabel>
+                    <Select value={t.kind} disabled={!admin} onValueChange={kind => set(i, { kind })}><SelectTrigger id={`tkind-${i}`} className="w-full"><SelectValue /></SelectTrigger>
+                      <SelectContent><SelectItem value="standard">Ticket</SelectItem><SelectItem value="donation">Donation</SelectItem></SelectContent></Select></Field>
+                  <Field><FieldLabel htmlFor={`tcat-${i}`}>Category</FieldLabel><Input id={`tcat-${i}`} maxLength={60} placeholder="For example, Students" disabled={!admin} value={t.category} onChange={e => set(i, { category: e.target.value })} /></Field>
+                </div>
+                <Field><FieldLabel htmlFor={`tdesc-${i}`}>Description</FieldLabel><Input id={`tdesc-${i}`} maxLength={300} disabled={!admin} value={t.description} onChange={e => set(i, { description: e.target.value })} /></Field>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field><FieldLabel htmlFor={`tp-${i}`}>{t.kind === 'donation' ? 'Smallest amount (₹)' : 'Price (₹)'}</FieldLabel><Input id={`tp-${i}`} type="number" min={0} step={1} disabled={!admin} value={t.price_rupees} onChange={e => set(i, { price_rupees: e.target.value })} /></Field>
                   <Field><FieldLabel htmlFor={`tc-${i}`}>Seats</FieldLabel><Input id={`tc-${i}`} type="number" min={0} placeholder="No limit" disabled={!admin} value={t.capacity} onChange={e => set(i, { capacity: e.target.value })} /></Field>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <Field><FieldLabel htmlFor={`tss-${i}`}>Sale starts</FieldLabel><Input id={`tss-${i}`} type="datetime-local" disabled={!admin} value={t.sale_starts} onChange={e => set(i, { sale_starts: e.target.value })} /></Field>
+                  <Field><FieldLabel htmlFor={`tse-${i}`}>Sale ends</FieldLabel><Input id={`tse-${i}`} type="datetime-local" disabled={!admin} min={t.sale_starts || undefined} value={t.sale_ends} onChange={e => set(i, { sale_ends: e.target.value })} /></Field>
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <div className="flex justify-between text-sm"><span className="text-muted-foreground">Taken</span><span className="tabular-nums">{num(t.taken)}{cap != null ? ` of ${num(cap)}` : ''}</span></div>
@@ -395,7 +413,10 @@ function Tickets({ d, admin, onSaved }: { d: Detail; admin: boolean; onSaved: ()
                 </div>
               </CardContent>
               <CardFooter className="justify-between gap-2">
-                <div className="flex items-center gap-2"><Switch id={`ta-${i}`} checked={t.active} disabled={!admin} onCheckedChange={active => set(i, { active })} /><FieldLabel htmlFor={`ta-${i}`}>On sale</FieldLabel></div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center gap-2"><Switch id={`ta-${i}`} checked={t.active} disabled={!admin} onCheckedChange={active => set(i, { active })} /><FieldLabel htmlFor={`ta-${i}`}>Offered</FieldLabel></div>
+                  {t.active && <div className="flex items-center gap-2"><Switch id={`tpz-${i}`} checked={t.paused} disabled={!admin} onCheckedChange={paused => set(i, { paused })} /><FieldLabel htmlFor={`tpz-${i}`}>Pause sale</FieldLabel></div>}
+                </div>
                 {admin && !t.taken && list.length > 1 && <Button variant="ghost" size="sm" onClick={() => setList(list.filter((_, j) => j !== i))}><Trash2 /> Remove</Button>}
               </CardFooter>
             </Card>
@@ -403,7 +424,7 @@ function Tickets({ d, admin, onSaved }: { d: Detail; admin: boolean; onSaved: ()
         })}
       </div>
       {admin && <div className="flex gap-2">
-        <Button variant="outline" onClick={() => setList([...list, { name: 'New ticket', price_rupees: '0', capacity: '', active: true, taken: 0 }])}><Plus /> Add ticket type</Button>
+        <Button variant="outline" onClick={() => setList([...list, { name: 'New ticket', price_rupees: '0', capacity: '', active: true, taken: 0, kind: 'standard', category: '', description: '', sale_starts: '', sale_ends: '', paused: false }])}><Plus /> Add ticket type</Button>
         <Button className="ms-auto" onClick={save}>Save tickets</Button>
       </div>}
     </div>

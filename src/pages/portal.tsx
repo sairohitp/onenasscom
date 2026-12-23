@@ -20,6 +20,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { PublicFrame } from '@/components/app/public-frame';
+import { ORDER, pill } from '@/components/app/receipt';
 import { SignIn } from '@/pages/login';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } from '@/components/app/startups';
@@ -81,6 +82,7 @@ function MyApplications({ me }: { me: Me }) {
   return (
     <PublicFrame me={me} narrow>
       <Noticeboard endpoint="/api/portal/notices" />
+      <MyOrders />
       <MyStartups />
       <MyMentoring />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
@@ -183,6 +185,24 @@ type MyStartup = { id: string; title: string; status: string; scope_frozen: numb
 const STATUS_LABEL: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
 
 /** The person's own grievances and help requests across the platform, and the form to raise one (SRS 10.2). */
+/** Event orders across all events, newest first, each linking to its event page where the tickets and receipt are. */
+function MyOrders() {
+  const [rows, setRows] = useState<{ id: string; number: string; status: string; total: number; event_id: string; title: string; starts_at: string | null; tickets: number }[] | null>(null);
+  useEffect(() => { api<{ orders: any[] }>('/api/portal/orders').then(r => setRows(r.orders.filter(o => o.status !== 'incomplete'))).catch(() => setRows([])); }, []);
+  if (!rows?.length) return null;
+  return (
+    <section id="orders" aria-labelledby="or-h" className="flex flex-col gap-3">
+      <h2 id="or-h" className="text-lg font-semibold tracking-tight">Your event tickets</h2>
+      <ul className="divide-y rounded-lg border">{rows.map(o => (
+        <li key={o.id}><a href={`/e/${o.event_id}`} className="flex items-start gap-3 px-3 py-2 text-sm hover:bg-muted/50">
+          <div className="min-w-0 flex-1"><p className="font-medium">{o.title}</p><p className="text-muted-foreground">Order {o.number}, {o.tickets} ticket{o.tickets === 1 ? '' : 's'}{o.starts_at ? `, ${dateTime(o.starts_at)}` : ''}</p></div>
+          {pill(o.status, ORDER[o.status] ?? o.status)}
+        </a></li>
+      ))}</ul>
+    </section>
+  );
+}
+
 function MySupport() {
   const [rows, setRows] = useState<Ticket[] | null>(null);
   const [raising, setRaising] = useState(false);

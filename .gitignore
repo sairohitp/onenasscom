@@ -6,3 +6,4 @@ dist/
 .DS_Store
 data-import/
 .test/
+__pycache__/

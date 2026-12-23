@@ -13,6 +13,7 @@ import './funding';
 import { publicSupport } from './tools';
 import './mentoring';
 import './learning';
+import { publicAsk } from './commerce';
 import { publicCalendar } from './setup';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
@@ -72,7 +73,7 @@ async function api(env: Env, req: Request, path: string) {
   if (form || event) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
-    if (event && req.method === 'GET') return event[2] ? publicBanner(env, event[1]) : publicEvent(env, event[1]);
+    if (event && req.method === 'GET') return event[2] ? publicBanner(env, event[1]) : publicEvent(env, event[1], await currentUser(env, req));
     const who = await currentUser(env, req);
     if (form && !form[2] && req.method === 'GET') {
       const f = await env.DB.prepare("SELECT space_id FROM forms WHERE id = ? AND type = 'application'").bind(form[1]).first<any>();
@@ -85,6 +86,16 @@ async function api(env: Env, req: Request, path: string) {
       return submitForm(env, req, form[1], who);
     }
     throw new HttpError(405, 'Method not allowed');
+  }
+
+  // Ask the organiser or report an issue from a public event page: no account needed; rate limited per address.
+  const ask = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})\/ask$/);
+  if (ask) {
+    if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    const who = await currentUser(env, req), ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (!sameOrigin(req) || (who && req.headers.get('x-csrf') !== who.csrf)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: 'ask:' + ip })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
+    return publicAsk(env, req, ask[1], who);
   }
 
   // The public support form (FR-GEN-06): no account needed; rate limited per address.

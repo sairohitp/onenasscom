@@ -1685,7 +1685,7 @@
   "title": "Event workspace and setup checklist",
   "intent": "One frame per event guides an organiser from empty event to live.",
   "how": "Event workspace with side menu grouped by stage and current page marked; countdown in days; five setup steps with count completed and next step opened; Create new menu for session, ticket, invitation and page; preview opens the public page; banner while the event is unpublished.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:3.4.1",
@@ -1755,7 +1755,7 @@
   "title": "Event overview numbers",
   "intent": "See at a glance whether an event is on track.",
   "how": "Registrations, revenue in event currency, sales state of each ticket type, page visits, incomplete orders and registrations per day chart.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:6.2.1",
@@ -1855,7 +1855,7 @@
   "title": "Registration rules",
   "intent": "Keep registrations to the people and numbers intended.",
   "how": "Unique buyer and unique attendee switches; allowed email list or domain list; invite-only sign-up; double booking of sessions refused when switched off; schedules can be frozen.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:6.3.2",
@@ -1975,7 +1975,7 @@
   "title": "Discounts and coupons",
   "intent": "Reward early or bulk buyers and partners without manual refunds.",
   "how": "Code, bulk and flat discounts with limits and dates; a valid coupon reduces the ticket price; discount codes can be sent to past attendees.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:6.4.4",
@@ -2170,7 +2170,7 @@
   "title": "Private events, invitations and access requests",
   "intent": "Invite-only events stay invite-only and visitors can still ask to join.",
   "how": "Four visibility levels; private events hide registration and offer Request access; requests land in Pending requests; invitations sent from the dashboard or a CSV issue guest tickets; a signed-in person who has not joined is asked to join.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:5.4.4",
@@ -2300,7 +2300,7 @@
   "title": "Attendees to contacts",
   "intent": "Today's attendees become tomorrow's audience.",
   "how": "Add selected attendees to the directory and a mailing group under chosen tags, creating tags on the way.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:8.9.1",
@@ -2320,7 +2320,7 @@
   "title": "Cancellation and refunds",
   "intent": "Cancel and refund correctly, with the reason on record.",
   "how": "Cancel asks for confirmation and refuses an already cancelled ticket; refund full, full less fee, or a set amount never above the amount paid; cancellation requests from buyers listed and accepting a paid one opens refund; cancelled tickets reported.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:8.10.1",
@@ -2380,7 +2380,7 @@
   "title": "Donations",
   "intent": "Gifts are tracked apart from tickets.",
   "how": "Donation ticket type; donor list kept separately from attendees, toolbar hidden while empty.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:8.12.1",
@@ -2400,7 +2400,7 @@
   "title": "Orders, invoices and tax details",
   "intent": "One order can hold several tickets and has its own payment life.",
   "how": "Buyer list with one row per order and ticket quantity; unique order and ticket numbers; receipt, email ticket again, invoice, cancel; GST details with 15-character GSTIN check; order export.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:9.3.1",
@@ -2490,7 +2490,7 @@
   "title": "Pending and offline payments",
   "intent": "Money promised offline is confirmed before a ticket is issued.",
   "how": "Unpaid orders listed apart with campaign source; filters, sort and form columns; confirm issues the tickets; cancel asks first; failed online payments recorded as incomplete.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:9.7.1",
@@ -2555,7 +2555,7 @@
   "title": "Issue tickets by hand",
   "intent": "Staff can register people who did not use the public page.",
   "how": "Add attendee only once published; a released ticket equals an online one; uploaded lists are de-duplicated and an empty or invalid file is named as such.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "E:10.2.1",
@@ -2720,7 +2720,7 @@
   "title": "Ask the organiser",
   "intent": "Visitors get answers, and the organiser sees every question in one place.",
   "how": "Ask organiser form on the public page with required name, email, phone and question, private to the organiser; questions inbox per event; replies go by email; report an issue with type and comment.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:11.2.1",
@@ -3405,7 +3405,7 @@
   "title": "Event reports",
   "intent": "Compare sales, attendance and money received.",
   "how": "Event report with revenue, attendees, discounts, daily sales and traffic; checkout funnel; incomplete and cancelled lists; downloads; account-wide events report with attendees, revenue and refunds as CSV and PDF; print-ready, attendee, schedule and directory reports with No data yet; payment ledger.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:12.2.1",

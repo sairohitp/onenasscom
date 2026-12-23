@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 25 | 151 |
-| partial | 31 | 362 |
-| build | 58 | 489 |
+| have | 32 | 207 |
+| partial | 36 | 402 |
+| build | 46 | 393 |
 | na | 4 | 52 |
 
 ## Shell
@@ -268,7 +268,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:8.3.2, A:8.3.3, A:8.3.4, A:8.3.5, A:8.3.6, A:8.3.7, E:5.4.1, E:5.4.3, S:4.2.1, S:4.2.2, S:4.2.3, S:4.2.4, S:4.3.1, S:4.3.2, S:16.11.2
 
-### Event workspace and setup checklist (build)
+### Event workspace and setup checklist (partial)
 
 **Intent.** One frame per event guides an organiser from empty event to live.
 
@@ -276,7 +276,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:3.4.1, S:3.4.2, S:3.4.3, S:3.4.4, S:3.4.6, S:5.1.1, S:5.1.2, S:5.1.3, S:5.1.4, S:5.1.5, S:5.1.6, S:5.2.1
 
-### Event overview numbers (build)
+### Event overview numbers (have)
 
 **Intent.** See at a glance whether an event is on track.
 
@@ -292,7 +292,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:6.3.1, E:6.3.4, E:6.3.6, E:6.3.7, E:6.3.8, E:6.3.9, E:6.3.10, E:6.3.11, S:16.3.1, S:16.3.2
 
-### Registration rules (build)
+### Registration rules (partial)
 
 **Intent.** Keep registrations to the people and numbers intended.
 
@@ -308,7 +308,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:6.4.1, E:6.4.2, E:6.4.3, E:6.4.5, E:6.4.6, E:6.4.7, E:6.4.8, E:25.1.4, E:25.6.4, E:25.6.5, S:7.7.1, S:7.7.2, S:7.7.3
 
-### Discounts and coupons (build)
+### Discounts and coupons (have)
 
 **Intent.** Reward early or bulk buyers and partners without manual refunds.
 
@@ -332,7 +332,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:5.4.2, E:6.6.1, E:6.6.3, E:6.6.4, S:16.8.1, S:16.8.2, S:16.8.3, S:16.8.4, S:16.8.5, S:16.9.1, S:16.7.1, S:16.7.2, S:16.7.3, S:16.7.4
 
-### Private events, invitations and access requests (build)
+### Private events, invitations and access requests (partial)
 
 **Intent.** Invite-only events stay invite-only and visitors can still ask to join.
 
@@ -348,7 +348,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:8.3.1, E:8.6.2, E:8.6.3, E:8.6.4, E:8.7.1, E:8.7.2, E:8.7.3, E:12.2.3, S:7.5.1, S:7.6.1, S:10.1.1, S:10.1.2, S:10.2.1
 
-### Attendees to contacts (build)
+### Attendees to contacts (partial)
 
 **Intent.** Today's attendees become tomorrow's audience.
 
@@ -356,7 +356,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:8.9.1, E:8.9.2
 
-### Cancellation and refunds (build)
+### Cancellation and refunds (have)
 
 **Intent.** Cancel and refund correctly, with the reason on record.
 
@@ -364,7 +364,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:8.10.1, E:8.10.2, E:8.10.3, E:8.11.1, E:8.11.2, E:8.11.3, E:8.11.4, E:11.2.2, E:11.2.3, E:12.2.5
 
-### Donations (build)
+### Donations (partial)
 
 **Intent.** Gifts are tracked apart from tickets.
 
@@ -372,7 +372,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:8.12.1, E:8.12.2
 
-### Orders, invoices and tax details (build)
+### Orders, invoices and tax details (have)
 
 **Intent.** One order can hold several tickets and has its own payment life.
 
@@ -380,7 +380,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:9.3.1, E:9.3.2, E:9.3.4, E:9.3.6, E:9.4.1, E:9.4.2, E:9.4.3, E:9.4.4, E:9.4.5, E:9.5.1, E:9.5.2, E:9.5.3, E:22.2.9, E:24.5.1, E:24.5.2, E:24.5.3
 
-### Pending and offline payments (build)
+### Pending and offline payments (have)
 
 **Intent.** Money promised offline is confirmed before a ticket is issued.
 
@@ -388,7 +388,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:9.7.1, E:9.7.2, E:9.7.3, E:9.7.5, E:12.2.2, E:22.2.10, E:22.2.11, E:9.8.1, E:9.8.2, E:9.9.1, E:9.9.2
 
-### Issue tickets by hand (partial)
+### Issue tickets by hand (have)
 
 **Intent.** Staff can register people who did not use the public page.
 
@@ -404,7 +404,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:10.3.1, E:10.3.2, E:10.3.4, E:22.2.12, S:11.9.1, S:11.9.2, S:11.9.3, S:13.1.1, S:13.1.2, S:13.1.3, S:13.1.4, S:13.1.5, S:13.2.1, S:13.2.2, S:13.3.1, S:13.6.1, S:13.6.3, S:13.7.1, S:13.7.2, S:13.7.3, S:13.4.1, S:13.4.2, S:13.4.3, S:13.5.1, S:13.5.2
 
-### Ask the organiser (build)
+### Ask the organiser (have)
 
 **Intent.** Visitors get answers, and the organiser sees every question in one place.
 
@@ -484,7 +484,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:6.1.1, S:6.1.2, S:6.1.3, S:6.1.4
 
-### Event reports (build)
+### Event reports (partial)
 
 **Intent.** Compare sales, attendance and money received.
 
