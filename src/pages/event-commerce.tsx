@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, XAxis, YAxis } from 'recharts';
-import { Download, Mail, MessageSquare, Plus, Receipt as ReceiptIcon, Search, ShieldCheck, Tag, Ticket, Upload, UserPlus, Users } from 'lucide-react';
+import { Circle, CircleCheck, Download, Mail, MessageSquare, Plus, Receipt as ReceiptIcon, Search, ShieldCheck, Tag, Ticket, Upload, UserPlus, Users } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { download, readSheet, toCsv } from '@/lib/csv';
@@ -55,7 +55,7 @@ const SearchBox = ({ q, setQ, label }: { q: string; setQ: (v: string) => void; l
 
 // ---------------------------------------------------------------------------------------------- overview
 
-type Overview = {
+type Overview = { checklist?: { key: string; label: string; done: boolean; tab: string | null }[]; days?: number | null;
   registered: number; checked_in: number; gross: number; refunds: number; net: number; discounts: number; completed: number; incomplete: number; offline: number; cancelled: number;
   open_questions: number; access_requests: number; visits: number; daily: { day: string; n: number }[]; sources: { source: string; orders: number; revenue: number }[];
   tickets: { id: string; name: string; price: number; kind: string; capacity: number | null; taken: number; left: number | null; state: string }[];
@@ -79,6 +79,12 @@ export function EventOverview({ id, go }: { id: string; go: (tab: string) => voi
     <div className="flex flex-col gap-4">
       {todo.length > 0 && <Alert><AlertTitle>Needs attention</AlertTitle><AlertDescription className="flex flex-wrap gap-2">
         {todo.map(([t, tab]) => <Button key={tab} variant="link" className="h-auto p-0" onClick={() => go(tab)}>{t}</Button>)}</AlertDescription></Alert>}
+      {o.checklist && o.checklist.some(c => !c.done) && <Card className="gap-2 py-4"><CardHeader className="px-4"><CardTitle className="text-base">Getting ready</CardTitle>
+        <CardDescription>{o.checklist.filter(c => c.done).length} of {o.checklist.length} done{o.days != null && o.days >= 0 ? `, ${o.days === 0 ? 'the event is today' : `${plural(o.days, 'day')} to go`}` : ''}</CardDescription></CardHeader>
+        <CardContent className="flex flex-col gap-1 px-4">{o.checklist.map(c => (
+          <div key={c.key} className="flex items-center gap-2 text-sm">{c.done ? <CircleCheck className="size-4" aria-label="Done" /> : <Circle className="size-4 text-muted-foreground" aria-label="To do" />}
+            {c.tab && !c.done ? <Button variant="link" className="h-auto p-0 font-normal" onClick={() => go(c.tab!)}>{c.label}</Button> : <span className={c.done ? 'text-muted-foreground' : ''}>{c.label}</span>}</div>
+        ))}</CardContent></Card>}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tiles.map(([k, v, tab]) => (
           <Card key={k} className={`gap-1 py-4 ${tab ? 'cursor-pointer hover:bg-muted/40' : ''}`} onClick={tab ? () => go(tab) : undefined}>

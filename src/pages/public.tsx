@@ -27,6 +27,7 @@ import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { MonthGrid, monthLabel, shiftMonth, todayIst, type DayEntry } from '@/components/app/month-grid';
 import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
+import { PublicSchedule } from '@/components/app/event-schedule';
 import { AccessGate, EventActions, EventCheckout, MyEventOrders, type CheckoutEvent } from '@/components/app/event-checkout';
 
 type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support' | 'calendar'; me: Me | null; id?: string; catalogKey?: string };
@@ -356,6 +357,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
     <Block title="Agenda" text={e.agenda} />
     <Block title="Speakers and mentors" text={e.speakers} />
     <Block title="Additional details" text={e.details} />
+    <PublicSchedule eventId={id} me={me} />
     {e.videos.length > 0 && <section className="space-y-1.5"><h2 className="text-base font-semibold">Videos</h2>
       <ul className="flex flex-col gap-1">{e.videos.map((v, i) => <li key={v}><a className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline" href={v} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" /> Video {i + 1}</a></li>)}</ul></section>}
     {e.organiser && <section className="space-y-1.5"><h2 className="text-base font-semibold">Contact the organiser</h2>

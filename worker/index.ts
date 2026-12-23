@@ -14,6 +14,7 @@ import { publicSupport } from './tools';
 import './mentoring';
 import './learning';
 import { publicAsk } from './commerce';
+import { personalIcal, processEventMessages, publicIcal, publicPersonPhoto, publicSchedule } from './agenda';
 import { publicCalendar } from './setup';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
@@ -69,11 +70,18 @@ async function api(env: Env, req: Request, path: string) {
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.
-  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner)?$/);
+  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner|\/schedule|\/ical|\/person\/[0-9a-f-]{36})?$/);
   if (form || event) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
-    if (event && req.method === 'GET') return event[2] ? publicBanner(env, event[1]) : publicEvent(env, event[1], await currentUser(env, req));
+    if (event && req.method === 'GET') {
+      const part = event[2] ?? '';
+      if (part === '/banner') return publicBanner(env, event[1]);
+      if (part === '/schedule') return publicSchedule(env, event[1], await currentUser(env, req));
+      if (part === '/ical') return publicIcal(env, event[1]);
+      if (part.startsWith('/person/')) return publicPersonPhoto(env, event[1], part.slice(8));
+      return publicEvent(env, event[1], await currentUser(env, req));
+    }
     const who = await currentUser(env, req);
     if (form && !form[2] && req.method === 'GET') {
       const f = await env.DB.prepare("SELECT space_id FROM forms WHERE id = ? AND type = 'application'").bind(form[1]).first<any>();
@@ -130,6 +138,7 @@ export default {
       if (path.startsWith('/u/')) return secure(await handleUnsubscribe(env, req, path));
       if (path.startsWith('/m/') && req.method === 'GET') return secure(await handleTracking(env, req, path));
       if (path === '/pay/return' && req.method === 'GET') return secure(await paymentReturn(env, req));
+      if (path.startsWith('/cal/') && req.method === 'GET') return secure(await personalIcal(env, path));
       if (path.startsWith('/auth/')) {
         if (req.method === 'POST' && !sameOrigin(req)) throw new HttpError(403, 'Request blocked');
         if (req.method === 'POST' && env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success)
@@ -151,6 +160,7 @@ export default {
   async scheduled(_: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(processCampaigns(env));
     ctx.waitUntil(processAnnouncements(env));
+    ctx.waitUntil(processEventMessages(env).catch(e => console.error('event messages failed', String(e?.message))));
     ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', String(e?.message), e)));
   },
 } satisfies ExportedHandler<Env>;

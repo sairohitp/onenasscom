@@ -18,12 +18,11 @@ import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
@@ -31,6 +30,7 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { DateTile } from '@/components/app/date-tile';
+import { EventAgenda, EventBadges, EventFeedback, EventMessages, EventPeople, EventProposals } from './event-agenda';
 import { EventAccess, EventActivity, EventAttendees, EventDiscounts, EventOrders, EventOverview, EventQuestions, type Reg } from './event-commerce';
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
@@ -42,6 +42,7 @@ type Ev = {
   organiser_name: string; organiser_email: string; organiser_phone: string; timezone: string; registration: string; external_url: string; requires_approval: number; awaiting?: number;
   event_type: string; visibility: string; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
   seo_title: string; seo_description: string; seo_keywords: string; videos: string; max_per_order: number; gst_number: string; pan: string; visits: number;
+  schedule_public: number; allow_overlap: number; schedule_frozen: number; cfp_open: number; cfp_deadline: string | null; cfp_guidelines: string; feedback_open: number; badge_layout: string;
 };
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
@@ -301,6 +302,14 @@ function EventDialog({ open, onClose, onSaved }: { open: boolean; onClose: () =>
 
 // ---------------------------------------------------------------------------------------------- one event
 
+// The workspace menu, grouped in the order organisers work: set up, sell, run the day, follow up.
+const WORKSPACE: [string, [string, string][]][] = [
+  ['Plan', [['overview', 'Overview'], ['details', 'Details'], ['agenda', 'Agenda'], ['people', 'Speakers and sponsors'], ['proposals', 'Proposals']]],
+  ['Sell', [['tickets', 'Tickets'], ['discounts', 'Discounts'], ['access', 'Access'], ['orders', 'Orders']]],
+  ['Run', [['attendees', 'Attendees'], ['checkin', 'Check-in'], ['badges', 'Badges'], ['messages', 'Messages'], ['questions', 'Questions']]],
+  ['Review', [['feedback', 'Feedback'], ['activity', 'Activity']]],
+];
+
 function EventPage({ id }: { id: string }) {
   const { me } = useApp();
   const { query } = useLocation();
@@ -328,22 +337,34 @@ function EventPage({ id }: { id: string }) {
           {admin && e.status === 'published' && <Button variant="outline" onClick={() => setStatus('closed')}>Close registrations</Button>}
           {admin && e.status === 'closed' && <Button variant="outline" onClick={() => setStatus('published')}>Reopen</Button>}
         </>} />
-      <Tabs value={tab} onValueChange={go} className="gap-4">
-        <div className="-mx-1 overflow-x-auto px-1"><TabsList>
-          {([['overview', 'Overview'], ['orders', 'Orders'], ['attendees', 'Attendees'], ['checkin', 'Check-in'], ['tickets', 'Tickets'], ['discounts', 'Discounts'], ['questions', 'Questions'],
-            ['access', 'Access'], ['details', 'Details'], ['activity', 'Activity']] as const).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
-        </TabsList></div>
-        <TabsContent value="overview"><EventOverview key={d.registrations.length} id={id} go={go} /></TabsContent>
-        <TabsContent value="orders"><EventOrders event={e} admin={admin} onChanged={load} /></TabsContent>
-        <TabsContent value="attendees"><EventAttendees event={e} tickets={d.tickets} registrations={d.registrations} admin={admin} onChanged={load} /></TabsContent>
-        <TabsContent value="checkin"><CheckIn id={id} onChanged={load} /></TabsContent>
-        <TabsContent value="tickets"><Tickets key={d.tickets.map(t => t.id).join()} d={d} admin={admin} onSaved={load} /></TabsContent>
-        <TabsContent value="discounts"><EventDiscounts id={id} admin={admin} /></TabsContent>
-        <TabsContent value="questions"><EventQuestions id={id} admin={admin} onRefund={load} /></TabsContent>
-        <TabsContent value="access"><EventAccess event={e} admin={admin} /></TabsContent>
-        <TabsContent value="details"><Details key={e.id + e.status} e={e} admin={admin} onSaved={load} /></TabsContent>
-        <TabsContent value="activity"><EventActivity key={String(d.registrations.length) + e.status} id={id} /></TabsContent>
-      </Tabs>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <Select value={tab} onValueChange={go}><SelectTrigger aria-label="Section" className="w-full lg:hidden"><SelectValue /></SelectTrigger>
+          <SelectContent>{WORKSPACE.map(([g, items]) => <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>{items.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectGroup>)}</SelectContent></Select>
+        <nav aria-label="Event sections" className="hidden w-48 shrink-0 flex-col gap-3 lg:sticky lg:top-16 lg:flex">
+          {WORKSPACE.map(([g, items]) => (
+            <div key={g} className="flex flex-col gap-0.5"><p className="px-2 pb-1 text-xs text-muted-foreground">{g}</p>
+              {items.map(([k, l]) => <Button key={k} variant="ghost" size="sm" aria-current={tab === k ? 'page' : undefined} className={`justify-start ${tab === k ? 'bg-muted font-medium' : 'font-normal'}`} onClick={() => go(k)}>{l}</Button>)}</div>
+          ))}
+        </nav>
+        <div className="min-w-0 flex-1">
+          {tab === 'overview' && <EventOverview key={d.registrations.length} id={id} go={go} />}
+          {tab === 'orders' && <EventOrders event={e} admin={admin} onChanged={load} />}
+          {tab === 'attendees' && <EventAttendees event={e} tickets={d.tickets} registrations={d.registrations} admin={admin} onChanged={load} />}
+          {tab === 'checkin' && <CheckIn id={id} onChanged={load} />}
+          {tab === 'tickets' && <Tickets key={d.tickets.map(t => t.id).join()} d={d} admin={admin} onSaved={load} />}
+          {tab === 'discounts' && <EventDiscounts id={id} admin={admin} />}
+          {tab === 'questions' && <EventQuestions id={id} admin={admin} onRefund={load} />}
+          {tab === 'access' && <EventAccess event={e} admin={admin} />}
+          {tab === 'details' && <Details key={e.id + e.status} e={e} admin={admin} onSaved={load} />}
+          {tab === 'activity' && <EventActivity key={String(d.registrations.length) + e.status} id={id} />}
+          {tab === 'agenda' && <EventAgenda e={e} admin={admin} onChanged={load} />}
+          {tab === 'people' && <EventPeople e={e} admin={admin} />}
+          {tab === 'proposals' && <EventProposals e={e} admin={admin} onChanged={load} />}
+          {tab === 'feedback' && <EventFeedback e={e} admin={admin} onChanged={load} />}
+          {tab === 'badges' && <EventBadges e={e} admin={admin} onChanged={load} />}
+          {tab === 'messages' && <EventMessages e={e} admin={admin} tickets={d.tickets} />}
+        </div>
+      </div>
     </Page>
   );
 }

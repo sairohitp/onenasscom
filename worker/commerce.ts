@@ -588,7 +588,17 @@ on('GET', '/api/events/:id/overview', async ({ env, user, params: [id] }) => {
     WHERE event_id = ? AND status IN ('confirmed','checked_in') GROUP BY day ORDER BY day DESC LIMIT 60`).bind(id).all<any>();
   const { results: sources } = await env.DB.prepare(`SELECT CASE WHEN utm_source = '' THEN 'Direct' ELSE utm_source END AS source, COUNT(*) AS orders, COALESCE(SUM(total),0) AS revenue FROM orders
     WHERE event_id = ? AND status = 'completed' GROUP BY source ORDER BY orders DESC LIMIT 20`).bind(id).all();
-  return json({ ...sums, net: sums.gross - sums.refunds, visits: e.visits, tickets, daily: daily.reverse(), sources });
+  const sessions = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_sessions WHERE event_id = ? AND status != 'cancelled'").bind(id).first<any>()).n;
+  // The setup checklist: what an organiser does between an empty event and a live one.
+  const checklist = [
+    { key: 'details', label: 'Add the date, place and description', done: !!(e.starts_at && e.description && (e.venue || e.mode === 'online')), tab: 'details' },
+    { key: 'banner', label: 'Upload a banner', done: !!e.banner_file, tab: 'details' },
+    { key: 'tickets', label: 'Set up tickets', done: e.registration === 'external' ? !!e.external_url : tickets.some(t => t.state !== 'off'), tab: e.registration === 'external' ? 'details' : 'tickets' },
+    { key: 'agenda', label: 'Build the agenda', done: sessions > 0, tab: 'agenda' },
+    { key: 'publish', label: 'Open registrations', done: e.status !== 'draft', tab: null },
+  ];
+  const days = e.starts_at ? Math.ceil((Date.parse(e.starts_at.slice(0, 10)) - Date.parse(nowIn(e.timezone).slice(0, 10))) / 86_400_000) : null;
+  return json({ ...sums, net: sums.gross - sums.refunds, visits: e.visits, tickets, daily: daily.reverse(), sources, checklist, days });
 });
 
 on('GET', '/api/events/:id/activity', async ({ env, user, params: [id] }) => {

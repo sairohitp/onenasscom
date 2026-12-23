@@ -2585,7 +2585,7 @@
   "title": "Event messages and automatic mails",
   "intent": "Reach the right participants at the right time, with approval where needed.",
   "how": "Send to all or selected attendees or one of nine audiences with live counts; send test copy; schedule for later; subject starts with event and session; automatic welcome invite with set-password link, daily personal agenda, survey reminder at most once, ticket confirmation; reply address applies everywhere; speaker drafts wait for admin approval; log of sent and scheduled mails with edit, reschedule and delete.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:10.3.1",
@@ -2815,7 +2815,7 @@
   "title": "Sessions and schedule",
   "intent": "The agenda is the backbone that every other part refers to.",
   "how": "Sessions with title, start, end (default 15 minutes after start), type colour, venue, capacity and people; draft sessions stay off the public site; secret sessions hidden; seven sort orders and search; bulk actions; spreadsheet import adds and updates; session panel with capacity, waitlist and attached people; removing a person keeps the person.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:11.1.1",
@@ -2940,7 +2940,7 @@
   "title": "Venues, free rooms and conflicts",
   "intent": "No room or speaker is double booked by accident.",
   "how": "Venues with address, map and session count; sessions without venue go to TBA; free venues for a date range; venue and speaker conflicts listed but publishing still allowed; venue QR codes for self check-in.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:11.10.1",
@@ -3000,7 +3000,7 @@
   "title": "Speakers, sponsors, exhibitors and artists",
   "intent": "One person record serves the agenda, directories, messages and badges.",
   "how": "Speaker library reused across events with required name, image, email, bio and positions; featured speakers; initials when no photo; sponsors in eight renamable levels with logo sizes; exhibitors apart from sponsors; artists apart from speakers; add any kind from one panel with name only; spreadsheet import and update; admins invited by email; profile panel with sessions, check-ins and contacts; role change moves lists; tags.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:6.6.2",
@@ -3195,7 +3195,7 @@
   "title": "Capacity and waitlists",
   "intent": "Full sessions fill fairly and people know where they stand.",
   "how": "Capacity per session with places taken; limited places noted at 75%; waitlist when full with an editable message; custom status labels.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:11.6.4",
@@ -3275,7 +3275,7 @@
   "title": "Badges",
   "intent": "Printed badges that identify each participant.",
   "how": "Badge templates gallery; editor for front and back with live preview; QR code identifying the participant; print from the browser.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:8.1.1",
@@ -3315,7 +3315,7 @@
   "title": "Session and event feedback",
   "intent": "Learn what worked from the people who were there.",
   "how": "One session form for all sessions and a separate event form; offered per session on the public site; responses listed; reminder settings; placeholders replaced with session data; builder to add, change and remove questions with a default introduction.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "S:14.1.1",
@@ -3375,7 +3375,7 @@
   "title": "Call for proposals",
   "intent": "Gather and score talk proposals, then turn the best into sessions.",
   "how": "Proposal form; reviewers score proposals; confirming a speaker adds the speaker and session to the schedule.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "S:6.1.1",

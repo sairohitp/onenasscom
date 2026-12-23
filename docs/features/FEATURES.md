@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 32 | 207 |
-| partial | 36 | 402 |
-| build | 46 | 393 |
+| have | 33 | 211 |
+| partial | 43 | 520 |
+| build | 38 | 271 |
 | na | 4 | 52 |
 
 ## Shell
@@ -396,7 +396,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:10.2.1, E:10.2.2, E:10.2.3, E:10.2.4
 
-### Event messages and automatic mails (build)
+### Event messages and automatic mails (partial)
 
 **Intent.** Reach the right participants at the right time, with approval where needed.
 
@@ -420,7 +420,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:7.2.1, E:7.2.2, E:7.2.3, E:7.2.5, E:12.2.6, E:22.2.3, E:23.7.6, S:17.5.4, S:17.12.1
 
-### Sessions and schedule (build)
+### Sessions and schedule (partial)
 
 **Intent.** The agenda is the backbone that every other part refers to.
 
@@ -428,7 +428,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:11.1.1, S:11.1.2, S:11.1.3, S:11.1.4, S:11.1.5, S:11.2.1, S:11.2.2, S:11.3.1, S:11.4.1, S:11.4.2, S:11.4.3, S:11.4.4, S:11.4.6, S:11.4.7, S:11.4.8, S:11.6.1, S:11.6.2, S:11.6.3, S:11.7.1, S:20.6.2, S:20.6.3, S:11.5.1, S:11.5.2
 
-### Venues, free rooms and conflicts (build)
+### Venues, free rooms and conflicts (partial)
 
 **Intent.** No room or speaker is double booked by accident.
 
@@ -436,7 +436,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:11.10.1, S:11.10.2, S:11.10.3, S:11.13.1, S:11.14.1, S:11.14.2, S:11.14.3, S:11.11.1, S:11.11.2, S:11.12.1
 
-### Speakers, sponsors, exhibitors and artists (build)
+### Speakers, sponsors, exhibitors and artists (partial)
 
 **Intent.** One person record serves the agenda, directories, messages and badges.
 
@@ -444,7 +444,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:6.6.2, E:19.2.1, E:19.2.2, E:19.3.1, E:19.3.2, E:19.3.3, E:19.3.4, E:19.3.5, S:9.1.1, S:9.1.2, S:9.1.3, S:9.1.4, S:9.1.5, S:9.3.1, S:9.3.2, S:9.3.3, S:9.3.4, S:9.3.5, S:9.4.1, S:9.4.2, S:9.5.1, S:9.5.2, S:9.5.4, S:9.5.5, S:9.5.6, S:9.6.1, S:9.6.2, S:9.7.1, S:9.8.1, S:9.8.2, S:9.8.3, S:9.9.1, S:9.9.2, S:9.10.1, S:9.12.1, S:9.2.1, S:9.2.2
 
-### Capacity and waitlists (build)
+### Capacity and waitlists (partial)
 
 **Intent.** Full sessions fill fairly and people know where they stand.
 
@@ -460,7 +460,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:11.8.1, S:12.1.1, S:12.1.2, S:12.1.3, S:12.1.4
 
-### Badges (build)
+### Badges (partial)
 
 **Intent.** Printed badges that identify each participant.
 
@@ -468,7 +468,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:8.1.1, S:8.1.2, S:8.2.1, S:8.2.2, S:8.2.3, S:8.2.4
 
-### Session and event feedback (build)
+### Session and event feedback (partial)
 
 **Intent.** Learn what worked from the people who were there.
 
@@ -476,7 +476,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:14.1.1, S:14.1.2, S:14.1.3, S:14.2.1, S:14.3.1, S:14.4.1, S:14.4.2, S:14.4.3, S:14.4.4, S:14.4.5
 
-### Call for proposals (build)
+### Call for proposals (have)
 
 **Intent.** Gather and score talk proposals, then turn the best into sessions.
 
