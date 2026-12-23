@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Building2, Plus, Trash2 } from 'lucide-react';
+import { Building2, ListPlus, Plus, Trash2, X } from 'lucide-react';
 import { post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
@@ -21,6 +21,7 @@ import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { EntityLink, StaffPicker } from '@/components/app/fields';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { EngagementsDialog } from '@/components/app/engagements';
+import { ListPicker } from '@/components/app/org-intel';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { RecycleBin } from '@/components/app/recycle-bin';
 
@@ -41,7 +42,7 @@ export default function Organizations() {
   const tab = (query.get('tab') as Tab) in TABS ? query.get('tab') as Tab : 'startups';
   const [q, setQ] = useState(query.get('q') ?? '');
   const dq = useDebounced(q);
-  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status');
+  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status'), sector = query.get('sector');
   const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
   const [engaged, setEngaged] = useState<OrgRow | null>(null);
   const teams = useTeams(), staff = useStaff();
@@ -53,6 +54,7 @@ export default function Organizations() {
   if (dq) params.set('q', dq);
   if (team) params.set('team', team);
   if (spoc) params.set('spoc', spoc);
+  if (sector) params.set('sector', sector);
   if (status && tab === 'corporates') params.set('partner_status', status);
   if (sorting[0]?.id === 'updated_at') params.set('sort', 'updated');
   const source = useCursor<OrgRow>(`/api/organizations?${params}`);
@@ -90,7 +92,7 @@ export default function Organizations() {
     return cols;
   }, [tab]);
 
-  const filtered = !!(team || spoc || status);
+  const filtered = !!(team || spoc || status || sector);
   return (
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
@@ -106,9 +108,15 @@ export default function Organizations() {
           <FacetFilter title="Team" value={team} onChange={v => setQuery({ team: v })} options={teams.map(t => ({ value: t.id, label: t.name, count: t.organizations }))} />
           <FacetFilter title="SPOC" value={spoc} onChange={v => setQuery({ spoc: v })} options={staff.map(s => ({ value: s.id, label: s.full_name }))} />
           {tab === 'corporates' && <FacetFilter title="Partner status" value={status} onChange={v => setQuery({ status: v })} options={Object.entries(PARTNER_STATUS).map(([value, label]) => ({ value, label }))} />}
-          <ResetFilters show={filtered} onClick={() => setQuery({ team: null, spoc: null, status: null })} />
+          {sector && <Button variant="secondary" size="sm" onClick={() => setQuery({ sector: null })}>Sector: {sector} <X /></Button>}
+          <ResetFilters show={filtered} onClick={() => setQuery({ team: null, spoc: null, status: null, sector: null })} />
         </>}
         onOpen={o => navigate(`/organizations/${o.id}`)}
+        selectable
+        bulk={(ids, clear) => <>
+          <ListPicker orgIds={ids} onDone={clear} trigger={<Button size="sm" variant="outline"><ListPlus /> Add to list</Button>} />
+          <Button size="sm" variant="outline" disabled={ids.length < 2} onClick={() => navigate(`/directory/compare?ids=${ids.slice(0, 10).join(',')}`)}>Compare{ids.length > 10 ? ' first 10' : ''}</Button>
+        </>}
         rowMenu={o => <>
           <ContextMenuItem onSelect={() => navigate(`/organizations/${o.id}`)}>Open profile</ContextMenuItem>
           <ContextMenuItem onSelect={() => navigate(`/organizations/${o.id}?tab=people`)}>People</ContextMenuItem>

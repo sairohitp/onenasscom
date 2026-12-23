@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Clamp } from '@/components/app/data-table';
 import { DirectoryPicker, EntityLink, MultiChoice, StaffPicker } from '@/components/app/fields';
 import { EngagementsDialog } from '@/components/app/engagements';
+import { FundingCard, NotesPanel, ProfileActions, ProfileSheet, RelationshipCard, useIntel, ViewedBy } from '@/components/app/org-intel';
 import { Activity, Prop, useRecord, type HistoryRow } from '@/components/app/profile';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
@@ -36,13 +37,14 @@ type Detail = {
   history: HistoryRow[];
 };
 const NONE = '__none';
-const LABELS: Record<string, string> = { name: 'name', legal_name: 'legal name', team_id: 'team', spoc_id: 'SPOC', parent_id: 'group entity', partner_status: 'partner status' };
+const LABELS: Record<string, string> = { 'funding round': 'funding round', 'pipeline stage': 'pipeline stage', membership: 'membership', name: 'name', legal_name: 'legal name', team_id: 'team', spoc_id: 'SPOC', parent_id: 'group entity', partner_status: 'partner status' };
 
 export default function Organization({ id }: { id: string }) {
   const { me, boot } = useApp();
   const { query } = useLocation();
   const { d, err, load, save } = useRecord<Detail>(`/api/organizations/${id}`, x => x.organization.updated_at);
   const teams = useTeams(), staff = useStaff();
+  const { intel, reload: reloadIntel } = useIntel(id);
   const [engaged, setEngaged] = useState(false);
   const [merging, setMerging] = useState(false);
   const [addPerson, setAddPerson] = useState(false);
@@ -69,6 +71,7 @@ export default function Organization({ id }: { id: string }) {
         title={<span className="flex flex-wrap items-center gap-2">{o.name}{!!o.is_startup && <Badge variant="outline" className="font-normal">Startup</Badge>}{!!o.is_corporate && <Badge variant="outline" className="font-normal">Corporate</Badge>}{o.partner_status && <Badge variant="secondary" className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge>}</span>}
         description={[o.legal_name && o.legal_name !== o.name ? o.legal_name : null, o.sector, [o.city, o.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || undefined}
         actions={<>
+          <ProfileActions id={id} name={o.name} intel={intel} reload={reloadIntel} onPrint={() => window.print()} />
           {web && <Button variant="outline" size="sm" asChild><a href={web} target="_blank" rel="noopener noreferrer"><ExternalLink /> {host(o.website)}</a></Button>}
           <Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button>
           <DropdownMenu>
@@ -95,6 +98,7 @@ export default function Organization({ id }: { id: string }) {
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="people">People <span className="text-muted-foreground tabular-nums">{num(d.people.length)}</span></TabsTrigger>
           <TabsTrigger value="records">Records <span className="text-muted-foreground tabular-nums">{num(d.records.length)}</span></TabsTrigger>
+          <TabsTrigger value="notes">Notes {!!intel?.notes.length && <span className="text-muted-foreground tabular-nums">{num(intel.notes.length)}</span>}</TabsTrigger>
           <TabsTrigger value="group">Group <span className="text-muted-foreground tabular-nums">{num(d.entities.length + (o.parent_id ? 1 : 0))}</span></TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
@@ -149,6 +153,8 @@ export default function Organization({ id }: { id: string }) {
               </CardContent>}
             </Card>
 
+            {intel && <FundingCard orgId={id} rounds={intel.rounds} reload={reloadIntel} />}
+
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Corporate profile</CardTitle>
@@ -173,6 +179,7 @@ export default function Organization({ id }: { id: string }) {
           </div>
 
           <div className="flex min-w-0 flex-col gap-6">
+            {intel && <RelationshipCard intel={intel} />}
             <Card>
               <CardHeader><CardTitle className="text-lg">Key people</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'people' })}>All</Button></CardAction></CardHeader>
               <CardContent><PeopleList people={d.people.slice(0, 5)} /></CardContent>
@@ -195,9 +202,10 @@ export default function Organization({ id }: { id: string }) {
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle className="text-lg">Internal notes</CardTitle><CardDescription>Visible to the Nasscom team only.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Background</CardTitle><CardDescription>Standing context on the record, visible to Nasscom staff. Dated notes go under the Notes tab.</CardDescription></CardHeader>
               <CardContent><Prop label="Notes" value={o.notes} onSave={set('notes')} long /></CardContent>
             </Card>
+            {intel && <ViewedBy intel={intel} />}
           </div>
         </TabsContent>
 
@@ -226,6 +234,10 @@ export default function Organization({ id }: { id: string }) {
           )}
         </TabsContent>
 
+        <TabsContent value="notes" className="mt-4">
+          {intel && <NotesPanel orgId={id} notes={intel.notes} reload={reloadIntel} />}
+        </TabsContent>
+
         <TabsContent value="group" className="mt-4">
           <GroupTab d={d} save={save} />
         </TabsContent>
@@ -239,6 +251,7 @@ export default function Organization({ id }: { id: string }) {
       {merging && <MergeDialog into={id} name={o.name} onClose={() => setMerging(false)} onDone={() => { setMerging(false); load(); }} />}
       <PersonForm open={addPerson} onClose={() => setAddPerson(false)} org={{ id, name: o.name }} onSaved={() => { setAddPerson(false); load(); }} />
       {confirmDialog}
+      <ProfileSheet d={d} intel={intel} />
     </Page>
   );
 }

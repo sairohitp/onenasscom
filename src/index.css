@@ -217,7 +217,7 @@
 /* Badge printing: only the sheet prints, two across and four down on A4. */
 @media print {
   @page { size: A4; margin: 8mm; }
-  body:has(.badge-sheet) * { visibility: hidden; }
-  .badge-sheet, .badge-sheet * { visibility: visible; }
-  .badge-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; }
+  body:has(.badge-sheet) *, body:has(.print-sheet) * { visibility: hidden; }
+  .badge-sheet, .badge-sheet *, .print-sheet, .print-sheet * { visibility: visible; }
+  .badge-sheet, .print-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; }
 }

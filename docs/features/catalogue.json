@@ -4185,7 +4185,7 @@
   "title": "Profile actions",
   "intent": "Colleagues share what they know and keep records current.",
   "how": "Profile visits recorded and shown to colleagues, with notice to the visitor; request a data update; suggest an edit; ask a question answered from the profile; download the profile; helpful feedback per section; claim a profile by founders after review; add to the CRM pipeline; add to a list.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:8.13.1",
@@ -4245,7 +4245,7 @@
   "title": "Sectors and coverage",
   "intent": "Explore by theme, not only by record type.",
   "how": "Coverage areas in named groups that fold; feed search; opening a feed limits every list to it; sectors ranked by funding amount and rounds for a period; one sector across up to three geographies; market maps with last update month; requests for new coverage.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:9.7.1",
@@ -4310,7 +4310,7 @@
   "title": "Custom lists and boards",
   "intent": "Collect organisations for a purpose and be told when new ones match.",
   "how": "Lists of up to 1,000 records with a required name; share within Nasscom with edit rights chosen by the owner; sourcing boards built in three steps with several mandates; email alert and Home card when a new organisation matches; history of alerts; follow an organisation and get its updates; portfolio tracker.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:8.14.7",
@@ -4390,7 +4390,7 @@
   "title": "Compare",
   "intent": "Put organisations side by side on the measures that matter.",
   "how": "Compare up to ten organisations or legal entities on chosen metrics.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:12.11.1",
@@ -4415,7 +4415,7 @@
   "title": "Relationship pipeline (CRM)",
   "intent": "Track every partner, member or investor conversation through stages.",
   "how": "Several named pipelines, one default; Kanban and table views; Create disabled until named; add an organisation from its profile.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:8.14.6",
@@ -4455,7 +4455,7 @@
   "title": "Notes",
   "intent": "Knowledge about an organisation stays with the organisation.",
   "how": "Notes on any organisation, private or shared with colleagues.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:12.12.7",
@@ -4475,7 +4475,7 @@
   "title": "Research requests and newsletters",
   "intent": "Ask the research team and receive curated digests.",
   "how": "Research queries with attachments up to 25 MB passed to the research desk with average turnaround; list of my requests with status; newsletters by geography, practice, technology and feed; next-round investor suggestions.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:12.12.5",
@@ -4515,7 +4515,7 @@
   "title": "Partners",
   "intent": "Organisations that co-host events and groups are reported on their own.",
   "how": "Partner list with name, email, mobile, website; edit; delete with confirmation; partner group and partner events reports as CSV and PDF.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:17.2.1",
@@ -4570,7 +4570,7 @@
   "title": "Membership",
   "intent": "Nasscom members, their plans and renewals in one place.",
   "how": "Membership plans per group; members listed as active, in grace period or expired; membership requests; email members; joined, renewed and expired report; group events listed; tour while empty.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:21.2.1",
@@ -4620,7 +4620,7 @@
   "title": "Money display",
   "intent": "Amounts read correctly to every audience.",
   "how": "Currency switch restating amounts in USD, INR, GBP, EUR or SGD; Indian number units (lakh, crore) for INR; estimated values marked.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "T:6.11.10",

@@ -23,6 +23,7 @@ const Organization = lazy(() => import('@/pages/organization'));
 const People = lazy(() => import('@/pages/people'));
 const Person = lazy(() => import('@/pages/person'));
 const Teams = lazy(() => import('@/pages/teams'));
+const DirectoryIntel = lazy(() => import('@/pages/directory-intel'));
 const Programs = lazy(() => import('@/pages/programs'));
 const Campaigns = lazy(() => import('@/pages/campaigns'));
 const Startups = lazy(() => import('@/pages/startups'));
@@ -93,6 +94,7 @@ function App() {
   else if (path === '/people') page = <People />;
   else if ((m = path.match(new RegExp(`^/people/${UUID}$`)))) page = <Person key={m[1]} id={m[1]} />;
   else if (path === '/teams') page = <Teams />;
+  else if (path.startsWith('/directory/')) page = <DirectoryIntel key={path} path={path} />;
   else if (path === '/programs' || path.startsWith('/programs/')) page = <Programs path={path} />;
   else if (path === '/campaigns' || path.startsWith('/campaigns/')) page = <Campaigns path={path} />;
   else if (path === '/startups' || path.startsWith('/startups/')) page = <Startups path={path} />;

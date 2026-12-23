@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import {
-  Bell, BookOpen, GraduationCap, HandCoins, Handshake, Rocket, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, KeyRound, LogOut, Mail, Megaphone,
-  MessageSquareWarning, Pin, Plus, ScrollText, Search, Settings, Gauge, ShieldCheck, Target, Trophy, UserRound, UsersRound,
-} from 'lucide-react';
+import { BadgeCheck, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, KeyRound, Layers, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
 import { initials, ROLE_LABEL } from '@/lib/format';
@@ -62,6 +59,11 @@ function navGroups(admin: boolean): NavGroup[] {
       { label: 'Organizations', to: '/organizations', icon: Building2 },
       { label: 'People', to: '/people', icon: UserRound },
       { label: 'Teams', to: '/teams', icon: UsersRound },
+      { label: 'Lists', to: '/directory/lists', icon: ListChecks },
+      { label: 'Pipeline', to: '/directory/pipeline', icon: KanbanSquare },
+      { label: 'Sectors', to: '/directory/sectors', icon: ChartNoAxesColumn },
+      { label: 'Membership', to: '/directory/membership', icon: BadgeCheck },
+      { label: 'Requests', to: '/directory/requests', icon: MessageSquareMore },
       { label: 'Mailing list', to: '/mail', icon: Mail },
     ] },
     { label: 'Communicate', items: [
@@ -264,7 +266,7 @@ export function CommandPalette() {
   const match = (s: string) => !lq || s.toLowerCase().includes(lq);
   const pages = [
     ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Learning', '/learning', GraduationCap], ['Sessions', '/learning/sessions', GraduationCap], ['Courses', '/learning/courses', GraduationCap], ['Library', '/learning/library', GraduationCap], ['Funding', '/funding', HandCoins],
-    ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Mailing list', '/mail', Mail],
+    ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Lists', '/directory/lists', ListChecks], ['Pipeline', '/directory/pipeline', KanbanSquare], ['Compare organizations', '/directory/compare', Columns3], ['Sectors', '/directory/sectors', ChartNoAxesColumn], ['Membership', '/directory/membership', BadgeCheck], ['Requests', '/directory/requests', MessageSquareMore], ['Mailing list', '/mail', Mail],
     ['Noticeboard', '/noticeboard', Pin], ['Grievances', '/grievances', MessageSquareWarning], ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
     ...(isAdmin(me) ? [['Setup', '/setup', Settings], ['Site settings', '/setup/site', Settings], ['Calendar', '/setup/calendar', CalendarDays], ['Site usage', '/setup/usage', Gauge], ['Login history', '/setup/usage?tab=logins', Gauge], ['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText]] : []),
   ].filter(([l]) => match(l as string)) as [string, string, typeof House][];

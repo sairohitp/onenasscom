@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 33 | 211 |
-| partial | 43 | 520 |
-| build | 38 | 271 |
+| have | 37 | 227 |
+| partial | 49 | 575 |
+| build | 28 | 200 |
 | na | 4 | 52 |
 
 ## Shell
@@ -586,7 +586,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:17.1.3, T:7.17.12, T:7.17.13, T:7.17.15, T:8.11.1, T:8.11.2, T:8.11.3, T:8.11.4, T:8.11.5, T:8.12.1, T:8.12.2, T:8.12.3, T:8.12.4, T:8.12.5, T:8.12.7, T:16.7.1, T:16.7.2, T:16.7.4, T:19.2.13
 
-### Profile actions (build)
+### Profile actions (partial)
 
 **Intent.** Colleagues share what they know and keep records current.
 
@@ -594,7 +594,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:8.13.1, T:8.13.2, T:8.13.3, T:8.14.1, T:8.14.3, T:8.14.4, T:8.14.5, T:16.4.13, T:18.5.5, T:19.2.14
 
-### Sectors and coverage (build)
+### Sectors and coverage (partial)
 
 **Intent.** Explore by theme, not only by record type.
 
@@ -602,7 +602,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:9.7.1, T:9.7.2, T:9.7.3, T:9.7.4, T:9.7.5, T:9.7.6, T:9.7.7, T:9.7.8, T:9.7.9, T:16.4.14, T:19.2.15
 
-### Custom lists and boards (build)
+### Custom lists and boards (partial)
 
 **Intent.** Collect organisations for a purpose and be told when new ones match.
 
@@ -610,7 +610,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:8.14.7, T:12.10.1, T:12.10.2, T:12.10.3, T:12.10.4, T:12.10.5, T:12.10.6, T:12.10.7, T:12.10.8, T:12.10.9, T:12.12.13, T:12.12.14, T:16.4.5, T:19.2.18
 
-### Compare (build)
+### Compare (have)
 
 **Intent.** Put organisations side by side on the measures that matter.
 
@@ -618,7 +618,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:12.11.1, T:12.11.2, T:16.4.6
 
-### Relationship pipeline (CRM) (build)
+### Relationship pipeline (CRM) (have)
 
 **Intent.** Track every partner, member or investor conversation through stages.
 
@@ -626,7 +626,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:8.14.6, T:12.11.3, T:12.11.4, T:12.11.5, T:12.11.6, T:12.11.7
 
-### Notes (build)
+### Notes (have)
 
 **Intent.** Knowledge about an organisation stays with the organisation.
 
@@ -634,7 +634,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:12.12.7, T:12.12.8
 
-### Research requests and newsletters (build)
+### Research requests and newsletters (partial)
 
 **Intent.** Ask the research team and receive curated digests.
 
@@ -642,7 +642,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:12.12.5, T:12.12.6, T:12.12.9, T:12.12.11, T:12.12.15, T:13.5.12
 
-### Partners (build)
+### Partners (partial)
 
 **Intent.** Organisations that co-host events and groups are reported on their own.
 
@@ -650,7 +650,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:17.2.1, E:17.2.2, E:17.3.1, E:17.5.1, E:17.5.2, E:17.5.3, E:17.6.1, E:17.6.2, E:17.6.3
 
-### Membership (build)
+### Membership (partial)
 
 **Intent.** Nasscom members, their plans and renewals in one place.
 
@@ -658,7 +658,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:21.2.1, E:21.2.3, E:21.2.4, E:21.2.5, E:21.2.6, E:21.2.7, E:21.2.8, E:21.2.9
 
-### Money display (build)
+### Money display (have)
 
 **Intent.** Amounts read correctly to every audience.
 

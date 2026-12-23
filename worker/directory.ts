@@ -1,5 +1,6 @@
 import { isStaff, requireAdmin, requireStaff, User } from './access';
 import { nameKey, planRemap } from './dirmove';
+import { mergeIntel, onOrgSaved } from './intel';
 import { KEEP_DAYS, listTrash, toTrash } from './trash';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
@@ -185,6 +186,7 @@ on('POST', '/api/organizations', async ({ env, req, user }) => {
   requireStaff(user);
   const r = await createOrganization(env, user, await body(req));
   if (r.existing) return json({ error: 'An organization with this name already exists', code: 'duplicate', id: r.id }, 409);
+  await onOrgSaved(env, r.id, user, true);
   return json({ id: r.id }, 201, { location: `/api/organizations/${r.id}` });
 });
 
@@ -226,6 +228,7 @@ on('PATCH', '/api/organizations/:id', async ({ env, req, user, params: [id] }) =
       ...sub, ...hist,
     ]);
   } catch (e) { if (isConflict(e)) throw new HttpError(412, STALE_ORG); throw e; }
+  await onOrgSaved(env, id, user, false, hist.length);
   return json({ ok: true, updated_at: t });
 });
 const STALE_ORG = 'Someone else changed this organization. Reload to see their changes.';
@@ -508,6 +511,7 @@ on('POST', '/api/organizations/:id/merge', async ({ env, req, user, params: [int
     q(env, `INSERT OR IGNORE INTO corporate_profiles SELECT ?, global_hq, india_hq, focus, partner_status, partnership_term FROM corporate_profiles WHERE org_id IN (SELECT value FROM json_each(?)) LIMIT 1`, into, F),
     ...(await planRemap(env, { ...pmap, ...omap })),   // people and organisations together, so a record pointing at both is rewritten once
     ...deletePeople(env, pmap),
+    ...mergeIntel(env, into, F),
     q(env, 'DELETE FROM organizations WHERE id IN (SELECT value FROM json_each(?))', F),
     q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', into, user.id, t, 'merged', null, JSON.stringify(rows.filter(r => r.id !== into).map(r => r.name).join(', '))),
   ]);
