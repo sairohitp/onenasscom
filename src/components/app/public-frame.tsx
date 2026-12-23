@@ -52,7 +52,14 @@ export function PublicFrame({ me, children, narrow }: { me: Me | null; children:
           </div>
         </div>
       </header>
-      <main className={`mx-auto flex w-full flex-1 flex-col gap-8 px-4 py-8 md:px-6 md:py-12 ${narrow ? 'max-w-2xl' : 'max-w-6xl'}`}>{children}</main>
+      <main id="main" className={`mx-auto flex w-full flex-1 flex-col gap-8 px-4 py-8 md:px-6 md:py-12 ${narrow ? 'max-w-2xl' : 'max-w-6xl'}`}>{children}</main>
+      <footer className="border-t">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 text-muted-foreground md:px-6">
+          <span>onenasscom</span>
+          <a className="hover:text-foreground hover:underline" href="/support" onClick={go('/support')}>Support</a>
+          <a className="hover:text-foreground hover:underline" href="/explore#calls" onClick={go('/explore#calls')}>Open calls</a>
+        </div>
+      </footer>
     </div>
   );
 }

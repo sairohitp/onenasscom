@@ -18,6 +18,7 @@ import { DateTile } from '@/components/app/date-tile';
 import { DatePicker } from '@/components/app/fields';
 import { Page, useCrumbs } from '@/components/app/shell';
 import { LoadError } from '@/components/app/states';
+import { Noticeboard } from '@/components/app/notices';
 
 type Row = { id: string; title: string; due_date: string | null; space_id: string; stage_name: string | null; priority?: string | null };
 type Actions = { evaluations: { id: string; title: string; space_id: string; space_name: string; stage_name: string | null }[]; requests: number;
@@ -77,6 +78,8 @@ export default function Home() {
       </div>
 
       <QuickTask onAdded={load} />
+
+      <Noticeboard endpoint="/api/notices" />
 
       {err ? <LoadError message={err} retry={load} /> : <>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

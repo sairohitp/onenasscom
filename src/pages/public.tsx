@@ -18,17 +18,22 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { ISSUE } from '@/components/app/tickets';
 import { DateTile } from '@/components/app/date-tile';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
 
-type Props = { page: 'home' | 'catalog' | 'form' | 'event'; me: Me | null; id?: string; catalogKey?: string };
+type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support'; me: Me | null; id?: string; catalogKey?: string };
 
 export default function Public({ page, me, id, catalogKey }: Props) {
   if (page === 'catalog') return <Catalog key={catalogKey} catalogKey={catalogKey!} me={me} />;
   if (page === 'form') return <PublicForm key={id} id={id!} me={me} />;
   if (page === 'event') return <PublicEvent key={id} id={id!} me={me} />;
+  if (page === 'support') return <Support me={me} />;
   return <Home me={me} />;
 }
 
@@ -178,6 +183,47 @@ function Catalog({ catalogKey, me }: { catalogKey: string; me: Me | null }) {
 // ---------------------------------------------------------------------------------------------- form
 
 type PublicFormData = { id: string; title: string; type: string; description: string; questions: Question[]; settings: { login_required: boolean; one_response: boolean; closes_at: string | null }; closed: string; preview: boolean; submitted: number | null };
+
+/** The public support form (FR-GEN-06): anyone can reach the team, signed in or not. */
+function Support({ me }: { me: Me | null }) {
+  const [v, setV] = useState({ name: me?.name ?? '', email: me?.email ?? '', issue_type: 'other', subject: '', body: '', website: '' });
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  useEffect(() => { document.title = 'Support - onenasscom'; }, []);
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    try { await post('/api/public/support', v); setSent(true); } catch (err) { fail(err); }
+    setBusy(false);
+  };
+  return (
+    <PublicFrame me={me} narrow>
+      <div className="flex flex-col gap-1"><h1 className="text-2xl font-semibold tracking-tight">Support</h1>
+        <p className="text-muted-foreground">Report a problem, raise a grievance or ask the nasscom team a question. The team replies by email.</p></div>
+      {sent ? (
+        <Alert><AlertTitle>Your request is with the team</AlertTitle><AlertDescription>
+          A reply will come to {v.email}.{me ? ' You can also follow your requests from the portal.' : ''}
+          <Button variant="outline" size="sm" className="mt-2" onClick={() => { setSent(false); setV({ ...v, subject: '', body: '' }); }}>Send another request</Button>
+        </AlertDescription></Alert>
+      ) : (
+        <form onSubmit={send} className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field><FieldLabel htmlFor="sp-n">Your name</FieldLabel><Input id="sp-n" required autoComplete="name" maxLength={120} value={v.name} onChange={e => setV({ ...v, name: e.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="sp-e">Email</FieldLabel><Input id="sp-e" required type="email" autoComplete="email" maxLength={200} value={v.email} onChange={e => setV({ ...v, email: e.target.value })} /></Field>
+          </div>
+          <Field><FieldLabel htmlFor="sp-i">What is it about?</FieldLabel>
+            <Select value={v.issue_type} onValueChange={issue_type => setV({ ...v, issue_type })}><SelectTrigger id="sp-i" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>{Object.entries(ISSUE).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
+          <Field><FieldLabel htmlFor="sp-s">Subject</FieldLabel><Input id="sp-s" required maxLength={200} value={v.subject} onChange={e => setV({ ...v, subject: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="sp-b">Describe the issue</FieldLabel><Textarea id="sp-b" required rows={6} maxLength={5000} value={v.body} onChange={e => setV({ ...v, body: e.target.value })} /></Field>
+          <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
+            <label htmlFor="sp-w">Leave this empty</label><input id="sp-w" tabIndex={-1} autoComplete="off" value={v.website} onChange={e => setV({ ...v, website: e.target.value })} />
+          </div>
+          <Button type="submit" className="self-start" disabled={busy || !v.name.trim() || !v.email.trim() || !v.subject.trim() || !v.body.trim()}>{busy && <Spinner />} Send request</Button>
+        </form>
+      )}
+    </PublicFrame>
+  );
+}
 
 function PublicForm({ id, me }: { id: string; me: Me | null }) {
   const [f, setF] = useState<PublicFormData | null>(null);

@@ -23,6 +23,8 @@ import { PublicFrame } from '@/components/app/public-frame';
 import { SignIn } from '@/pages/login';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } from '@/components/app/startups';
+import { Noticeboard } from '@/components/app/notices';
+import { NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
 
 type Props = { page: 'portal' | 'apply'; me: Me | null; programKey?: string };
@@ -77,6 +79,7 @@ function MyApplications({ me }: { me: Me }) {
   useEffect(() => { load(); document.title = 'My applications - onenasscom'; }, []);
   return (
     <PublicFrame me={me} narrow>
+      <Noticeboard endpoint="/api/portal/notices" />
       <MyStartups />
       <MyMentoring />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
@@ -121,6 +124,7 @@ function MyApplications({ me }: { me: Me }) {
       })}
       {asking && <AskEdit app={asking} onClose={() => setAsking(null)} onDone={() => { setAsking(null); load(); }} />}
       {editing && <EditAnswers app={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); load(); }} />}
+      <MySupport />
     </PublicFrame>
   );
 }
@@ -175,6 +179,32 @@ function EditAnswers({ app, onClose, onDone }: { app: App; onClose: () => void; 
 
 type MyStartup = { id: string; title: string; status: string; scope_frozen: number; pipeline: string };
 const STATUS_LABEL: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
+
+/** The person's own grievances and help requests across the platform, and the form to raise one (SRS 10.2). */
+function MySupport() {
+  const [rows, setRows] = useState<Ticket[] | null>(null);
+  const [raising, setRaising] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const load = () => api<{ rows: Ticket[] }>('/api/portal/tickets').then(r => setRows(r.rows)).catch(fail);
+  useEffect(() => { load(); }, []);
+  return (
+    <section aria-labelledby="sp-h" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2"><h2 id="sp-h" className="text-lg font-semibold tracking-tight">Support</h2>
+        <Button variant="outline" size="sm" className="ms-auto" onClick={() => setRaising(true)}>Raise a grievance</Button></div>
+      {!rows ? <Skeleton className="h-16 w-full" /> : !rows.length ? <p className="text-sm text-muted-foreground">Something not working, or a concern about a program? Raise it here and the team replies on this page.</p> : (
+        <ul className="divide-y rounded-lg border">{rows.map(t => (
+          <li key={t.id}><button type="button" className="flex w-full items-start gap-3 px-3 py-2 text-start text-sm hover:bg-muted/50" onClick={() => setOpen(t.id)}>
+            <div className="min-w-0 flex-1"><p className="font-medium">{t.subject}</p><p className="text-muted-foreground">{TICKET_KIND[t.kind] ?? 'Ticket'}{t.startup ? `, ${t.startup}` : ''}, updated {ago(t.updated_at ?? t.at)}</p></div>
+            <StatusBadge s={t.status} />
+          </button></li>
+        ))}</ul>
+      )}
+      {raising && <NewTicketDialog endpoint="/api/portal/tickets" title="Raise a grievance" description="The team is notified and replies here." kinds={false} extra={{ kind: 'grievance' }}
+        onClose={() => setRaising(false)} onSaved={() => { setRaising(false); load(); }} />}
+      {open && <TicketThread id={open} onClose={() => { setOpen(null); load(); }} />}
+    </section>
+  );
+}
 
 /** A founder's onboarded startups (SRS 6.3): milestones, documents, funding requests, help tickets and connect requests. */
 function MyStartups() {

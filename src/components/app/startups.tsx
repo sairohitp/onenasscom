@@ -21,6 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { useConfirm } from '@/components/app/states';
+import { NewTicketDialog, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 
 export const STARTUP_STATUS: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
 const splitTags = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
@@ -279,8 +280,6 @@ function MilestoneDialog({ id, m, onClose, onSaved }: { id: string; m: Milestone
 
 // ------------------------------------------------------------------------------------------- help tickets
 
-type Ticket = { id: string; subject: string; body: string; status: string; at: number; user_name: string | null; replies?: number; closed_at?: number | null };
-type Reply = { id: string; body: string; at: number; user_name: string | null };
 
 /** Help tickets raised by the startup (FIG. 25c), with a reply thread. */
 export function Tickets({ id }: { id: string }) {
@@ -307,63 +306,14 @@ export function Tickets({ id }: { id: string }) {
       {!shown.length ? <p className="text-muted-foreground">No tickets raised.</p> : (
         <ul className="divide-y rounded-lg border">{shown.map(t => (
           <li key={t.id}><button type="button" className="flex w-full items-start gap-3 px-3 py-2 text-start hover:bg-muted/50" onClick={() => setOpen(t.id)}>
-            <div className="min-w-0 flex-1"><p className="font-medium">{t.subject}</p><p className="text-muted-foreground">{t.user_name ?? 'Someone'}, {ago(t.at)}{t.replies ? `, ${plural(t.replies, 'reply', 'replies')}` : ''}</p></div>
+            <div className="min-w-0 flex-1"><p className="font-medium">{t.subject}</p><p className="text-muted-foreground">{TICKET_KIND[t.kind] ?? 'Ticket'}, {t.user_name ?? 'Someone'}, {ago(t.at)}{t.replies ? `, ${plural(t.replies, 'reply', 'replies')}` : ''}</p></div>
             <Badge variant={t.status === 'open' ? 'secondary' : 'outline'} className="font-normal capitalize">{t.status}</Badge>
           </button></li>
         ))}</ul>
       )}
-      {creating && <NewTicket id={id} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
+      {creating && <NewTicketDialog endpoint={`/api/items/${id}/tickets`} title="Raise a ticket" description="The program team is notified and replies here." onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
       {open && <TicketThread id={open} onClose={() => { setOpen(null); load(); }} />}
     </div>
-  );
-}
-
-function NewTicket({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: () => void }) {
-  const [subject, setSubject] = useState(''), [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    try { await post(`/api/items/${id}/tickets`, { subject, body: text }); ok('Ticket raised'); onSaved(); } catch (err) { fail(err); setBusy(false); }
-  };
-  return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Raise a help ticket" description="The program team is notified and replies here." className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
-        <Field><FieldLabel htmlFor="tk-s">Subject</FieldLabel><Input id="tk-s" required autoFocus maxLength={200} value={subject} onChange={e => setSubject(e.target.value)} /></Field>
-        <Field><FieldLabel htmlFor="tk-b">What do you need help with?</FieldLabel><Textarea id="tk-b" required rows={5} value={text} onChange={e => setText(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !subject.trim() || !text.trim()}>{busy && <Spinner />} Raise ticket</Button></div>
-      </form>
-    </ResponsiveDialog>
-  );
-}
-
-function TicketThread({ id, onClose }: { id: string; onClose: () => void }) {
-  const [d, setD] = useState<{ ticket: Ticket; replies: Reply[] } | null>(null);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const load = () => api<{ ticket: Ticket; replies: Reply[] }>(`/api/tickets/${id}`).then(setD).catch(fail);
-  useEffect(() => { load(); }, [id]);
-  const reply = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    try { await post(`/api/tickets/${id}/replies`, { body: text }); setText(''); load(); } catch (err) { fail(err); }
-    setBusy(false);
-  };
-  const toggle = () => d && post(`/api/tickets/${id}/status`, { status: d.ticket.status === 'open' ? 'closed' : 'open' }).then(load).catch(fail);
-  return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={d?.ticket.subject ?? 'Ticket'} description={d ? `${d.ticket.status === 'open' ? 'Open' : 'Closed'}, raised ${ago(d.ticket.at)}` : undefined} className="sm:max-w-lg">
-      {!d ? <Skeleton className="h-40 w-full" /> : (
-        <div className="flex flex-col gap-3 pb-4 sm:pb-0">
-          <div className="rounded-lg border p-3"><p className="text-muted-foreground">{d.ticket.user_name ?? 'Someone'}</p><p className="whitespace-pre-line">{d.ticket.body}</p></div>
-          {d.replies.map(r => <div key={r.id} className="rounded-lg bg-muted/50 p-3"><p className="text-muted-foreground">{r.user_name ?? 'Someone'}, {ago(r.at)}</p><p className="whitespace-pre-line">{r.body}</p></div>)}
-          <form onSubmit={reply} className="flex flex-col gap-2">
-            <Textarea aria-label="Reply" rows={3} value={text} onChange={e => setText(e.target.value)} placeholder="Write a reply" />
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={toggle}>{d.ticket.status === 'open' ? 'Close ticket' : 'Reopen ticket'}</Button>
-              <Button type="submit" disabled={busy || !text.trim()}>{busy && <Spinner />} Reply</Button>
-            </div>
-          </form>
-        </div>
-      )}
-    </ResponsiveDialog>
   );
 }
 

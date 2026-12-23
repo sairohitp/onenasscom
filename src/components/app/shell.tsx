@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Bell, BookOpen, HandCoins, Handshake, Rocket, Building2, CalendarDays, ChevronRight, ClipboardList, Contact, Copy, Globe, House, Inbox, Layers, LayoutTemplate, ListTodo, KeyRound, LogOut, Mail, Megaphone,
-  Plus, ScrollText, Search, ShieldCheck, Target, Trophy, UserRound, UsersRound,
+  MessageSquareWarning, Pin, Plus, ScrollText, Search, ShieldCheck, Target, Trophy, UserRound, UsersRound,
 } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
@@ -67,6 +67,10 @@ function navGroups(admin: boolean): NavGroup[] {
       { label: 'Announcements', to: '/announcements', icon: Megaphone },
       { label: 'Groups', to: '/groups', icon: Contact },
       { label: 'Mail templates', to: '/mail-templates', icon: LayoutTemplate },
+    ] },
+    { label: 'Tools', items: [
+      { label: 'Noticeboard', to: '/noticeboard', icon: Pin },
+      { label: 'Grievances', to: '/grievances', icon: MessageSquareWarning },
     ] },
     { label: 'Public', items: [
       { label: 'Grants', to: '/grants', icon: BookOpen },
@@ -206,7 +210,7 @@ export function SiteHeader() {
   );
 }
 
-/** Tasks, Inbox and Notifications (FR-GEN-03); the bell shows unread notifications, up to 9+. */
+/** Grievances, Tasks, Inbox and Notifications (FR-GEN-03); the bell shows unread notifications, up to 9+. */
 function HeaderLinks() {
   const [unread, setUnread] = useState(0);
   useEffect(() => {
@@ -223,7 +227,7 @@ function HeaderLinks() {
       </a>
     </Button>
   );
-  return <div className="flex items-center">{link('/tasks', 'Tasks', ListTodo)}{link('/inbox', 'Inbox', Inbox)}{link('/notifications', 'Notifications', Bell, unread)}</div>;
+  return <div className="flex items-center">{link('/grievances', 'Grievances', MessageSquareWarning)}{link('/tasks', 'Tasks', ListTodo)}{link('/inbox', 'Inbox', Inbox)}{link('/notifications', 'Notifications', Bell, unread)}</div>;
 }
 
 // ------------------------------------------------------------------------------------------- command palette
@@ -259,7 +263,7 @@ export function CommandPalette() {
   const pages = [
     ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Funding', '/funding', HandCoins],
     ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Mailing list', '/mail', Mail],
-    ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
+    ['Noticeboard', '/noticeboard', Pin], ['Grievances', '/grievances', MessageSquareWarning], ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
     ...(isAdmin(me) ? [['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText]] : []),
   ].filter(([l]) => match(l as string)) as [string, string, typeof House][];
   const actions = ([

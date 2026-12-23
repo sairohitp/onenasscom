@@ -5,7 +5,7 @@ import { itemWithSpace, loadFields, notify } from './api';
 import { notifyUsers } from './comms';
 import { on, parse, str } from './router';
 import { STARTUP_STATUSES } from './pipeline';
-import { audit, body, Env, HttpError, json, now, uid } from './util';
+import { audit, body, Env, HttpError, ISSUE_TYPES, json, now, uid } from './util';
 
 export const DOC_TYPES: Record<string, string[]> = {
   General: ['One pager', 'Incubation agreement', 'Investor pitch deck', 'Investor pitch video', 'Corporate pitch deck', 'Corporate pitch video'],
@@ -243,11 +243,12 @@ on('POST', '/api/items/:id/tickets', async ({ env, req, user, params: [id] }) =>
   const { item, space } = await startupAccess(env, user, id, 'view');
   const b = await body(req), subject = str(b.subject, 200), text = str(b.body, 5000);
   if (!subject || !text) throw new HttpError(400, 'Give the ticket a subject and a description');
-  const tid = uid();
-  await env.DB.prepare('INSERT INTO tickets (id,kind,item_id,space_id,user_id,email,subject,body,at) VALUES (?,?,?,?,?,?,?,?,?)').bind(tid, 'help', item.id, space.id, user.id, user.email, subject, text, now()).run();
+  const tid = uid(), t = now(), kind = b.kind === 'grievance' ? 'grievance' : 'help';
+  await env.DB.prepare('INSERT INTO tickets (id,kind,issue_type,item_id,space_id,user_id,email,subject,body,at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(tid, kind, ISSUE_TYPES.includes(b.issue_type) ? b.issue_type : 'other', item.id, space.id, user.id, user.email, subject, text, t, t).run();
   if (!isStaff(user)) {
     const { results: leads } = await env.DB.prepare("SELECT user_id FROM space_members WHERE space_id = ? AND level = 'manage'").bind(space.id).all<any>();
-    await notifyUsers(env, leads.map(l => l.user_id), { kind: 'ticket', title: `Help ticket from ${item.title}`, body: subject, link: `/startups/${space.id}?item=${item.id}&tab=help` });
+    await notifyUsers(env, leads.map(l => l.user_id), { kind: 'ticket', title: `${kind === 'help' ? 'Help ticket' : 'Grievance'} from ${item.title}`, body: subject, link: `/grievances?ticket=${tid}` });
   }
   return json({ id: tid });
 });
@@ -259,9 +260,14 @@ async function ticketAccess(env: Env, user: User, id: string) {
   return t;
 }
 on('GET', '/api/tickets/:id', async ({ env, user, params: [id] }) => {
-  const t = await ticketAccess(env, user, id);
-  const { results } = await env.DB.prepare('SELECT r.*, u.name AS user_name FROM ticket_replies r LEFT JOIN users u ON u.id = r.user_id WHERE r.ticket_id = ? ORDER BY r.at').bind(id).all();
-  return json({ ticket: t, replies: results });
+  await ticketAccess(env, user, id);
+  const [ticket, replies] = await Promise.all([
+    env.DB.prepare(`SELECT t.*, COALESCE(u.name, NULLIF(t.name, ''), t.email) AS user_name, a.name AS assignee_name, i.title AS startup FROM tickets t
+      LEFT JOIN users u ON u.id = t.user_id LEFT JOIN users a ON a.id = t.assignee_id LEFT JOIN items i ON i.id = t.item_id WHERE t.id = ?`).bind(id).first<any>(),
+    env.DB.prepare('SELECT r.*, u.name AS user_name FROM ticket_replies r LEFT JOIN users u ON u.id = r.user_id WHERE r.ticket_id = ? ORDER BY r.at').bind(id).all(),
+  ]);
+  if (!isStaff(user)) { delete ticket.assignee_id; delete ticket.assignee_name; }
+  return json({ ticket, replies: replies.results });
 });
 on('POST', '/api/tickets/:id/replies', async ({ env, req, user, params: [id] }) => {
   const t = await ticketAccess(env, user, id);
@@ -269,16 +275,17 @@ on('POST', '/api/tickets/:id/replies', async ({ env, req, user, params: [id] }) 
   if (!text) throw new HttpError(400, 'Write a reply');
   await env.DB.batch([
     env.DB.prepare('INSERT INTO ticket_replies (id,ticket_id,user_id,body,at) VALUES (?,?,?,?,?)').bind(uid(), id, user.id, text, now()),
-    ...(t.status === 'closed' && !isStaff(user) ? [env.DB.prepare("UPDATE tickets SET status = 'open', closed_at = NULL WHERE id = ?").bind(id)] : []),
+    env.DB.prepare(`UPDATE tickets SET updated_at = ?${t.status === 'closed' && !isStaff(user) ? ", status = 'open', closed_at = NULL, closed_by = NULL" : ''} WHERE id = ?`).bind(now(), id),
   ]);
-  if (isStaff(user) && t.user_id !== user.id) await notifyUsers(env, [t.user_id], { kind: 'ticket', title: `Reply on: ${t.subject}`, body: text.slice(0, 300), link: '/portal' });
+  if (isStaff(user) && t.user_id && t.user_id !== user.id) await notifyUsers(env, [t.user_id], { kind: 'ticket', title: `Reply on: ${t.subject}`, body: text.slice(0, 300), link: '/portal' });
+  else if (!isStaff(user) && t.assignee_id) await notifyUsers(env, [t.assignee_id], { kind: 'ticket', title: `Reply on: ${t.subject}`, body: text.slice(0, 300), link: `/grievances?ticket=${id}` });
   return json({ ok: true });
 });
 on('POST', '/api/tickets/:id/status', async ({ env, req, user, params: [id] }) => {
   const t = await ticketAccess(env, user, id);
   const status = (await body(req)).status === 'closed' ? 'closed' : 'open';
-  await env.DB.prepare('UPDATE tickets SET status = ?, closed_at = ?, closed_by = ? WHERE id = ?').bind(status, status === 'closed' ? now() : null, status === 'closed' ? user.id : null, id).run();
-  if (status === 'closed' && t.user_id !== user.id) await notifyUsers(env, [t.user_id], { kind: 'ticket', title: `Ticket closed: ${t.subject}`, link: '/portal' });
+  await env.DB.prepare('UPDATE tickets SET status = ?, closed_at = ?, closed_by = ?, updated_at = ? WHERE id = ?').bind(status, status === 'closed' ? now() : null, status === 'closed' ? user.id : null, now(), id).run();
+  if (status === 'closed' && t.user_id && t.user_id !== user.id) await notifyUsers(env, [t.user_id], { kind: 'ticket', title: `Ticket closed: ${t.subject}`, link: '/portal' });
   return json({ ok: true });
 });
 

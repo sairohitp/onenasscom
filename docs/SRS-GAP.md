@@ -10,7 +10,7 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Header Tasks (assigned to or by me, Add New) | FR-USR-02 | Have | 1 | |
 | Header Inbox (mails delivered to me) | FR-USR-03 | Have | 1 | Shows mail once delivered |
 | Header Chat | FR-USR-04 | Missing | 4 | |
-| Header Grievance, public support form | FR-GEN-03, 06 | Missing | 4 | |
+| Header Grievance, public support form | FR-GEN-03, 06 | Have | 4 | Header Grievances button; public /support form with honeypot and per-address rate limit; footer Support link on public pages |
 | Language and region | FR-GEN-03, NFR-07 | Missing | 4 | English (India) only for now |
 | Skip link, collapsible rail, phone drawer | FR-GEN-05, 07 | Have | | |
 | Home: actions required, pending evaluations, recent activity chips | FR-HOME-01..03 | Have | 2 | |
@@ -38,7 +38,7 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Insights Studio reports | 8.4 | Missing | 4 | |
 | Public mentor and startup directories | 8.4 | Missing | 4 | Public grants and use cases exist |
 | Setup hub, site settings, site usage, login history, calendar | 9, 9.6 | Partial | 4 | Access and audit exist |
-| Tools: noticeboard, survey, grievances, documents, resources, mappings, accounting, invoices | 10.2 | Missing | 4 | Surveys exist as forms |
+| Tools: noticeboard, survey, grievances, documents, resources, mappings, accounting, invoices | 10.2 | Partial | 4 | Noticeboard (category, link, audience, end date, Active switch) on Home and in the portal; Grievances list across pipelines with assignee, Assign to me, close after confirmation and export; surveys exist as forms; documents, resources, mappings, accounting and invoices remain |
 | Export to Excel, print to PDF | NFR-11 | Have | 2 | .xlsx and CSV; print uses the browser's Save as PDF |
 | MFA for all users | NFR-02 | Not needed | | Sign-in is email and password, Microsoft, Google, or a one-time email code |
 
@@ -55,5 +55,5 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 - Startup documents use six SRS categories with fixed document types (General per FIG. 25a; the other five lists are onenasscom's choice, since the SRS shows only General). Uploads are capped at 10 MB.
 - Profile completion counts the cohort's profile fields and the six General documents equally.
 - Team members beyond the founder (the record's applicant) are not modelled; a startup has one portal account.
-- Grievances (as opposed to help tickets) and the public support form remain phase 4; they will reuse the tickets table.
+- Grievances and the public support form reuse the tickets table (issue type, assignee, source, last update added in migration 0011).
 - Feedback reminders are in-app notifications to everyone on a completed meeting who has not rated it.

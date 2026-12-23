@@ -37,6 +37,8 @@ export const unchanged = (db: D1Database, table: 'items' | 'organizations' | 'pe
   db.prepare(`SELECT json_extract('{}', '$conflict') WHERE NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ? AND updated_at = ?)`).bind(id, version);
 export const isConflict = (e: unknown) => String((e as any)?.message).includes("'$conflict'");
 export const uid = () => crypto.randomUUID();
+/** Ticket issue types (help tickets, grievances and the support form). */
+export const ISSUE_TYPES = ['account', 'application', 'program', 'events', 'funding', 'payments', 'technical', 'other'];
 
 export function json(data: unknown, status = 200, headers: HeadersInit = {}) {
   return new Response(JSON.stringify(data), {

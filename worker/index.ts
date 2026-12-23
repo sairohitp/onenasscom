@@ -10,6 +10,7 @@ import { handleTracking, handleUnsubscribe, processAnnouncements, processCampaig
 import './comms';
 import './startups';
 import './funding';
+import { publicSupport } from './tools';
 import './mentoring';
 import { logVisit } from './pipeline';
 import { Env, HttpError, json } from './util';
@@ -42,7 +43,7 @@ const D1_LIMIT = /exceeded D1's free tier daily row (read|write) limit/i;
 const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.url).origin;
 // Founders and mentors also reach their own startup and mentoring records; each route checks ownership itself.
 const ID = '[0-9a-f-]{36}';
-const APPLICANT_PATHS = new RegExp(`^/api/(me(/.+)?|portal/.+|files(/${ID})?|items/${ID}/(startup|milestones|tickets|connects|files)|milestones/${ID}|tickets/${ID}(/replies)?`
+const APPLICANT_PATHS = new RegExp(`^/api/(me(/.+)?|portal/.+|files(/${ID})?|items/${ID}/(startup|milestones|tickets|connects|files|funding-requests)|milestones/${ID}|tickets/${ID}(/replies|/status)?`
   + `|relationships/${ID}/(wall|meetings)|mentoring-meetings/${ID}(/feedback)?)$`);
 
 async function api(env: Env, req: Request, path: string) {
@@ -75,6 +76,15 @@ async function api(env: Env, req: Request, path: string) {
       return submitForm(env, req, form[1], who);
     }
     throw new HttpError(405, 'Method not allowed');
+  }
+
+  // The public support form (FR-GEN-06): no account needed; rate limited per address.
+  if (path === '/api/public/support') {
+    if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+    const who = await currentUser(env, req), ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (!sameOrigin(req) || (who && req.headers.get('x-csrf') !== who.csrf)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
+    if (env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: 'support:' + ip })).success) throw new HttpError(429, 'Too many requests. Wait a minute and try again.');
+    return publicSupport(env, req, who);
   }
 
   const user = await currentUser(env, req);
