@@ -1,0 +1,7681 @@
+[
+{
+"src": "A",
+"no": "3.4.1",
+"text": "When a toolbar action needs selected records, the application shall show the action with a dashed outline until at least one row is ticked.",
+"pri": "Essential",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.2",
+"text": "The application shall keep row ticks while the user moves between pages of a list.",
+"pri": "Essential",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.3",
+"text": "When the user selects a sortable column header, the application shall sort the list by that column.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.4",
+"text": "When a filter is applied, the application shall show it as a removable chip beside Clear all.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.5",
+"text": "Each hub card shall show a live count of its records.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.6",
+"text": "When the user selects the star on a hub card, the application shall pin the card to the Pinned row.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.7",
+"text": "A dialog shall mark each required field with an asterisk.",
+"pri": "Essential",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.8",
+"text": "While a list has no records, the application shall show an empty state that names the missing record.",
+"pri": "Essential",
+"page": 12
+},
+{
+"src": "A",
+"no": "3.4.9",
+"text": "While a surface is in auto save mode, the application shall show a Saved indicator after each change.",
+"pri": "Essential",
+"page": 12
+},
+{
+"src": "A",
+"no": "4.4.1",
+"text": "The application shall show the header, navigation rail and footer on every authenticated page.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.2",
+"text": "When the user presses Cmd+K or Ctrl+K, the application shall open the search palette.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.3",
+"text": "While the search palette is open, the application shall blur the page behind it.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.4",
+"text": "When the user presses Esc in the search palette, the application shall close it.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.5",
+"text": "The notifications button shall show the unread count, capped at 9+.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.6",
+"text": "The navigation rail shall list Home, Applications, Startups, Mentoring, Events, Learning, Funding, Insights Studio, Directory, Setup and Tools in that order.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.7",
+"text": "When the user selects Collapse sidebar, the application shall reduce the rail to icons.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.8",
+"text": "The first focusable element of every page shall be a Skip to main content link.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.9",
+"text": "Home shall list each open item under Actions Required with a View button that opens the item's list.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.10",
+"text": "When the signed-in user has no pending evaluation, Home shall show No Pending Evaluations.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.11",
+"text": "Recent Activity shall filter the last 30 days of activity by All, Applications, Startups or Meetings.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.12",
+"text": "Notifications shall group entries by day, newest first.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.13",
+"text": "Notifications shall filter by Applications, Startups, Meetings, Events and Mentoring.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.4.14",
+"text": "Tasks shall filter by Assigned to Me and Assigned by Me.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "A",
+"no": "4.6.1",
+"text": "While the viewport is about 820 px wide, the application shall show the header search as an icon.",
+"pri": "Desirable",
+"page": 18
+},
+{
+"src": "A",
+"no": "4.6.2",
+"text": "While the viewport is about 500 px wide, the application shall move the navigation rail into a drawer opened by a menu button.",
+"pri": "Essential",
+"page": 18
+},
+{
+"src": "A",
+"no": "4.6.3",
+"text": "While the viewport is about 500 px wide, the application shall collapse a workspace toolbar into Settings and a More menu.",
+"pri": "Essential",
+"page": 18
+},
+{
+"src": "A",
+"no": "5.3.1",
+"text": "The workspace shall show one application pipeline at a time, named in the header.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.2",
+"text": "When the user selects a pipeline in Change Pipeline, the workspace shall load that pipeline.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.3",
+"text": "The pipeline selector shall filter pipelines by All, Active or Inactive status.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.4",
+"text": "When the user selects a round in the stepper, the list shall show only applications in that round.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.5",
+"text": "When the user selects a round in the stepper, the application shall add an Active Stage filter chip.",
+"pri": "Desirable",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.6",
+"text": "The list shall show the Application Id, startup, applicant, email, journey and evaluator count of each application.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.7",
+"text": "The Journey column shall mark each round passed or failed.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.8",
+"text": "The Add filter menu shall offer Current Status, Active Stage and Application Source.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.9",
+"text": "The Add filter menu shall offer the questions of each round's form, grouped by round.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.10",
+"text": "If the active round has no form, then Edit Columns shall state that no application form exists for the round.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.11",
+"text": "Reject, Archive, Move to Next Stage, Demote, Withdraw, Onboard, Manage Evaluators and Update Tags shall each stay disabled until a row is ticked.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.3.12",
+"text": "The page size selector shall default to 100 rows.",
+"pri": "Desirable",
+"page": 24
+},
+{
+"src": "A",
+"no": "5.4.1",
+"text": "When the user changes a Quick Settings switch, the application shall save the change at once.",
+"pri": "Essential",
+"page": 26
+},
+{
+"src": "A",
+"no": "5.4.2",
+"text": "When a Quick Settings change is saved, the application shall show Saved.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "A",
+"no": "5.4.3",
+"text": "Where Add Application is on, the round shall carry an application form.",
+"pri": "Essential",
+"page": 26
+},
+{
+"src": "A",
+"no": "5.4.4",
+"text": "Where Application auto Promote is on, the application shall move a passed applicant to the next round without a manual action.",
+"pri": "Essential",
+"page": 26
+},
+{
+"src": "A",
+"no": "5.4.5",
+"text": "Where a Communications switch is on, the application shall send the matching mail when its event occurs: promotion, rejection, withdrawal, edit access granted, submission or draft saved.",
+"pri": "Essential",
+"page": 26
+},
+{
+"src": "A",
+"no": "5.5.1",
+"text": "While no row is ticked, the scope option Selected Applications shall be disabled.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.2",
+"text": "The scope dialog shall default to Matching the filters.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.3",
+"text": "The application shall list each recipient email address once.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.4",
+"text": "The application shall let the user untick a recipient before sending.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.5",
+"text": "The data-file upload shall accept .csv, .xlsx and .xls files.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.6",
+"text": "While no file and email column are chosen, Apply Variable Data shall be disabled.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.7",
+"text": "The application shall refuse an attachment larger than 5 MB.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.8",
+"text": "If a template has no unsubscribe tag, then the application shall add one to the mail footer.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.5.9",
+"text": "When the user selects Cancel at any step, the application shall discard the announcement without sending it.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "A",
+"no": "5.6.1",
+"text": "The record shall show, for each round, the initiation time, initiator, round status, form status and submission time.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.2",
+"text": "The record shall show the submitted form of the selected round read-only.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.3",
+"text": "The comment composer shall default its visibility to Admin Only.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.4",
+"text": "Back, Previous and Next shall move through the records of the filtered list.",
+"pri": "Desirable",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.5",
+"text": "The Documents tab shall list uploaded files by round with the question each answers.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.6",
+"text": "The Evaluations tab shall list each evaluator's score out of 10 and the round average.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.6.7",
+"text": "The Evaluations tab shall not be shown to the startup.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "A",
+"no": "5.7.1",
+"text": "The Analytics tab shall show one chart card per field, each with download, chart type, data and full- screen controls.",
+"pri": "Desirable",
+"page": 35
+},
+{
+"src": "A",
+"no": "5.7.2",
+"text": "The Marketing tab shall show, per reference link, page visits split into Submitted, Currently Saved and Dropped Out.",
+"pri": "Desirable",
+"page": 35
+},
+{
+"src": "A",
+"no": "5.7.3",
+"text": "The Mails tab shall filter the mail log by Promotional, Rejection, Withdrawal, Drafts and Submissions, Reminder and Announcements.",
+"pri": "Essential",
+"page": 35
+},
+{
+"src": "A",
+"no": "5.7.4",
+"text": "The Requests tab shall open on Pending edit requests.",
+"pri": "Essential",
+"page": 35
+},
+{
+"src": "A",
+"no": "6.4.1",
+"text": "The list shall show each startup's logo, Startup Id, name, founder, email, onboarding date, status and milestone progress.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.2",
+"text": "When the user changes a row's status selector, the application shall change that startup's status.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.3",
+"text": "The list shall filter by All, Active, Graduated, Dropped off and Closed.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.4",
+"text": "The List and Grid switch shall change the layout without changing the records shown.",
+"pri": "Desirable",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.5",
+"text": "Add New Task shall require Startup, Title, Assignee, Due By, Status and Priority.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.6",
+"text": "The Assignee search shall start after three characters.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.7",
+"text": "When the user selects Assign to Startup Founder, the application shall fill the assignee with the startup's founder.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.8",
+"text": "Add New Task shall default Status to TO DO and Priority to LOW.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.9",
+"text": "The profile shall show a completion percentage and the number of remaining tasks.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.10",
+"text": "The Documentation tab shall list required documents by category with an Upload action.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "6.4.11",
+"text": "The Engagements tab shall state that its Resources section is not visible to startups.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "A",
+"no": "7.3.1",
+"text": "Each relationship card shall show its type, mentor, mentees and status.",
+"pri": "Essential",
+"page": 46
+},
+{
+"src": "A",
+"no": "7.3.2",
+"text": "While a relationship is not ongoing, the application shall disable Schedule a Meeting on its card.",
+"pri": "Essential",
+"page": 46
+},
+{
+"src": "A",
+"no": "7.3.3",
+"text": "The toolbar shall create an anchor relationship or a one-time meeting.",
+"pri": "Essential",
+"page": 46
+},
+{
+"src": "A",
+"no": "7.3.4",
+"text": "The Meetings tab shall group meetings by day.",
+"pri": "Desirable",
+"page": 46
+},
+{
+"src": "A",
+"no": "7.3.5",
+"text": "The Mentors tab shall report how many mentors are used and how many relations and meetings exist.",
+"pri": "Desirable",
+"page": 46
+},
+{
+"src": "A",
+"no": "7.3.6",
+"text": "The Analytics tab shall chart completed and cancelled meetings by month for a chosen year.",
+"pri": "Desirable",
+"page": 46
+},
+{
+"src": "A",
+"no": "8.3.1",
+"text": "Each event card shall show the banner, visibility, status, mode, title, start and end, category and a map link.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.2",
+"text": "An event shall require a category and a sub- category.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.3",
+"text": "The form shall default Active and Public to on and the mode to Physical.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.4",
+"text": "Where Not decided yet is on, the application shall accept the event without a start and end.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.5",
+"text": "Event Settings shall require a time zone.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.6",
+"text": "Where Register on our platform is chosen, Event Settings shall require a Registration Form and a Registration Mail.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "8.3.7",
+"text": "Where External registration link is chosen, the event shall direct registration to the external platform.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "A",
+"no": "9.1.1",
+"text": "The Learning hub shall show Sessions, Courses and Library as cards, each with a pin star.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "A",
+"no": "9.1.2",
+"text": "The Sessions list shall show each session's mode, date, time and status, 20 per page.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "A",
+"no": "9.1.3",
+"text": "The Courses list shall filter by Ongoing, Upcoming and Completed.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "A",
+"no": "9.1.4",
+"text": "The Library Add New menu shall create a folder or a file.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "A",
+"no": "10.1.1",
+"text": "Each fund tab shall show Total Amount, Open, Closed, Upcoming and Unique Sources counters.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "A",
+"no": "10.1.2",
+"text": "Add New Funding shall require Title, Status, Type, Source Type, Source and Amount.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "A",
+"no": "10.1.3",
+"text": "Add New Funding shall default Status to Open and Type to the type of the current tab.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "A",
+"no": "10.1.4",
+"text": "The Requests tab shall filter by Pending, Approved, Rejected and Revoked.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "A",
+"no": "10.1.5",
+"text": "The Demo Days tab shall show Coming Soon. Not yet built.",
+"pri": "Optional",
+"page": 55
+},
+{
+"src": "A",
+"no": "11.1.1",
+"text": "When the user selects New Report, Insights Studio shall start a new analytics report.",
+"pri": "Desirable",
+"page": 56
+},
+{
+"src": "A",
+"no": "11.1.2",
+"text": "Directory shall link to the public Mentor Directory and Startup Directory.",
+"pri": "Essential",
+"page": 56
+},
+{
+"src": "A",
+"no": "11.1.3",
+"text": "The Directory Settings link shall open Setup, Directory profiles, Mentors.",
+"pri": "Desirable",
+"page": 56
+},
+{
+"src": "A",
+"no": "12.8.1",
+"text": "The Users page shall filter users by role.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.2",
+"text": "The Users page shall show the count of users holding each role.",
+"pri": "Desirable",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.3",
+"text": "The Users page shall hide archived users.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.4",
+"text": "While archived users are hidden, the Users page shall offer a Show link that lists them.",
+"pri": "Desirable",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.5",
+"text": "Add New Group shall offer Existing Platform Users and New Users as the type of user.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.6",
+"text": "Where New Users is chosen, Add New Group shall offer Download Template and a spreadsheet upload.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.7",
+"text": "Where Existing Platform Users is chosen, the user search shall start after three characters.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.8",
+"text": "The group workspace shall offer Send Announcement addressed to the group's members.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.9",
+"text": "Each program and cohort card shall show its counts of cohorts or pipelines, applications and startups.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.10",
+"text": "Each pipeline card shall show its status, type, purpose, program, cohort, round count and record count.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.11",
+"text": "When the user changes a pipeline editor switch, the application shall save the change at once.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.12",
+"text": "Each form shall carry a category of Application, Evaluation or Survey and a status.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.13",
+"text": "Each mail template row shall offer Edit, Duplicate and Delete.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.14",
+"text": "Where the MFA switch is on, the application shall require multi-factor authentication of every user.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.15",
+"text": "An AI provider shall become the assistant's default when its key is added.",
+"pri": "Optional",
+"page": 63
+},
+{
+"src": "A",
+"no": "12.8.16",
+"text": "Login History shall list the 50 most recent logins with user, login type, application type and time.",
+"pri": "Essential",
+"page": 63
+},
+{
+"src": "A",
+"no": "13.3.1",
+"text": "The announcement list shall show each announcement's subject, type, creation time and recipient count.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.2",
+"text": "The row menu shall offer Resend Content and View Report.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.3",
+"text": "The report shall show delivered over sent, opened over delivered and clicked over opened, each with a percentage.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.4",
+"text": "The report shall show each recipient's status and delivered, opened, clicked and bounced times.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.5",
+"text": "Send an announcement from Tools shall address recipients by role.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.6",
+"text": "The personalisation template shall require Name and Email columns.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.7",
+"text": "When the user changes a notice's Active switch, the application shall show or hide the notice at once.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.8",
+"text": "Grievances shall filter tickets by All, Open and Closed.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.9",
+"text": "Each grievance card shall offer View, Close Ticket and Assign to Me.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "13.3.10",
+"text": "Each resource card shall offer Access, Edit and Delete.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "A",
+"no": "15.1.1",
+"text": "The application shall send system mail from notification@accubate.app under the display name Nasscom.",
+"pri": "Essential",
+"page": 72
+},
+{
+"src": "A",
+"no": "15.1.2",
+"text": "The application shall record each announcement's delivery, open, click, bounce and suppression per recipient.",
+"pri": "Essential",
+"page": 72
+},
+{
+"src": "A",
+"no": "15.1.3",
+"text": "Where an integration has no key or token, the application shall show it as Not configured.",
+"pri": "Optional",
+"page": 72
+},
+{
+"src": "A",
+"no": "17.1.1",
+"text": "The application shall govern access to modules and actions by role.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.2",
+"text": "The application shall record each login's user, method, application type and time.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.3",
+"text": "The application shall keep a History view of each startup profile.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.4",
+"text": "The application shall give every icon-only button an accessible name.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.5",
+"text": "The application shall let each user choose the interface language and region.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.6",
+"text": "The application shall set the default language and currency for new users from Site Preferences.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.7",
+"text": "The application shall remain usable from about 500 px to wide desktop widths.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.8",
+"text": "The application shall export each list that offers Export to Excel as an Excel file.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "A",
+"no": "17.1.9",
+"text": "The application shall link the provider's privacy policy from the footer of every page.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "E",
+"no": "3.12.1",
+"text": "While the display is narrower than 768 px, the system shall collapse the header into a toggle menu.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.2",
+"text": "While the display is narrower than 768 px, the system shall stack event cards in one column.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.3",
+"text": "If a permission check fails, then the system shall open the first page that the user may open.",
+"pri": "Essential",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.4",
+"text": "While the display is narrower than 1024 px, the system should collapse the rail and the secondary menu.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.5",
+"text": "While the display is a phone, the system should open side panels at the full display width.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.6",
+"text": "The system should hide modules that the user has no permission to open.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "E",
+"no": "3.12.7",
+"text": "When a user selects Help in the header, the system shall open the help centre.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "E",
+"no": "4.2.1",
+"text": "The system shall show every product of the platform on the account home page.",
+"pri": "Essential",
+"page": 19
+},
+{
+"src": "E",
+"no": "4.2.2",
+"text": "When a user opens the account home page, the system shall greet the user by the first name held in the profile.",
+"pri": "Optional",
+"page": 19
+},
+{
+"src": "E",
+"no": "4.2.3",
+"text": "When a signed-in user selects a product card, the system shall open the product without a second sign-in.",
+"pri": "Essential",
+"page": 19
+},
+{
+"src": "E",
+"no": "4.2.4",
+"text": "Where a product belongs to an enterprise group, the system shall show a Schedule Demo link in that group.",
+"pri": "Desirable",
+"page": 19
+},
+{
+"src": "E",
+"no": "4.3.1",
+"text": "The system shall show the same sixteen product links in the app switcher on every signed-in page.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "E",
+"no": "4.3.2",
+"text": "If a user selects a product outside the subscription plan, then the system shall open Subscription Plans.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "E",
+"no": "4.3.3",
+"text": "Withdrawn. Covered by 25.4.1.",
+"pri": "Withdrawn",
+"page": 23
+},
+{
+"src": "E",
+"no": "4.4.1",
+"text": "The system shall show the name of the current plan beside My Subscription.",
+"pri": "Desirable",
+"page": 24
+},
+{
+"src": "E",
+"no": "4.4.2",
+"text": "When a user selects Logout, the system shall end the session.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "E",
+"no": "4.4.3",
+"text": "When a user selects an item of the account menu, the system shall open the page named by the item.",
+"pri": "Essential",
+"page": 24
+},
+{
+"src": "E",
+"no": "5.2.1",
+"text": "While an event has not ended, the system shall list the event under Upcoming Events.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.2",
+"text": "When the end date of an event has passed, the system shall list the event under Past Events.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.3",
+"text": "The system shall show the title, date, city, status, registration count and revenue on each event card.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.4",
+"text": "When a user selects Manage, the system shall open the event workspace.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.5",
+"text": "When a user selects the registration count, the system shall open the Attendee List of the event.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.6",
+"text": "While a section holds no events, the system shall show an empty state with a Create Event button.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.7",
+"text": "When a user selects the list view toggle, the system shall show the events as a table.",
+"pri": "Desirable",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.2.8",
+"text": "When a user selects an event title, the system shall open the public event page.",
+"pri": "Essential",
+"page": 25
+},
+{
+"src": "E",
+"no": "5.3.1",
+"text": "When a user enters text in Search By Event Name, the system shall list the events whose names contain the text.",
+"pri": "Essential",
+"page": 27
+},
+{
+"src": "E",
+"no": "5.3.2",
+"text": "The system shall offer page sizes of 10, 20, 30, 40 and 50 events in the event list.",
+"pri": "Essential",
+"page": 27
+},
+{
+"src": "E",
+"no": "5.3.3",
+"text": "The system shall sort events by creation date, start date, end date, status or name.",
+"pri": "Essential",
+"page": 27
+},
+{
+"src": "E",
+"no": "5.3.4",
+"text": "The system shall show the access state of the signed-in user for each event.",
+"pri": "Essential",
+"page": 27
+},
+{
+"src": "E",
+"no": "5.3.5",
+"text": "If a section has no matching events, then the system shall show \"No Event Found\".",
+"pri": "Desirable",
+"page": 27
+},
+{
+"src": "E",
+"no": "5.4.1",
+"text": "When a user selects Create, the system shall save a new event with the values of the form.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "E",
+"no": "5.4.2",
+"text": "The system shall offer the Default, Minimal and Split landing themes.",
+"pri": "Desirable",
+"page": 30
+},
+{
+"src": "E",
+"no": "5.4.3",
+"text": "The system shall offer the event types Ticketing, Registration and RSVP.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "E",
+"no": "5.4.4",
+"text": "While an event is private, the system shall hide the registration button from visitors who are not invited.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "E",
+"no": "5.4.5",
+"text": "While an event is private, the system shall offer Request Access to visitors who are not invited.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "E",
+"no": "5.4.6",
+"text": "If the plan does not include event creation, then the system shall open Subscription Plans.",
+"pri": "Essential",
+"page": 30
+},
+{
+"src": "E",
+"no": "6.2.1",
+"text": "The system shall show the number of registrations of the event.",
+"pri": "Essential",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.2.2",
+"text": "The system shall show the revenue of the event in the event currency.",
+"pri": "Essential",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.2.3",
+"text": "The system shall show the sales state of each ticket type as live, paused or closed.",
+"pri": "Essential",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.2.4",
+"text": "The system shall show the number of visits to the event page.",
+"pri": "Desirable",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.2.5",
+"text": "The system shall show the number of incomplete orders.",
+"pri": "Essential",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.2.6",
+"text": "The system shall show the registrations of each day as a chart.",
+"pri": "Desirable",
+"page": 31
+},
+{
+"src": "E",
+"no": "6.3.1",
+"text": "When a user saves the event details, the system shall show the new values on the public event page.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.2",
+"text": "Where Unique Buyer is enabled, the system shall accept one purchase for each buyer.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.3",
+"text": "Where Unique Attendee is enabled, the system shall issue one ticket for each person.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.4",
+"text": "Where a tracking script is stored, the system shall load the script on the landing page and the confirmation page.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.5",
+"text": "Where attendee validation is enabled, the system shall refuse email addresses outside the allowed list.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.6",
+"text": "When a user changes an event, the system shall add an entry to the event Activity Log.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.7",
+"text": "The system shall store the meta tags, description and keywords of the event page.",
+"pri": "Desirable",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.8",
+"text": "The system shall show YouTube videos in the video gallery of the event page.",
+"pri": "Desirable",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.9",
+"text": "The system shall let the organiser define the sessions of an event.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.10",
+"text": "The system shall store the KYC and tax details of the event.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.3.11",
+"text": "The system shall let the organiser add sponsors to the event page.",
+"pri": "Desirable",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.1",
+"text": "The system shall set no limit on the number of ticket types in an event.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.2",
+"text": "The system shall offer free, paid and donation ticket types.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.3",
+"text": "When the inventory of a ticket type reaches zero, the system shall stop the sale of that ticket type.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.4",
+"text": "The system shall offer code, bulk and flat discounts.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.5",
+"text": "Where offline payment is enabled, the system shall offer cheque, bank deposit and venue payment.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.6",
+"text": "The system shall let the organiser choose whether the buyer pays the platform fee.",
+"pri": "Essential",
+"page": 34
+},
+{
+"src": "E",
+"no": "6.4.7",
+"text": "While the sale period of a ticket type is closed, the system shall withhold the ticket type from sale.",
+"pri": "Essential",
+"page": 35
+},
+{
+"src": "E",
+"no": "6.4.8",
+"text": "The system shall group ticket types by category, parent ticket, date, session or membership.",
+"pri": "Desirable",
+"page": 35
+},
+{
+"src": "E",
+"no": "6.5.1",
+"text": "The system shall provide a Buyer Form for each event.",
+"pri": "Essential",
+"page": 37
+},
+{
+"src": "E",
+"no": "6.5.2",
+"text": "Where an Attendee Form is enabled, the system shall ask the form questions for each ticket.",
+"pri": "Essential",
+"page": 37
+},
+{
+"src": "E",
+"no": "6.5.3",
+"text": "The system shall let the organiser add fields by dragging field labels onto the form.",
+"pri": "Desirable",
+"page": 37
+},
+{
+"src": "E",
+"no": "6.5.4",
+"text": "When a user saves a form, the system shall make the form available to other events of the account.",
+"pri": "Essential",
+"page": 37
+},
+{
+"src": "E",
+"no": "6.5.5",
+"text": "When a form field is added, the system shall offer the field in the column selector of the Attendee List.",
+"pri": "Essential",
+"page": 37
+},
+{
+"src": "E",
+"no": "6.6.1",
+"text": "If a cover photo exceeds the size limit of its theme, then the system shall refuse the photo.",
+"pri": "Essential",
+"page": 38
+},
+{
+"src": "E",
+"no": "6.6.2",
+"text": "Where speakers are enabled in the theme, the system shall show the speakers on the event page.",
+"pri": "Desirable",
+"page": 38
+},
+{
+"src": "E",
+"no": "6.6.3",
+"text": "Where a page module is enabled, the system shall let the organiser add the module to the page menu.",
+"pri": "Desirable",
+"page": 38
+},
+{
+"src": "E",
+"no": "6.6.4",
+"text": "When the organiser selects a theme, the system shall apply the theme to the public event page.",
+"pri": "Desirable",
+"page": 38
+},
+{
+"src": "E",
+"no": "7.2.1",
+"text": "The system shall generate embed code for a registration widget.",
+"pri": "Essential",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.2.2",
+"text": "The system shall generate embed code for a button widget.",
+"pri": "Desirable",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.2.3",
+"text": "When a visitor buys through an affiliate link, the system shall credit the sale to the affiliate.",
+"pri": "Desirable",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.2.4",
+"text": "The system shall let the organiser send discount codes to past attendees.",
+"pri": "Desirable",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.2.5",
+"text": "Where a Facebook page is linked, the system shall show a buy button on the Facebook page.",
+"pri": "Desirable",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.2.6",
+"text": "The system shall send event invitations to an email list.",
+"pri": "Essential",
+"page": 39
+},
+{
+"src": "E",
+"no": "7.3.1",
+"text": "The system shall offer system templates for event messages.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "E",
+"no": "7.3.2",
+"text": "The system shall let the organiser add blocks to a template.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "E",
+"no": "7.3.3",
+"text": "Withdrawn. Covered by 14.9.1 and 14.9.5.",
+"pri": "Withdrawn",
+"page": 41
+},
+{
+"src": "E",
+"no": "7.3.4",
+"text": "The system shall let the organiser edit a template block.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "E",
+"no": "7.3.5",
+"text": "The system shall let the organiser delete a template block.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "E",
+"no": "8.3.1",
+"text": "The system shall show one row in the Attendee List for each issued ticket.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.2",
+"text": "The system shall offer page sizes of 10, 20, 30, 40 and 50 rows in the Attendee List.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.3",
+"text": "The system shall sort the Attendee List by purchase date, name or email address.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.4",
+"text": "When a user searches the Attendee List, the system shall show the rows that match the search text.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.5",
+"text": "While the table scrolls sideways, the system shall keep the Manage column in view.",
+"pri": "Desirable",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.6",
+"text": "Withdrawn. Covered by 25.1.1.",
+"pri": "Withdrawn",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.7",
+"text": "When a user selects the header checkbox, the system shall select every row on the page.",
+"pri": "Desirable",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.8",
+"text": "When a user selects Export Few Records, the system shall open the export panel for the selected rows.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.3.9",
+"text": "When a user selects Export All Records, the system shall open the export panel for the full list.",
+"pri": "Essential",
+"page": 45
+},
+{
+"src": "E",
+"no": "8.4.1",
+"text": "The system shall offer filters by purchase date, order number and ticket type in the Attendee List.",
+"pri": "Essential",
+"page": 47
+},
+{
+"src": "E",
+"no": "8.4.2",
+"text": "While no filter value is present, the system shall keep Apply disabled.",
+"pri": "Essential",
+"page": 47
+},
+{
+"src": "E",
+"no": "8.4.3",
+"text": "When a user selects Clear Filter, the system shall show the unfiltered list.",
+"pri": "Desirable",
+"page": 47
+},
+{
+"src": "E",
+"no": "8.5.1",
+"text": "The system shall build the column options from the registration form of the event.",
+"pri": "Essential",
+"page": 49
+},
+{
+"src": "E",
+"no": "8.5.2",
+"text": "When a user selects a column option, the system shall add the field as a table column.",
+"pri": "Desirable",
+"page": 49
+},
+{
+"src": "E",
+"no": "8.6.1",
+"text": "When a user selects Details, the system shall show the ticket record beside the list.",
+"pri": "Essential",
+"page": 50
+},
+{
+"src": "E",
+"no": "8.6.2",
+"text": "Where a seat number exists, the system shall show the seat number.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "E",
+"no": "8.6.3",
+"text": "Where a bib number exists, the system shall show the bib number.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "E",
+"no": "8.6.4",
+"text": "The system shall leave out form answers that have no value.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "E",
+"no": "8.7.1",
+"text": "When a user selects Update, the system shall open an edit form with the stored values of the ticket.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "E",
+"no": "8.7.2",
+"text": "When a user selects Cancel, the system shall ask for confirmation before cancelling the ticket.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "E",
+"no": "8.7.3",
+"text": "When a user selects Save in the Update Attendee panel, the system shall store the new values of the ticket.",
+"pri": "Essential",
+"page": 51
+},
+{
+"src": "E",
+"no": "8.8.1",
+"text": "The system shall let the user choose the fields of the attendee export.",
+"pri": "Essential",
+"page": 53
+},
+{
+"src": "E",
+"no": "8.8.2",
+"text": "When a user selects Select All, the system shall select every field.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "E",
+"no": "8.8.3",
+"text": "When a user selects Clear All, the system shall clear the selected fields.",
+"pri": "Desirable",
+"page": 53
+},
+{
+"src": "E",
+"no": "8.8.4",
+"text": "When a user selects Export Csv in the attendee export, the system shall produce a CSV file with the selected attendee fields.",
+"pri": "Essential",
+"page": 53
+},
+{
+"src": "E",
+"no": "8.9.1",
+"text": "The system shall let the user create a tag for the contacts.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "E",
+"no": "8.9.2",
+"text": "When a user selects Add, the system shall add the selected attendees to the contact manager under the chosen tags.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "E",
+"no": "8.10.1",
+"text": "When a user selects Confirm, the system shall cancel the ticket.",
+"pri": "Essential",
+"page": 56
+},
+{
+"src": "E",
+"no": "8.10.2",
+"text": "When a user closes the modal, the system shall leave the ticket unchanged.",
+"pri": "Essential",
+"page": 56
+},
+{
+"src": "E",
+"no": "8.10.3",
+"text": "If a ticket is already cancelled, then the system shall show \"This ticket order is already cancelled\".",
+"pri": "Essential",
+"page": 56
+},
+{
+"src": "E",
+"no": "8.11.1",
+"text": "The system shall offer three refund choices: the full amount, the full amount less the platform fee, or a specific amount.",
+"pri": "Essential",
+"page": 57
+},
+{
+"src": "E",
+"no": "8.11.2",
+"text": "The system shall show the paid amount beside the refund amount.",
+"pri": "Essential",
+"page": 57
+},
+{
+"src": "E",
+"no": "8.11.3",
+"text": "If the refund amount exceeds the paid amount, then the system shall refuse the refund.",
+"pri": "Essential",
+"page": 57
+},
+{
+"src": "E",
+"no": "8.11.4",
+"text": "When a user selects Confirm in Refund Setting, the system shall record the refund request.",
+"pri": "Essential",
+"page": 57
+},
+{
+"src": "E",
+"no": "8.12.1",
+"text": "The system shall list donations separately from tickets.",
+"pri": "Essential",
+"page": 59
+},
+{
+"src": "E",
+"no": "8.12.2",
+"text": "While an event has no donations, the system shall hide the list toolbar.",
+"pri": "Desirable",
+"page": 59
+},
+{
+"src": "E",
+"no": "9.3.1",
+"text": "The system shall show one row in the Buyer List for each order.",
+"pri": "Essential",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.3.2",
+"text": "The system shall show the ticket quantity of each order.",
+"pri": "Essential",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.3.3",
+"text": "The system shall offer filters by purchase date, order number and payment type in the Buyer List.",
+"pri": "Essential",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.3.4",
+"text": "When a user searches the Buyer List, the system shall show the orders that match the search text.",
+"pri": "Essential",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.3.5",
+"text": "The system shall offer page sizes of 10, 20, 30, 40 and 50 orders in the Buyer List.",
+"pri": "Essential",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.3.6",
+"text": "The system shall sort the Buyer List by purchase date, buyer name or buyer email address.",
+"pri": "Desirable",
+"page": 62
+},
+{
+"src": "E",
+"no": "9.4.1",
+"text": "When a user selects View, the system shall open the receipt of the order.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.4.2",
+"text": "When a user selects Email Ticket, the system shall send the ticket to the buyer again.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.4.3",
+"text": "When a user selects Download Invoice, the system shall open the invoice of the order.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.4.4",
+"text": "When a user selects Cancel, the system shall ask for confirmation before cancelling the completed order.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.4.5",
+"text": "When a user selects Edit Tax Details, the system shall open the tax details of the order.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.5.1",
+"text": "The system shall store the GST number, state, company name, address and PIN code of an order.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.5.2",
+"text": "While a required value is missing, the system shall keep Save disabled.",
+"pri": "Essential",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.5.3",
+"text": "If the GST number does not match the 15-character GSTIN format, then the system should refuse the value.",
+"pri": "Desirable",
+"page": 64
+},
+{
+"src": "E",
+"no": "9.6.1",
+"text": "The system shall offer nine order fields for export.",
+"pri": "Essential",
+"page": 67
+},
+{
+"src": "E",
+"no": "9.6.2",
+"text": "When a user selects Export Csv in the buyer export, the system shall produce a CSV file with the selected order fields.",
+"pri": "Essential",
+"page": 67
+},
+{
+"src": "E",
+"no": "9.7.1",
+"text": "The system shall list unpaid orders separately from completed orders.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "E",
+"no": "9.7.2",
+"text": "The system shall keep the campaign source, medium and name of each pending order.",
+"pri": "Desirable",
+"page": 68
+},
+{
+"src": "E",
+"no": "9.7.3",
+"text": "The system shall let the user add form fields as columns of Pending Payments.",
+"pri": "Desirable",
+"page": 68
+},
+{
+"src": "E",
+"no": "9.7.4",
+"text": "The system shall offer filters by purchase date, order number and ticket type in Pending Payments.",
+"pri": "Essential",
+"page": 68
+},
+{
+"src": "E",
+"no": "9.7.5",
+"text": "The system shall sort Pending Payments by purchase date, name or email address.",
+"pri": "Desirable",
+"page": 68
+},
+{
+"src": "E",
+"no": "9.10.1",
+"text": "When a user selects Export Csv in the pending export, the system shall produce a CSV file with the selected pending order fields.",
+"pri": "Essential",
+"page": 72
+},
+{
+"src": "E",
+"no": "10.2.1",
+"text": "While an event is not published, the system shall show a message in place of the Add Attendee form.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "E",
+"no": "10.2.2",
+"text": "When a user releases a ticket, the system shall issue a ticket equal to a ticket bought online.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "E",
+"no": "10.2.3",
+"text": "When a user uploads an email list, the system shall remove duplicate addresses.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "E",
+"no": "10.2.4",
+"text": "If an uploaded email list is empty or invalid, then the system shall show \"Empty File / Invalid Format\".",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "E",
+"no": "10.3.1",
+"text": "The system shall send a message to all attendees of the event.",
+"pri": "Essential",
+"page": 76
+},
+{
+"src": "E",
+"no": "10.3.2",
+"text": "The system shall send a message to the attendees selected by the organiser.",
+"pri": "Essential",
+"page": 76
+},
+{
+"src": "E",
+"no": "10.3.3",
+"text": "Withdrawn. Covered by 14.9.1.",
+"pri": "Withdrawn",
+"page": 76
+},
+{
+"src": "E",
+"no": "10.3.4",
+"text": "When a user selects Send test, the system shall send a copy of the message to the organiser.",
+"pri": "Desirable",
+"page": 76
+},
+{
+"src": "E",
+"no": "10.4.1",
+"text": "The system shall send invitations for private events from the dashboard.",
+"pri": "Essential",
+"page": 77
+},
+{
+"src": "E",
+"no": "10.4.2",
+"text": "When a user uploads a CSV file of guests, the system shall issue guest tickets to the listed addresses.",
+"pri": "Essential",
+"page": 77
+},
+{
+"src": "E",
+"no": "10.4.3",
+"text": "When a visitor requests access, the system shall add the request to Pending Request.",
+"pri": "Essential",
+"page": 77
+},
+{
+"src": "E",
+"no": "11.2.1",
+"text": "When a visitor submits Ask Organiser, the system shall add the question to User's Query.",
+"pri": "Essential",
+"page": 80
+},
+{
+"src": "E",
+"no": "11.2.2",
+"text": "The system shall list the cancellation requests of the event.",
+"pri": "Essential",
+"page": 80
+},
+{
+"src": "E",
+"no": "11.2.3",
+"text": "When a user accepts a cancellation request for a paid ticket, the system shall open Refund Setting.",
+"pri": "Essential",
+"page": 80
+},
+{
+"src": "E",
+"no": "11.2.4",
+"text": "When an organiser replies to a question, the system shall send the reply to the visitor by email.",
+"pri": "Essential",
+"page": 80
+},
+{
+"src": "E",
+"no": "12.2.1",
+"text": "The system shall show the revenue, attendees, discounts, daily sales and traffic of an event in the event reports.",
+"pri": "Desirable",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.2",
+"text": "The system shall show the number of incomplete orders and successful orders in the checkout funnel.",
+"pri": "Essential",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.3",
+"text": "The system shall list incomplete orders for follow-up.",
+"pri": "Essential",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.4",
+"text": "The system shall let the organiser download the data of the event reports.",
+"pri": "Essential",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.5",
+"text": "The system shall list the cancelled tickets of the event.",
+"pri": "Essential",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.6",
+"text": "The system shall report the sales credited to each affiliate.",
+"pri": "Desirable",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.2.7",
+"text": "The system shall report the results of re-engagement campaigns.",
+"pri": "Optional",
+"page": 82
+},
+{
+"src": "E",
+"no": "12.3.1",
+"text": "The system shall show the attendees, revenue and refunds of each event of the account.",
+"pri": "Essential",
+"page": 83
+},
+{
+"src": "E",
+"no": "12.3.2",
+"text": "When a user selects CSV Download, the system shall download the Events Report as a CSV file.",
+"pri": "Essential",
+"page": 83
+},
+{
+"src": "E",
+"no": "12.3.3",
+"text": "When a user selects PDF Download, the system shall download the Events Report as a PDF file.",
+"pri": "Essential",
+"page": 83
+},
+{
+"src": "E",
+"no": "12.3.4",
+"text": "While the report has no rows, the system should show an empty state in place of \"1 - 0 of 0\".",
+"pri": "Optional",
+"page": 83
+},
+{
+"src": "E",
+"no": "12.4.1",
+"text": "The system shall list the payouts made to the organisation.",
+"pri": "Essential",
+"page": 85
+},
+{
+"src": "E",
+"no": "12.4.2",
+"text": "The system shall let the user filter the payout list.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "E",
+"no": "13.2.1",
+"text": "The system shall let the user edit the first name, last name, email, gender and time zone.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.2.2",
+"text": "When a user selects Edit beside Contact Number, the system shall open contact verification.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.2.3",
+"text": "The system shall let the user download personal data.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.2.4",
+"text": "The system shall let the user delete the account.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.2.5",
+"text": "If a profile picture is smaller than 850 x 550 px, then the system shall refuse the picture.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.2.6",
+"text": "If a profile picture is larger than 900 KB, then the system shall refuse the picture.",
+"pri": "Essential",
+"page": 88
+},
+{
+"src": "E",
+"no": "13.3.1",
+"text": "The system shall verify the mobile number separately from the email address.",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "E",
+"no": "13.3.2",
+"text": "When a user asks for email verification, the system shall send a verification code to the email address.",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "E",
+"no": "13.3.3",
+"text": "If a user enters a wrong code, then the system shall show \"Error while verifying OTP. Please enter correct OTP\".",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "E",
+"no": "13.3.4",
+"text": "When a user enters a valid code, the system shall mark the contact as verified.",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "E",
+"no": "13.4.1",
+"text": "The system shall store the street, city, state, country and postal code of the user.",
+"pri": "Essential",
+"page": 91
+},
+{
+"src": "E",
+"no": "13.4.2",
+"text": "The system should offer the country as a list.",
+"pri": "Optional",
+"page": 91
+},
+{
+"src": "E",
+"no": "13.5.1",
+"text": "When a user changes the password, the system shall require the current password.",
+"pri": "Essential",
+"page": 92
+},
+{
+"src": "E",
+"no": "13.5.2",
+"text": "If the two entries of the new password differ, then the system shall refuse the change.",
+"pri": "Essential",
+"page": 92
+},
+{
+"src": "E",
+"no": "13.5.3",
+"text": "The system should show the password rules on the page.",
+"pri": "Optional",
+"page": 92
+},
+{
+"src": "E",
+"no": "13.6.1",
+"text": "The system shall describe the referral programme.",
+"pri": "Optional",
+"page": 94
+},
+{
+"src": "E",
+"no": "13.6.2",
+"text": "The system should show a personal referral link.",
+"pri": "Optional",
+"page": 94
+},
+{
+"src": "E",
+"no": "13.7.1",
+"text": "The system shall list the saved guests of the account.",
+"pri": "Desirable",
+"page": 94
+},
+{
+"src": "E",
+"no": "13.7.2",
+"text": "When a user deletes a guest, the system shall show \"Guest deleted successfully.\".",
+"pri": "Essential",
+"page": 94
+},
+{
+"src": "E",
+"no": "13.7.3",
+"text": "The system shall let the user edit a saved guest.",
+"pri": "Desirable",
+"page": 94
+},
+{
+"src": "E",
+"no": "13.8.1",
+"text": "If the first name, last name or email is empty, then the system shall refuse to save the guest.",
+"pri": "Essential",
+"page": 97
+},
+{
+"src": "E",
+"no": "13.8.2",
+"text": "When a user selects Save, the system shall add the guest to the Guest List.",
+"pri": "Essential",
+"page": 97
+},
+{
+"src": "E",
+"no": "14.2.1",
+"text": "If a subdomain has fewer than 6 characters, then the system shall refuse the subdomain.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.2",
+"text": "If a subdomain contains a space or a special character, then the system shall refuse the subdomain.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.3",
+"text": "If a logo, header logo or favicon exceeds 1 MB, then the system shall refuse the file.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.4",
+"text": "The system shall apply the time zone of the organisation to event times.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.5",
+"text": "The system shall show the social links of the organisation on event pages.",
+"pri": "Desirable",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.6",
+"text": "The system shall store one logo, one header logo and one favicon for the organisation.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.2.7",
+"text": "If a subdomain is in use by another account, then the system shall refuse the subdomain.",
+"pri": "Essential",
+"page": 98
+},
+{
+"src": "E",
+"no": "14.3.1",
+"text": "The system shall store the business name, trade name, address, PAN and GST number of the organisation.",
+"pri": "Essential",
+"page": 101
+},
+{
+"src": "E",
+"no": "14.3.2",
+"text": "The system shall show the organisation details in event messages.",
+"pri": "Essential",
+"page": 101
+},
+{
+"src": "E",
+"no": "14.3.3",
+"text": "If a PAN or GST number has an invalid format, then the system should refuse the value.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "E",
+"no": "14.4.1",
+"text": "The system shall limit an account to one co-admin.",
+"pri": "Essential",
+"page": 104
+},
+{
+"src": "E",
+"no": "14.4.2",
+"text": "When an invited person confirms by email, the system shall add the person as co-admin.",
+"pri": "Essential",
+"page": 104
+},
+{
+"src": "E",
+"no": "14.4.3",
+"text": "When a user removes the co-admin, the system shall show \"Co Admin Deleted successfully.\".",
+"pri": "Essential",
+"page": 104
+},
+{
+"src": "E",
+"no": "14.5.1",
+"text": "If the email address is empty, then the system shall refuse to send the invitation.",
+"pri": "Essential",
+"page": 105
+},
+{
+"src": "E",
+"no": "14.5.2",
+"text": "When a user selects Save, the system shall send an invitation to the email address.",
+"pri": "Essential",
+"page": 105
+},
+{
+"src": "E",
+"no": "14.6.1",
+"text": "The system shall give each team member a separate sign-in.",
+"pri": "Essential",
+"page": 107
+},
+{
+"src": "E",
+"no": "14.6.2",
+"text": "When a user removes a team member, the system shall withdraw the access of the member.",
+"pri": "Essential",
+"page": 107
+},
+{
+"src": "E",
+"no": "14.6.3",
+"text": "When a user removes a team member, the system shall show \"Member Deleted successfully.\".",
+"pri": "Essential",
+"page": 107
+},
+{
+"src": "E",
+"no": "14.6.4",
+"text": "The system shall let the user edit the permissions of a team member.",
+"pri": "Essential",
+"page": 107
+},
+{
+"src": "E",
+"no": "14.7.1",
+"text": "The system shall grant permissions by module.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "E",
+"no": "14.7.2",
+"text": "The system shall grant permissions by sub-feature.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "E",
+"no": "14.7.3",
+"text": "When a user selects a module, the system shall select every sub-feature of the module.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "E",
+"no": "14.7.4",
+"text": "The system shall keep event permissions separate from group permissions.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "E",
+"no": "14.7.5",
+"text": "Where the mail copy option is Yes, the system shall send the member a copy of each registration confirmation.",
+"pri": "Desirable",
+"page": 109
+},
+{
+"src": "E",
+"no": "14.8.1",
+"text": "The system shall show the payment options of the selected country and currency.",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.8.2",
+"text": "If a user gives neither a PAN nor acceptance of 5% TDS, then the system shall show \"Please enter PAN No\".",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.8.3",
+"text": "Where the currency is Indian rupees, the system shall pay out to the stored bank account.",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.8.4",
+"text": "While a customer is verified, the system shall pay out within 3 working days of a transaction.",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.8.5",
+"text": "Where a PayPal or Stripe account is linked, the system shall direct payments to the linked account.",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.8.6",
+"text": "The system shall store the bank account details of the organisation.",
+"pri": "Essential",
+"page": 111
+},
+{
+"src": "E",
+"no": "14.9.1",
+"text": "Where an Amazon SES account is linked, the system shall send the account email and event email through the linked account.",
+"pri": "Essential",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.9.2",
+"text": "The system shall offer Gmail as a second email gateway.",
+"pri": "Desirable",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.9.3",
+"text": "Withdrawn. Covered by 25.2.4.",
+"pri": "Withdrawn",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.9.4",
+"text": "The system shall store the sender name, sender address, access keys and region of the Amazon SES account.",
+"pri": "Essential",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.9.5",
+"text": "Where a Gmail account is linked, the system shall send the account email and event email through the linked account.",
+"pri": "Essential",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.10.1",
+"text": "When a user acts on the account, the system shall record the time, user, channel and IP address of the action.",
+"pri": "Essential",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.10.2",
+"text": "The system shall show the newest log entry first.",
+"pri": "Essential",
+"page": 113
+},
+{
+"src": "E",
+"no": "14.10.3",
+"text": "Withdrawn. Covered by 25.2.3.",
+"pri": "Withdrawn",
+"page": 113
+},
+{
+"src": "E",
+"no": "15.2.1",
+"text": "The system shall show the DNS record that the customer needs to create.",
+"pri": "Essential",
+"page": 116
+},
+{
+"src": "E",
+"no": "15.2.2",
+"text": "When a user selects Verify setting, the system shall check the DNS record of the domain.",
+"pri": "Essential",
+"page": 116
+},
+{
+"src": "E",
+"no": "15.2.3",
+"text": "When a domain is verified, the system shall serve the event site under the customer domain.",
+"pri": "Essential",
+"page": 116
+},
+{
+"src": "E",
+"no": "15.2.4",
+"text": "When a domain is mapped, the system shall provide an SSL certificate for the domain.",
+"pri": "Desirable",
+"page": 116
+},
+{
+"src": "E",
+"no": "15.2.5",
+"text": "The system shall store the primary domain, subdomain and website title of the white-label site.",
+"pri": "Essential",
+"page": 116
+},
+{
+"src": "E",
+"no": "15.3.1",
+"text": "The system shall let the user set the visibility of each home page menu: Events, Groups/Chapters or Members.",
+"pri": "Desirable",
+"page": 120
+},
+{
+"src": "E",
+"no": "15.3.2",
+"text": "The system shall let the user set the visibility of the event list on the home page.",
+"pri": "Desirable",
+"page": 120
+},
+{
+"src": "E",
+"no": "15.3.3",
+"text": "The system shall let the user set the visibility of the group list on the home page.",
+"pri": "Desirable",
+"page": 120
+},
+{
+"src": "E",
+"no": "15.4.1",
+"text": "The system shall list the custom menu items of the home page.",
+"pri": "Essential",
+"page": 122
+},
+{
+"src": "E",
+"no": "15.5.1",
+"text": "If a menu title exceeds 30 characters, then the system shall refuse further characters.",
+"pri": "Essential",
+"page": 122
+},
+{
+"src": "E",
+"no": "15.5.2",
+"text": "Where Associate an URL is selected, the system shall link the menu item to the URL.",
+"pri": "Essential",
+"page": 122
+},
+{
+"src": "E",
+"no": "15.5.3",
+"text": "Where Add content is selected, the system shall link the menu item to a page with the content.",
+"pri": "Essential",
+"page": 122
+},
+{
+"src": "E",
+"no": "15.6.1",
+"text": "When a user deletes a menu item, the system shall ask for confirmation.",
+"pri": "Essential",
+"page": 125
+},
+{
+"src": "E",
+"no": "15.6.2",
+"text": "The system should name the item in the confirmation question.",
+"pri": "Optional",
+"page": 125
+},
+{
+"src": "E",
+"no": "16.2.1",
+"text": "The system shall mark the current plan on each product card.",
+"pri": "Desirable",
+"page": 127
+},
+{
+"src": "E",
+"no": "16.2.2",
+"text": "The system shall show the monthly price of each plan.",
+"pri": "Desirable",
+"page": 127
+},
+{
+"src": "E",
+"no": "16.2.3",
+"text": "When a user selects Contact Us, the system shall open the enquiry route.",
+"pri": "Desirable",
+"page": 127
+},
+{
+"src": "E",
+"no": "16.2.4",
+"text": "When a user selects an upgrade, the system shall open the plan payment modal.",
+"pri": "Essential",
+"page": 127
+},
+{
+"src": "E",
+"no": "16.3.1",
+"text": "If a required field is empty, then the system shall show a message that names the field.",
+"pri": "Essential",
+"page": 128
+},
+{
+"src": "E",
+"no": "16.3.2",
+"text": "When a user selects Request, the system shall send the enquiry to the sales team.",
+"pri": "Essential",
+"page": 128
+},
+{
+"src": "E",
+"no": "16.4.1",
+"text": "The system shall take subscription payments through Stripe.",
+"pri": "Essential",
+"page": 129
+},
+{
+"src": "E",
+"no": "16.4.2",
+"text": "The system shall keep card numbers out of the platform database.",
+"pri": "Essential",
+"page": 129
+},
+{
+"src": "E",
+"no": "16.5.1",
+"text": "The system shall list the date, details, amount, status and invoice file of each subscription payment.",
+"pri": "Essential",
+"page": 132
+},
+{
+"src": "E",
+"no": "17.2.1",
+"text": "The system shall list the partners of the account.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "E",
+"no": "17.2.2",
+"text": "The system shall let the user edit a partner.",
+"pri": "Desirable",
+"page": 134
+},
+{
+"src": "E",
+"no": "17.3.1",
+"text": "The system shall store the name, email, mobile number and website of a partner.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "E",
+"no": "17.4.1",
+"text": "When a user deletes a partner, co-admin, team member, guest or speaker, the system shall ask for confirmation.",
+"pri": "Essential",
+"page": 136
+},
+{
+"src": "E",
+"no": "17.5.1",
+"text": "The system shall list the groups of each partner.",
+"pri": "Essential",
+"page": 138
+},
+{
+"src": "E",
+"no": "17.5.2",
+"text": "When a user selects CSV Download, the system shall download the partner group report as a CSV file.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "E",
+"no": "17.5.3",
+"text": "When a user selects PDF Download, the system shall download the partner group report as a PDF file.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "E",
+"no": "17.6.1",
+"text": "The system shall list the events of each partner.",
+"pri": "Essential",
+"page": 139
+},
+{
+"src": "E",
+"no": "17.6.2",
+"text": "When a user selects CSV Download, the system shall download the partner events report as a CSV file.",
+"pri": "Desirable",
+"page": 139
+},
+{
+"src": "E",
+"no": "17.6.3",
+"text": "When a user selects PDF Download, the system shall download the partner events report as a PDF file.",
+"pri": "Desirable",
+"page": 139
+},
+{
+"src": "E",
+"no": "18.2.1",
+"text": "When a user selects Get New Access Token, the system shall issue a new token.",
+"pri": "Essential",
+"page": 142
+},
+{
+"src": "E",
+"no": "18.2.2",
+"text": "When a new token is issued, the system shall refuse the previous token.",
+"pri": "Essential",
+"page": 142
+},
+{
+"src": "E",
+"no": "18.2.3",
+"text": "When a user selects Create Explara App, the system shall register the application with its name, callback URL and logo.",
+"pri": "Essential",
+"page": 142
+},
+{
+"src": "E",
+"no": "18.2.4",
+"text": "The system should hide the token until the user asks to see the token.",
+"pri": "Desirable",
+"page": 142
+},
+{
+"src": "E",
+"no": "18.2.5",
+"text": "If an application logo exceeds 1 MB, then the system shall refuse the logo.",
+"pri": "Essential",
+"page": 142
+},
+{
+"src": "E",
+"no": "18.3.1",
+"text": "The system shall list the apps of the account.",
+"pri": "Essential",
+"page": 143
+},
+{
+"src": "E",
+"no": "18.3.2",
+"text": "If the plan does not include apps, then the system shall open Subscription Plans when a user selects Create App.",
+"pri": "Essential",
+"page": 143
+},
+{
+"src": "E",
+"no": "18.3.3",
+"text": "The system shall let the user delete an app.",
+"pri": "Essential",
+"page": 143
+},
+{
+"src": "E",
+"no": "19.2.1",
+"text": "The system shall keep a speaker library for the account.",
+"pri": "Essential",
+"page": 146
+},
+{
+"src": "E",
+"no": "19.2.2",
+"text": "The system shall let the user search speakers by name and email address.",
+"pri": "Desirable",
+"page": 146
+},
+{
+"src": "E",
+"no": "19.3.1",
+"text": "If the name, image, email, biography or position is missing, then the system shall refuse to save the speaker.",
+"pri": "Essential",
+"page": 146
+},
+{
+"src": "E",
+"no": "19.3.2",
+"text": "The system shall let the user add more than one position to a speaker.",
+"pri": "Desirable",
+"page": 146
+},
+{
+"src": "E",
+"no": "19.3.3",
+"text": "The system shall offer a rich text editor for the biography.",
+"pri": "Desirable",
+"page": 146
+},
+{
+"src": "E",
+"no": "19.3.4",
+"text": "If a speaker image is smaller than 850 x 550 px, then the system shall refuse the image.",
+"pri": "Essential",
+"page": 147
+},
+{
+"src": "E",
+"no": "19.3.5",
+"text": "If a speaker image is larger than 900 KB, then the system shall refuse the image.",
+"pri": "Essential",
+"page": 147
+},
+{
+"src": "E",
+"no": "20.2.1",
+"text": "The system shall list the event, date, status, order number and amount of each order of the user.",
+"pri": "Essential",
+"page": 150
+},
+{
+"src": "E",
+"no": "20.2.2",
+"text": "When a user selects Print, the system shall open a printable receipt.",
+"pri": "Essential",
+"page": 150
+},
+{
+"src": "E",
+"no": "21.2.1",
+"text": "The system shall list the groups of the account.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.2",
+"text": "If the plan does not include groups, then the system shall open Subscription Plans when a user selects Create Group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.3",
+"text": "While an account has no groups, the system shall show a tour of group features.",
+"pri": "Optional",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.4",
+"text": "The system shall let the organiser define the membership plans of a group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.5",
+"text": "The system shall list the members of a group as active, in grace period or expired.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.6",
+"text": "The system shall list the membership requests of a group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.7",
+"text": "The system shall let the organiser send an email to the members of a group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.8",
+"text": "The system shall list the events of a group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "21.2.9",
+"text": "The system shall report the joined, renewed and expired memberships of a group.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "E",
+"no": "22.2.1",
+"text": "The system shall show the name, dates, time zone, venue and description of the event.",
+"pri": "Essential",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.2",
+"text": "When sales have closed, the system shall show SOLD OUT in place of the registration button.",
+"pri": "Essential",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.3",
+"text": "When a visitor selects Share, the system shall offer social networks for sharing the event.",
+"pri": "Desirable",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.4",
+"text": "When a visitor selects Ok on the cookie notice, the system shall hide the notice.",
+"pri": "Essential",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.5",
+"text": "The system shall show the venue on a map.",
+"pri": "Desirable",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.6",
+"text": "Where reviews are enabled, the system shall let a visitor rate the event.",
+"pri": "Optional",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.7",
+"text": "Where questions are enabled, the system shall let a visitor post a question on the event page.",
+"pri": "Optional",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.8",
+"text": "When a visitor selects the registration button, the system shall open the ticket selection.",
+"pri": "Essential",
+"page": 155
+},
+{
+"src": "E",
+"no": "22.2.9",
+"text": "When an online payment succeeds, the system shall list the order in the Buyer List.",
+"pri": "Essential",
+"page": 156
+},
+{
+"src": "E",
+"no": "22.2.10",
+"text": "If an online payment fails, then the system shall record the order as incomplete.",
+"pri": "Essential",
+"page": 156
+},
+{
+"src": "E",
+"no": "22.2.11",
+"text": "When a buyer chooses offline payment, the system shall list the order in Pending Payments.",
+"pri": "Essential",
+"page": 156
+},
+{
+"src": "E",
+"no": "22.2.12",
+"text": "When an order is completed, the system shall send the tickets to the buyer by email.",
+"pri": "Essential",
+"page": 156
+},
+{
+"src": "E",
+"no": "22.3.1",
+"text": "If the name, email, phone or query is empty, then the system shall refuse to send the question.",
+"pri": "Essential",
+"page": 158
+},
+{
+"src": "E",
+"no": "22.3.2",
+"text": "The system shall state that only the organiser sees the question.",
+"pri": "Essential",
+"page": 158
+},
+{
+"src": "E",
+"no": "22.4.1",
+"text": "The system shall offer eight types of issue.",
+"pri": "Desirable",
+"page": 160
+},
+{
+"src": "E",
+"no": "22.4.2",
+"text": "If the type or the comment is missing, then the system shall refuse the report.",
+"pri": "Essential",
+"page": 160
+},
+{
+"src": "E",
+"no": "22.5.1",
+"text": "When a visitor selects RSVP, the system shall start the registration for the named event.",
+"pri": "Essential",
+"page": 164
+},
+{
+"src": "E",
+"no": "22.6.1",
+"text": "The system shall let a visitor sign in with an email address and password.",
+"pri": "Essential",
+"page": 164
+},
+{
+"src": "E",
+"no": "22.6.2",
+"text": "The system shall let a visitor sign in with a Facebook account.",
+"pri": "Essential",
+"page": 164
+},
+{
+"src": "E",
+"no": "22.6.3",
+"text": "When a visitor has signed in, the system shall return the visitor to the event page.",
+"pri": "Essential",
+"page": 164
+},
+{
+"src": "E",
+"no": "22.7.1",
+"text": "When a visitor enters a valid code, the system shall continue the interrupted step.",
+"pri": "Essential",
+"page": 166
+},
+{
+"src": "E",
+"no": "22.7.2",
+"text": "When a visitor asks for a new code, the system shall send a new code.",
+"pri": "Essential",
+"page": 166
+},
+{
+"src": "E",
+"no": "22.8.1",
+"text": "When a visitor submits a registered address, the system shall send a verification code to the address.",
+"pri": "Essential",
+"page": 167
+},
+{
+"src": "E",
+"no": "22.8.2",
+"text": "The system should give the same answer for registered and unregistered addresses.",
+"pri": "Desirable",
+"page": 167
+},
+{
+"src": "E",
+"no": "22.8.3",
+"text": "When a visitor submits a new password after a valid code, the system shall store the new password.",
+"pri": "Essential",
+"page": 167
+},
+{
+"src": "E",
+"no": "22.9.1",
+"text": "While a required field is empty, the system shall keep Submit disabled.",
+"pri": "Essential",
+"page": 167
+},
+{
+"src": "E",
+"no": "22.9.2",
+"text": "When a visitor selects Submit, the system shall send the demo invitation form to the sales team.",
+"pri": "Optional",
+"page": 167
+},
+{
+"src": "E",
+"no": "22.10.1",
+"text": "If the name, work email, phone, company or country is empty, then the system shall refuse the request.",
+"pri": "Essential",
+"page": 171
+},
+{
+"src": "E",
+"no": "22.10.2",
+"text": "The system shall offer sign-up with Google on the demo form.",
+"pri": "Optional",
+"page": 171
+},
+{
+"src": "E",
+"no": "22.10.3",
+"text": "The system shall offer sign-in with LinkedIn on the demo form.",
+"pri": "Optional",
+"page": 171
+},
+{
+"src": "E",
+"no": "22.10.4",
+"text": "When a visitor selects Schedule, the system shall send the demo request to the sales team.",
+"pri": "Desirable",
+"page": 171
+},
+{
+"src": "E",
+"no": "23.7.1",
+"text": "The system shall accept the access token of a user as the credential for developer API requests.",
+"pri": "Essential",
+"page": 173
+},
+{
+"src": "E",
+"no": "23.7.2",
+"text": "If an API request carries no valid token, then the system shall refuse the request.",
+"pri": "Essential",
+"page": 173
+},
+{
+"src": "E",
+"no": "23.7.3",
+"text": "Where a callback URL is stored for an application, the system shall return the user to that URL after authorisation.",
+"pri": "Desirable",
+"page": 173
+},
+{
+"src": "E",
+"no": "23.7.4",
+"text": "Where a webhook is set for an event, the system shall send each new registration to the webhook address.",
+"pri": "Desirable",
+"page": 174
+},
+{
+"src": "E",
+"no": "23.7.5",
+"text": "Where Zapier is linked, the system shall pass event data to the linked service.",
+"pri": "Desirable",
+"page": 174
+},
+{
+"src": "E",
+"no": "23.7.6",
+"text": "Where a registration widget is embedded in another website, the system shall record sales from the widget in the event.",
+"pri": "Essential",
+"page": 174
+},
+{
+"src": "E",
+"no": "23.7.7",
+"text": "If an outside service fails to answer a request, then the system should show a message that names the failed step.",
+"pri": "Desirable",
+"page": 174
+},
+{
+"src": "E",
+"no": "24.5.1",
+"text": "The system shall link each ticket to one order.",
+"pri": "Essential",
+"page": 177
+},
+{
+"src": "E",
+"no": "24.5.2",
+"text": "The system shall give each order a unique order number.",
+"pri": "Essential",
+"page": 177
+},
+{
+"src": "E",
+"no": "24.5.3",
+"text": "The system shall give each ticket a unique ticket number.",
+"pri": "Essential",
+"page": 177
+},
+{
+"src": "E",
+"no": "24.5.4",
+"text": "The system should state a retention period for each class of personal data in Section 24.4.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "E",
+"no": "24.5.5",
+"text": "When a retention period ends, the system should erase the personal data that the period covers.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "E",
+"no": "24.5.6",
+"text": "The system should offer an import of attendee records from another system.",
+"pri": "Optional",
+"page": 177
+},
+{
+"src": "E",
+"no": "25.1.1",
+"text": "The system shall load long lists one page at a time from the server.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.1.2",
+"text": "When a user opens a list page, the system should show the first rows within 3 seconds for 95% of requests.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.1.3",
+"text": "When an export holds more than 10,000 rows, the system should prepare the file in the background.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.1.4",
+"text": "While more than one buyer orders the last tickets, the system shall issue no more tickets than the inventory.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.1",
+"text": "The system shall serve every page over HTTPS.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.2",
+"text": "The system shall apply the access decision of Section 3.5 to each page request.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.3",
+"text": "The system should mask access tokens in every page and log.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.4",
+"text": "The system should mask secret keys during entry.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.5",
+"text": "Withdrawn. Covered by the confirmation requirements of Sections 8, 9, 15 and 17.",
+"pri": "Withdrawn",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.2.6",
+"text": "The system should offer a second sign-in factor to account owners and co-admins.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.1",
+"text": "Withdrawn. Covered by 13.2.3.",
+"pri": "Withdrawn",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.2",
+"text": "Withdrawn. Covered by 13.2.4.",
+"pri": "Withdrawn",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.3",
+"text": "The system shall show attendee data only to users with the matching permission.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.4",
+"text": "If a visitor has not given consent, then the system should hold back analytics, advertising and session recording scripts.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.5",
+"text": "The system should exclude attendee data from session recordings.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.3.6",
+"text": "When a user exports attendee data, the system should record the export in the Activity Log.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "E",
+"no": "25.4.1",
+"text": "If an access check fails, then the system should show the reason for the redirect.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.4.2",
+"text": "If a session ends during data entry, then the system should keep the unsaved values for 24 hours.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.4.3",
+"text": "The system should be available for 99.9% of each calendar month.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.5.1",
+"text": "The system should meet the WCAG 2.1 level AA criteria.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.5.2",
+"text": "The system should give each icon button a text name.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.5.3",
+"text": "Withdrawn. Covered by 25.5.1.",
+"pri": "Withdrawn",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.5.4",
+"text": "When a panel or modal opens, the system should move the keyboard focus into the panel or modal.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.5.5",
+"text": "The system should show dates in one format on all lists.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.6.1",
+"text": "The system should use one shared component for each recurring interface part.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.6.2",
+"text": "The system should support the current and previous major versions of Chrome, Edge, Firefox and Safari.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.6.3",
+"text": "The system shall support separate time zones for the user and the organisation.",
+"pri": "Essential",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.6.4",
+"text": "The system shall hold one base currency for each event.",
+"pri": "Essential",
+"page": 179
+},
+{
+"src": "E",
+"no": "25.6.5",
+"text": "The system shall accept payments in more than one currency for an event.",
+"pri": "Essential",
+"page": 179
+},
+{
+"src": "E",
+"no": "9.8.1",
+"text": "The system shall offer Confirm for each pending order.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "E",
+"no": "9.8.2",
+"text": "When a user selects Cancel, the system shall ask for confirmation before cancelling the pending order.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "E",
+"no": "9.9.1",
+"text": "When a user confirms a payment, the system shall record the Reference Number of the payment.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "E",
+"no": "9.9.2",
+"text": "When a payment is confirmed, the system shall issue the tickets of the order.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "3.4.1",
+"text": "The editor shall show every page of an event inside one frame of side menu, header and content area.",
+"pri": "Essential",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.4.2",
+"text": "While an event is on a free trial, the editor shall show a banner that states the event is hidden from the public.",
+"pri": "Desirable",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.4.3",
+"text": "When the user selects a menu group, the editor shall list the pages of that group.",
+"pri": "Essential",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.4.4",
+"text": "The editor shall mark the current page in the side menu.",
+"pri": "Desirable",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.4.5",
+"text": "While the display is 390 pixels wide, the editor shall hide the side menu behind the header control.",
+"pri": "Essential",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.4.6",
+"text": "When the user selects Preview Event, the editor shall open the public site of the event.",
+"pri": "Desirable",
+"page": 9
+},
+{
+"src": "S",
+"no": "3.6.1",
+"text": "When the user selects an item of a list, the editor shall open the details in a slide-over panel.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "S",
+"no": "3.6.2",
+"text": "When an item has been saved, the editor shall show a confirmation that names the item.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "S",
+"no": "3.6.3",
+"text": "Where a guide exists for a list, the editor shall show the guide below the list.",
+"pri": "Optional",
+"page": 12
+},
+{
+"src": "S",
+"no": "3.6.4",
+"text": "While a slide-over panel is open, the editor shall keep the list behind the panel.",
+"pri": "Desirable",
+"page": 12
+},
+{
+"src": "S",
+"no": "3.6.5",
+"text": "When the user selects Hide Guide, the editor shall close the guide.",
+"pri": "Optional",
+"page": 12
+},
+{
+"src": "S",
+"no": "4.1.1",
+"text": "The dashboard shall list the events that the user organises or attends across all organisations.",
+"pri": "Essential",
+"page": 14
+},
+{
+"src": "S",
+"no": "4.1.2",
+"text": "While the user has no events, the dashboard shall show an empty state that offers event creation.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "S",
+"no": "4.1.3",
+"text": "When the user selects Event Directory, the dashboard shall open the public event directory.",
+"pri": "Optional",
+"page": 14
+},
+{
+"src": "S",
+"no": "4.1.4",
+"text": "While the display is 390 pixels wide, the dashboard shall hide the side menu until the user opens the menu.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "S",
+"no": "4.2.1",
+"text": "When the user enters an event name, the dashboard shall propose an event address derived from that name.",
+"pri": "Desirable",
+"page": 15
+},
+{
+"src": "S",
+"no": "4.2.2",
+"text": "While the organisation name is empty, the dashboard shall keep the Create button unavailable.",
+"pri": "Essential",
+"page": 15
+},
+{
+"src": "S",
+"no": "4.2.3",
+"text": "When the user selects Create, the dashboard shall create the event.",
+"pri": "Essential",
+"page": 15
+},
+{
+"src": "S",
+"no": "4.2.4",
+"text": "When the event has been created, the dashboard shall open the event editor.",
+"pri": "Desirable",
+"page": 15
+},
+{
+"src": "S",
+"no": "4.3.1",
+"text": "When the user submits a name, the dashboard shall add an organisation to the account.",
+"pri": "Desirable",
+"page": 16
+},
+{
+"src": "S",
+"no": "4.3.2",
+"text": "While the name is empty, the dashboard shall keep the Create button unavailable.",
+"pri": "Desirable",
+"page": 16
+},
+{
+"src": "S",
+"no": "4.4.1",
+"text": "The dashboard shall show the name of the signed-in user in the account menu.",
+"pri": "Desirable",
+"page": 17
+},
+{
+"src": "S",
+"no": "4.4.2",
+"text": "When the user selects Dark Mode, the dashboard shall switch its colour scheme.",
+"pri": "Optional",
+"page": 17
+},
+{
+"src": "S",
+"no": "4.4.3",
+"text": "When the user logs out, the system shall end the session on every Sched address.",
+"pri": "Essential",
+"page": 18
+},
+{
+"src": "S",
+"no": "4.4.4",
+"text": "The dashboard shall show the email address of the signed-in user in the account menu.",
+"pri": "Desirable",
+"page": 18
+},
+{
+"src": "S",
+"no": "4.5.1",
+"text": "When the user saves a new name, the system shall apply the name in every event.",
+"pri": "Desirable",
+"page": 19
+},
+{
+"src": "S",
+"no": "4.5.2",
+"text": "If the first name or the last name is empty, then the dashboard shall not save the change.",
+"pri": "Desirable",
+"page": 19
+},
+{
+"src": "S",
+"no": "4.6.1",
+"text": "The dashboard shall group four support routes in one menu: support centre, contact, chat and suggestion.",
+"pri": "Desirable",
+"page": 20
+},
+{
+"src": "S",
+"no": "4.7.1",
+"text": "Where the survey is enabled, the system shall let the user close the survey without answering.",
+"pri": "Optional",
+"page": 21
+},
+{
+"src": "S",
+"no": "4.7.2",
+"text": "When the user submits a rating, the system shall record a value from 0 to 10.",
+"pri": "Optional",
+"page": 21
+},
+{
+"src": "S",
+"no": "5.1.1",
+"text": "The editor shall show the number of days until the event starts.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.1.2",
+"text": "The editor shall list five setup steps.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.1.3",
+"text": "When a session is published for the first time, the editor shall mark the step \"Build your schedule\" as completed.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.1.4",
+"text": "When a step is completed, the editor shall open the next step.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.1.5",
+"text": "When the user selects the event card, the editor shall open the date settings.",
+"pri": "Optional",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.1.6",
+"text": "The editor shall show the count of setup steps completed.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "S",
+"no": "5.2.1",
+"text": "The editor shall offer four kinds of new item in one menu: session, ticket, participant invitation and custom page.",
+"pri": "Desirable",
+"page": 25
+},
+{
+"src": "S",
+"no": "5.3.1",
+"text": "The editor shall offer four previews in one menu: web, mobile, signage and print.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "S",
+"no": "5.4.1",
+"text": "The editor shall offer three links to the user in one menu: profile, privacy settings and event list.",
+"pri": "Optional",
+"page": 27
+},
+{
+"src": "S",
+"no": "6.1.1",
+"text": "When the user selects the portal button, the editor shall open the call for papers portal.",
+"pri": "Optional",
+"page": 29
+},
+{
+"src": "S",
+"no": "6.1.2",
+"text": "The portal shall let an organiser create a speaker request form.",
+"pri": "Optional",
+"page": 29
+},
+{
+"src": "S",
+"no": "6.1.3",
+"text": "The portal shall let reviewers score a proposal.",
+"pri": "Optional",
+"page": 29
+},
+{
+"src": "S",
+"no": "6.1.4",
+"text": "When an organiser confirms a speaker, the portal shall make the speaker available to the event schedule.",
+"pri": "Optional",
+"page": 29
+},
+{
+"src": "S",
+"no": "7.1.1",
+"text": "When the user selects Set Up Registration, the editor shall open the registration builder.",
+"pri": "Essential",
+"page": 32
+},
+{
+"src": "S",
+"no": "7.1.2",
+"text": "Where a conditional question is used, the registration form shall show the question only after the triggering answer.",
+"pri": "Optional",
+"page": 32
+},
+{
+"src": "S",
+"no": "7.2.1",
+"text": "The builder shall limit the introductory message to 1,024 characters.",
+"pri": "Desirable",
+"page": 33
+},
+{
+"src": "S",
+"no": "7.2.2",
+"text": "The builder shall show the number of characters used.",
+"pri": "Desirable",
+"page": 33
+},
+{
+"src": "S",
+"no": "7.4.1",
+"text": "When a registration succeeds, the public site shall show the confirmation message.",
+"pri": "Desirable",
+"page": 37
+},
+{
+"src": "S",
+"no": "7.4.2",
+"text": "If the confirmation message is empty, then the public site shall skip the message.",
+"pri": "Optional",
+"page": 37
+},
+{
+"src": "S",
+"no": "7.5.1",
+"text": "The editor shall list each participant who has a tick",
+"pri": "et. Desirable",
+"page": 38
+},
+{
+"src": "S",
+"no": "7.6.1",
+"text": "Where guest checkout is enabled, the editor shall list each buyer who does not attend.",
+"pri": "Optional",
+"page": 40
+},
+{
+"src": "S",
+"no": "7.7.1",
+"text": "Where paid tickets are offered, the system shall collect payment through the connected Stripe account.",
+"pri": "Optional",
+"page": 40
+},
+{
+"src": "S",
+"no": "7.7.2",
+"text": "Where a ticket has access rules, the public site shall limit its holder to the days and session types in the rules.",
+"pri": "Optional",
+"page": 40
+},
+{
+"src": "S",
+"no": "7.7.3",
+"text": "If the registration form is not enabled, then the system shall not offer ticketing.",
+"pri": "Optional",
+"page": 41
+},
+{
+"src": "S",
+"no": "7.7.4",
+"text": "Where a coupon is valid, the system shall reduce the ticket price by the value of the coupon.",
+"pri": "Optional",
+"page": 41
+},
+{
+"src": "S",
+"no": "8.1.1",
+"text": "The editor shall list badge templates as pictures.",
+"pri": "Optional",
+"page": 43
+},
+{
+"src": "S",
+"no": "8.1.2",
+"text": "When the user selects a template, the editor shall open the badge editor with that template.",
+"pri": "Optional",
+"page": 43
+},
+{
+"src": "S",
+"no": "8.1.3",
+"text": "While the plan excludes badge export, the editor shall refuse to export a badge.",
+"pri": "Optional",
+"page": 43
+},
+{
+"src": "S",
+"no": "8.1.4",
+"text": "While the plan excludes badge export, the editor shall refuse to print a badge.",
+"pri": "Optional",
+"page": 44
+},
+{
+"src": "S",
+"no": "8.1.5",
+"text": "While the plan excludes badge export, the editor shall let the user design a badge.",
+"pri": "Optional",
+"page": 44
+},
+{
+"src": "S",
+"no": "8.2.1",
+"text": "When the user changes a setting, the badge editor shall update the picture of the badge.",
+"pri": "Optional",
+"page": 45
+},
+{
+"src": "S",
+"no": "8.2.2",
+"text": "The badge editor shall let the user edit the front of the badge.",
+"pri": "Optional",
+"page": 45
+},
+{
+"src": "S",
+"no": "8.2.3",
+"text": "Where a QR code is added, the badge shall carry a code that identifies the participant.",
+"pri": "Optional",
+"page": 46
+},
+{
+"src": "S",
+"no": "8.2.4",
+"text": "The badge editor shall let the user edit the back of the badge.",
+"pri": "Optional",
+"page": 46
+},
+{
+"src": "S",
+"no": "9.1.1",
+"text": "The editor shall list speakers sorted by last name.",
+"pri": "Desirable",
+"page": 48
+},
+{
+"src": "S",
+"no": "9.1.2",
+"text": "The editor shall show featured speakers in a group of their own.",
+"pri": "Desirable",
+"page": 48
+},
+{
+"src": "S",
+"no": "9.1.3",
+"text": "While a person has no photo, the editor shall show the initials of the person.",
+"pri": "Desirable",
+"page": 48
+},
+{
+"src": "S",
+"no": "9.1.4",
+"text": "When the user selects a person card, the editor shall open the profile panel of that person.",
+"pri": "Essential",
+"page": 48
+},
+{
+"src": "S",
+"no": "9.1.5",
+"text": "When speakers are selected, the editor shall offer three bulk actions: Feature, Remove and Tag.",
+"pri": "Desirable",
+"page": 48
+},
+{
+"src": "S",
+"no": "9.3.1",
+"text": "The editor shall offer eight sponsor levels.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "S",
+"no": "9.3.2",
+"text": "When the user selects a level name, the editor shall let the user change the name of the level.",
+"pri": "Optional",
+"page": 50
+},
+{
+"src": "S",
+"no": "9.3.3",
+"text": "When sponsors are selected, the editor shall let the user move the sponsors to another level.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "S",
+"no": "9.3.4",
+"text": "The public site shall show a sponsor logo at the size of its level.",
+"pri": "Desirable",
+"page": 50
+},
+{
+"src": "S",
+"no": "9.3.5",
+"text": "When the user selects a level name, the editor shall let the user change the logo size of the level.",
+"pri": "Optional",
+"page": 50
+},
+{
+"src": "S",
+"no": "9.4.1",
+"text": "The editor shall hold exhibitors separately from sponsors.",
+"pri": "Optional",
+"page": 52
+},
+{
+"src": "S",
+"no": "9.4.2",
+"text": "The editor shall let the user feature an exhibitor.",
+"pri": "Optional",
+"page": 52
+},
+{
+"src": "S",
+"no": "9.5.1",
+"text": "The editor shall add all seven kinds of person from one panel.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.5.2",
+"text": "When the user saves a person with a name only, the editor shall accept the record.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.5.3",
+"text": "Withdrawn. Stated by requirement 3.6.2.",
+"pri": "None",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.5.4",
+"text": "When the user uploads a filled spreadsheet, the editor shall add each new person.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.5.5",
+"text": "When the user renames a group, the public site shall use the new name.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.5.6",
+"text": "When the user uploads a filled spreadsheet, the editor shall update each person already on file.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.6.1",
+"text": "When the user adds an admin, the editor shall send an invitation to the address of the admin.",
+"pri": "Essential",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.6.2",
+"text": "The editor shall offer spreadsheet import for five roles: speaker, sponsor, exhibitor, attendee and artist.",
+"pri": "Desirable",
+"page": 55
+},
+{
+"src": "S",
+"no": "9.7.1",
+"text": "While the Admins tab is open, the panel shall label its button \"Add + Send Invite\".",
+"pri": "Optional",
+"page": 56
+},
+{
+"src": "S",
+"no": "9.8.1",
+"text": "The profile panel shall list the sessions of a speaker.",
+"pri": "Desirable",
+"page": 59
+},
+{
+"src": "S",
+"no": "9.8.2",
+"text": "The profile panel shall show a count on three tabs: Schedule, Checked-in and Contacts.",
+"pri": "Desirable",
+"page": 59
+},
+{
+"src": "S",
+"no": "9.8.3",
+"text": "The profile panel shall show the day, time and venue beside each listed session.",
+"pri": "Desirable",
+"page": 59
+},
+{
+"src": "S",
+"no": "9.9.1",
+"text": "When the user changes the role of a person, the editor shall move the person to the list of that role.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "S",
+"no": "9.9.2",
+"text": "The editor shall let the user tag a person with tags defined in settings.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "S",
+"no": "9.10.1",
+"text": "The profile panel shall show the sessions that a person has saved.",
+"pri": "Optional",
+"page": 62
+},
+{
+"src": "S",
+"no": "9.11.1",
+"text": "While the event is on a free trial, the editor shall refuse to send messages to people.",
+"pri": "Desirable",
+"page": 63
+},
+{
+"src": "S",
+"no": "9.12.1",
+"text": "The profile panel shall list the contacts that a person has gathered.",
+"pri": "Optional",
+"page": 64
+},
+{
+"src": "S",
+"no": "10.1.1",
+"text": "The editor shall sort attendees by last activity, newest first.",
+"pri": "Desirable",
+"page": 66
+},
+{
+"src": "S",
+"no": "10.1.2",
+"text": "While an attendee has never signed in, the editor shall mark the attendee as Inactive.",
+"pri": "Desirable",
+"page": 66
+},
+{
+"src": "S",
+"no": "10.1.3",
+"text": "Withdrawn. Stated by requirement 9.5.2.",
+"pri": "None",
+"page": 66
+},
+{
+"src": "S",
+"no": "11.1.1",
+"text": "The editor shall list sessions by start date and time.",
+"pri": "Essential",
+"page": 69
+},
+{
+"src": "S",
+"no": "11.1.2",
+"text": "Where a session has a capacity limit, the editor shall show the places taken out of the limit.",
+"pri": "Desirable",
+"page": 69
+},
+{
+"src": "S",
+"no": "11.1.3",
+"text": "While a session is a draft, the editor shall mark the session as Unpublished.",
+"pri": "Desirable",
+"page": 69
+},
+{
+"src": "S",
+"no": "11.1.4",
+"text": "While a session is a draft, the public site shall not show the session.",
+"pri": "Essential",
+"page": 69
+},
+{
+"src": "S",
+"no": "11.1.5",
+"text": "When sessions are selected, the editor shall offer bulk actions on the selected sessions.",
+"pri": "Desirable",
+"page": 69
+},
+{
+"src": "S",
+"no": "11.2.1",
+"text": "The editor shall offer seven sort orders: creation, date, title, type, venue, reservations and rating.",
+"pri": "Optional",
+"page": 71
+},
+{
+"src": "S",
+"no": "11.2.2",
+"text": "When the user selects an order, the editor shall reload the list in that order.",
+"pri": "Optional",
+"page": 71
+},
+{
+"src": "S",
+"no": "11.3.1",
+"text": "When the user searches, the editor shall list the sessions that match the text.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "S",
+"no": "11.4.1",
+"text": "When the user publishes a session with a title and a date, the editor shall add the session to the public schedule.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.2",
+"text": "When the user enters a start time, the editor shall set the end time to 15 minutes later.",
+"pri": "Optional",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.3",
+"text": "When the user presses Enter in the form, the editor shall publish the session.",
+"pri": "Optional",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.4",
+"text": "When the user selects \"+ Add New Venue\", the editor shall open a venue form inside the panel.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.5",
+"text": "Withdrawn. Stated by requirement 11.1.4.",
+"pri": "None",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.6",
+"text": "When the user uploads a filled spreadsheet, the editor shall add each new session.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.7",
+"text": "Where a session is secret, the public schedule shall hide the session.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.4.8",
+"text": "When the user uploads a filled spreadsheet, the editor shall update each session already on file.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "S",
+"no": "11.6.1",
+"text": "The session panel shall show the capacity count of the session.",
+"pri": "Desirable",
+"page": 78
+},
+{
+"src": "S",
+"no": "11.6.2",
+"text": "The session panel shall list the people attached to the session.",
+"pri": "Desirable",
+"page": 78
+},
+{
+"src": "S",
+"no": "11.6.3",
+"text": "When the user selects Link, the editor shall open the public page of the session.",
+"pri": "Optional",
+"page": 78
+},
+{
+"src": "S",
+"no": "11.6.4",
+"text": "The session panel shall show the waitlist count of the session.",
+"pri": "Desirable",
+"page": 78
+},
+{
+"src": "S",
+"no": "11.7.1",
+"text": "When the user removes a person from a session, the editor shall keep the person record.",
+"pri": "Essential",
+"page": 80
+},
+{
+"src": "S",
+"no": "11.7.2",
+"text": "Withdrawn. Stated by requirement 11.1.4.",
+"pri": "None",
+"page": 80
+},
+{
+"src": "S",
+"no": "11.8.1",
+"text": "While nobody has checked in, the session panel shall name the two ways to record attendance.",
+"pri": "Desirable",
+"page": 80
+},
+{
+"src": "S",
+"no": "11.9.1",
+"text": "The editor shall start the subject of a session message with the event name and session title.",
+"pri": "Desirable",
+"page": 83
+},
+{
+"src": "S",
+"no": "11.9.2",
+"text": "The editor shall let the user send a test copy to the user before sending.",
+"pri": "Desirable",
+"page": 83
+},
+{
+"src": "S",
+"no": "11.9.3",
+"text": "When the user sets a date and time, the editor shall hold the message until then.",
+"pri": "Desirable",
+"page": 83
+},
+{
+"src": "S",
+"no": "11.10.1",
+"text": "The editor shall show the number of sessions for each venue.",
+"pri": "Optional",
+"page": 85
+},
+{
+"src": "S",
+"no": "11.10.2",
+"text": "While a session has no venue, the editor shall assign the session to the venue TBA.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "S",
+"no": "11.10.3",
+"text": "When venues are selected, the editor shall offer four bulk actions: Tag, Export, Self Check-in QR Codes and Delete.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "S",
+"no": "11.13.1",
+"text": "When the user enters a date or a range of dates, the editor shall list the venues without a session on each day.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "S",
+"no": "11.14.1",
+"text": "When two sessions overlap in one venue, the editor shall list a venue conflict.",
+"pri": "Desirable",
+"page": 91
+},
+{
+"src": "S",
+"no": "11.14.2",
+"text": "When two sessions of one speaker overlap, the editor shall list a speaker conflict.",
+"pri": "Desirable",
+"page": 91
+},
+{
+"src": "S",
+"no": "11.14.3",
+"text": "The editor shall allow a session to be published while a conflict exists.",
+"pri": "Desirable",
+"page": 91
+},
+{
+"src": "S",
+"no": "12.1.1",
+"text": "The system shall record check-in to the event separately from check-in to a session.",
+"pri": "Essential",
+"page": 93
+},
+{
+"src": "S",
+"no": "12.1.2",
+"text": "The editor shall let an admin add check-in managers.",
+"pri": "Desirable",
+"page": 93
+},
+{
+"src": "S",
+"no": "12.1.3",
+"text": "Where self check-in is enabled, the public site shall let an attendee check in to a session.",
+"pri": "Optional",
+"page": 94
+},
+{
+"src": "S",
+"no": "12.1.4",
+"text": "The check-in tools shall read the QR code of an attendee.",
+"pri": "Desirable",
+"page": 94
+},
+{
+"src": "S",
+"no": "13.1.1",
+"text": "The editor shall offer nine audiences for an email.",
+"pri": "Desirable",
+"page": 96
+},
+{
+"src": "S",
+"no": "13.1.2",
+"text": "The editor shall show the number of people in each audience.",
+"pri": "Desirable",
+"page": 96
+},
+{
+"src": "S",
+"no": "13.1.3",
+"text": "While an automatic email is switched on, the editor shall show the status or the timing of the email.",
+"pri": "Desirable",
+"page": 96
+},
+{
+"src": "S",
+"no": "13.1.4",
+"text": "When the user changes the reply address, the system shall use the new address in every message.",
+"pri": "Desirable",
+"page": 96
+},
+{
+"src": "S",
+"no": "13.1.5",
+"text": "The editor shall offer a push notification to users of the mobile apps.",
+"pri": "Desirable",
+"page": 96
+},
+{
+"src": "S",
+"no": "13.2.1",
+"text": "When an organiser invites a person, the system shall send the welcome invite to the person.",
+"pri": "Essential",
+"page": 97
+},
+{
+"src": "S",
+"no": "13.2.2",
+"text": "The welcome invite shall carry a link to set a password.",
+"pri": "Essential",
+"page": 97
+},
+{
+"src": "S",
+"no": "13.3.1",
+"text": "While schedule reminders are enabled, the system shall send each attendee the personal agenda ever morning of the event.",
+"pri": "Desirable y",
+"page": 100
+},
+{
+"src": "S",
+"no": "13.6.1",
+"text": "When a speaker submits a draft, the system shall hold the draft until an admin approves the draft.",
+"pri": "Desirable",
+"page": 104
+},
+{
+"src": "S",
+"no": "13.6.2",
+"text": "The system shall show attendee email addresses to admins only.",
+"pri": "Essential",
+"page": 104
+},
+{
+"src": "S",
+"no": "13.6.3",
+"text": "The editor shall offer an admin four actions on a draft: edit, approve, send and reject.",
+"pri": "Desirable",
+"page": 104
+},
+{
+"src": "S",
+"no": "13.7.1",
+"text": "The log shall list each email sent.",
+"pri": "Desirable",
+"page": 106
+},
+{
+"src": "S",
+"no": "13.7.2",
+"text": "While an email is scheduled, the log shall offer three actions on the email: edit, reschedule and delete.",
+"pri": "Desirable",
+"page": 106
+},
+{
+"src": "S",
+"no": "13.7.3",
+"text": "The log shall list each scheduled email.",
+"pri": "Desirable",
+"page": 106
+},
+{
+"src": "S",
+"no": "14.1.1",
+"text": "The system shall use one feedback form for all sessions.",
+"pri": "Desirable",
+"page": 108
+},
+{
+"src": "S",
+"no": "14.1.2",
+"text": "While session feedback is enabled, the public site shall offer the form for each session that collects feedback.",
+"pri": "Desirable",
+"page": 108
+},
+{
+"src": "S",
+"no": "14.1.3",
+"text": "When a response is submitted, the editor shall list the response on the Session Feedback page.",
+"pri": "Desirable",
+"page": 108
+},
+{
+"src": "S",
+"no": "14.2.1",
+"text": "The editor shall hold the event form separately from the session form.",
+"pri": "Desirable",
+"page": 108
+},
+{
+"src": "S",
+"no": "14.3.1",
+"text": "When the user changes a setting on the Reminder Settings tab, the editor shall apply the setting to the survey reminder email.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "S",
+"no": "14.4.1",
+"text": "When the public site shows the session form, the system shall replace the placeholders with the data the session.",
+"pri": "Desirable of",
+"page": 112
+},
+{
+"src": "S",
+"no": "14.4.2",
+"text": "The builder shall offer a default introduction.",
+"pri": "Optional",
+"page": 112
+},
+{
+"src": "S",
+"no": "14.4.3",
+"text": "The builder shall let the user add a question.",
+"pri": "Desirable",
+"page": 112
+},
+{
+"src": "S",
+"no": "14.4.4",
+"text": "The builder shall let the user change a question.",
+"pri": "Desirable",
+"page": 112
+},
+{
+"src": "S",
+"no": "14.4.5",
+"text": "The builder shall let the user remove a question.",
+"pri": "Desirable",
+"page": 112
+},
+{
+"src": "S",
+"no": "15.1.1",
+"text": "When the user selects a report card, the editor shall produce the report in the file type on the card.",
+"pri": "Desirable",
+"page": 114
+},
+{
+"src": "S",
+"no": "15.1.2",
+"text": "While a report has no data, the editor shall show \"No data yet\" on its card.",
+"pri": "Desirable",
+"page": 114
+},
+{
+"src": "S",
+"no": "15.2.1",
+"text": "The editor shall offer reports in four groups: Print- Ready, Attendees, Schedule and Directory.",
+"pri": "Desirable",
+"page": 116
+},
+{
+"src": "S",
+"no": "15.2.2",
+"text": "The editor shall offer an attendee report that separates people who never signed in.",
+"pri": "Optional",
+"page": 116
+},
+{
+"src": "S",
+"no": "15.3.1",
+"text": "The interface shall accept a request only with a valid key.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "S",
+"no": "15.3.2",
+"text": "The interface shall refuse a request without a User- Agent header.",
+"pri": "Desirable",
+"page": 117
+},
+{
+"src": "S",
+"no": "15.3.3",
+"text": "The read-only key shall not give access to email addresses.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "S",
+"no": "15.3.4",
+"text": "If a client sends more than 30 requests in a minute, then the system may revoke the key for a time.",
+"pri": "Desirable",
+"page": 117
+},
+{
+"src": "S",
+"no": "15.4.1",
+"text": "The interface shall let a client add a session.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.2",
+"text": "The interface shall let a client add a person.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.3",
+"text": "The interface shall let a client read the personal schedule of an attendee.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.4",
+"text": "The interface shall let a client change a session.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.5",
+"text": "The interface shall let a client delete a session.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.6",
+"text": "The interface shall let a client change a person.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.4.7",
+"text": "The interface shall let a client change the personal schedule of an attendee.",
+"pri": "Desirable",
+"page": 118
+},
+{
+"src": "S",
+"no": "15.5.1",
+"text": "Where early access is granted, the system shall calculate credits from attendance.",
+"pri": "Optional",
+"page": 120
+},
+{
+"src": "S",
+"no": "15.5.2",
+"text": "Where early access is granted, the system shall produce a certificate for each participant.",
+"pri": "Optional",
+"page": 120
+},
+{
+"src": "S",
+"no": "15.5.3",
+"text": "Where early access is granted, the system shall produce a transcript for each participant.",
+"pri": "Optional",
+"page": 120
+},
+{
+"src": "S",
+"no": "16.1.1",
+"text": "When the user selects Save, the editor shall store every setting on the page.",
+"pri": "Essential",
+"page": 122
+},
+{
+"src": "S",
+"no": "16.1.2",
+"text": "Where the domain whitelist holds entries, the system shall accept sign-ups only from the listed domains.",
+"pri": "Desirable",
+"page": 122
+},
+{
+"src": "S",
+"no": "16.1.3",
+"text": "The editor shall show tags to admins only.",
+"pri": "Desirable",
+"page": 122
+},
+{
+"src": "S",
+"no": "16.2.1",
+"text": "If double booking is not allowed, then the public site shall refuse a second session at the same time.",
+"pri": "Desirable",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.2.2",
+"text": "While attendee schedules are frozen, the public site shall refuse changes to personal schedules.",
+"pri": "Desirable",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.2.3",
+"text": "Where video streams are delayed, the public site shall show a stream link 10 minutes before the session starts.",
+"pri": "Optional",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.2.4",
+"text": "Where a speaker tool is switched off, the public site shall hide the tool from speakers.",
+"pri": "Desirable",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.3.1",
+"text": "When the user saves new dates, the editor shall update the countdown.",
+"pri": "Essential",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.3.2",
+"text": "When the user saves new dates, the editor shall update the range of the schedule.",
+"pri": "Essential",
+"page": 126
+},
+{
+"src": "S",
+"no": "16.4.3",
+"text": "While login is invite-only, the public site shall refuse new sign-ups.",
+"pri": "Essential",
+"page": 129
+},
+{
+"src": "S",
+"no": "16.5.1",
+"text": "When an attendee adds a full session while the waitlist is enabled, the system shall place the attendee on the waitlist.",
+"pri": "Optional",
+"page": 130
+},
+{
+"src": "S",
+"no": "16.5.2",
+"text": "When an attendee is placed on the waitlist, the public site shall show the waitlist message.",
+"pri": "Optional",
+"page": 130
+},
+{
+"src": "S",
+"no": "16.8.1",
+"text": "The public site shall show each active page as a tab.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.8.2",
+"text": "When the user moves a page to Hidden, the public site shall no longer show the page as a tab.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.8.3",
+"text": "The editor shall offer three custom pages.",
+"pri": "Optional",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.8.4",
+"text": "The editor shall let the user choose the landing page.",
+"pri": "Optional",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.8.5",
+"text": "The public site shall show the tabs in the stored order.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.9.1",
+"text": "When the user saves a page name, the public site shall show the name on the tab.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "S",
+"no": "16.10.1",
+"text": "While an event is on a free trial, the billing page shall offer an upgrade.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "S",
+"no": "16.10.2",
+"text": "While an event is on a free trial, the billing page shall offer a quote.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "S",
+"no": "16.11.1",
+"text": "The editor shall list each admin.",
+"pri": "Desirable",
+"page": 140
+},
+{
+"src": "S",
+"no": "16.11.2",
+"text": "When a person creates an event, the system shall make the person an admin of the event.",
+"pri": "Essential",
+"page": 140
+},
+{
+"src": "S",
+"no": "16.11.3",
+"text": "The editor shall show the time of the last sign-in of each admin.",
+"pri": "Desirable",
+"page": 140
+},
+{
+"src": "S",
+"no": "17.1.1",
+"text": "The public site shall group sessions by day.",
+"pri": "Essential",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.2",
+"text": "The public site shall show each session in the colour of its type.",
+"pri": "Optional",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.3",
+"text": "When a signed-in person selects the circle of a session, the public site shall add the session to My Schedule.",
+"pri": "Essential",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.4",
+"text": "When a visitor selects a filter, the public site shall list only the matching sessions.",
+"pri": "Desirable",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.5",
+"text": "While a visitor is not signed in, the public site shall invite the visitor to sign up or log in to save sessions.",
+"pri": "Desirable",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.6",
+"text": "While an event is on a free trial, the public site shall refuse access to people who are not admins.",
+"pri": "Essential",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.1.7",
+"text": "The public site shall group the sessions of a day by start time.",
+"pri": "Essential",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.2.1",
+"text": "The public site shall offer four views: Simple, Expanded, Grid and By Venue.",
+"pri": "Desirable",
+"page": 144
+},
+{
+"src": "S",
+"no": "17.3.1",
+"text": "The expanded view shall show four details of each session: time, venue, capacity and people.",
+"pri": "Desirable",
+"page": 146
+},
+{
+"src": "S",
+"no": "17.4.1",
+"text": "The grid shall draw the height of a session in proportion to its duration.",
+"pri": "Optional",
+"page": 147
+},
+{
+"src": "S",
+"no": "17.4.2",
+"text": "When two sessions overlap in one venue, the grid shall set the sessions side by side.",
+"pri": "Desirable",
+"page": 147
+},
+{
+"src": "S",
+"no": "17.5.1",
+"text": "The session page shall show the time zone beside the time.",
+"pri": "Essential",
+"page": 150
+},
+{
+"src": "S",
+"no": "17.5.2",
+"text": "While the user is an admin, the session page shall show a link to edit the session.",
+"pri": "Optional",
+"page": 150
+},
+{
+"src": "S",
+"no": "17.5.3",
+"text": "When a session has a capacity limit, the session page shall state that places are limited.",
+"pri": "Desirable",
+"page": 150
+},
+{
+"src": "S",
+"no": "17.5.4",
+"text": "The session page shall offer links to share the session.",
+"pri": "Optional",
+"page": 150
+},
+{
+"src": "S",
+"no": "17.6.1",
+"text": "The public site shall list the speakers of the event.",
+"pri": "Desirable",
+"page": 151
+},
+{
+"src": "S",
+"no": "17.6.2",
+"text": "Withdrawn. Stated by requirement 16.8.2.",
+"pri": "None",
+"page": 151
+},
+{
+"src": "S",
+"no": "17.6.3",
+"text": "The speakers directory shall show three details of each speaker: name, company and position.",
+"pri": "Desirable",
+"page": 151
+},
+{
+"src": "S",
+"no": "17.7.1",
+"text": "The profile of a speaker shall list the sessions of the speaker.",
+"pri": "Desirable",
+"page": 152
+},
+{
+"src": "S",
+"no": "17.7.2",
+"text": "While the viewer is neither the person nor an admin, the profile shall not show the Edit Profile control.",
+"pri": "Essential",
+"page": 152
+},
+{
+"src": "S",
+"no": "17.8.1",
+"text": "While My Schedule is empty, the public site shall link to the event schedule.",
+"pri": "Optional",
+"page": 154
+},
+{
+"src": "S",
+"no": "17.8.2",
+"text": "The My Schedule page shall list the sessions that the person has saved.",
+"pri": "Essential",
+"page": 154
+},
+{
+"src": "S",
+"no": "17.9.1",
+"text": "When a visitor searches, the public site shall list the sessions that match the text.",
+"pri": "Desirable",
+"page": 156
+},
+{
+"src": "S",
+"no": "17.9.2",
+"text": "When a visitor searches, the public site shall list the people who match the text.",
+"pri": "Desirable",
+"page": 156
+},
+{
+"src": "S",
+"no": "17.10.1",
+"text": "The public site shall offer the event schedule as a calendar feed.",
+"pri": "Optional",
+"page": 156
+},
+{
+"src": "S",
+"no": "17.10.2",
+"text": "Where a profile is public, the public site shall offer the personal agenda as a calendar feed.",
+"pri": "Optional",
+"page": 156
+},
+{
+"src": "S",
+"no": "17.10.3",
+"text": "The public site shall state that an exported calendar receives no updates.",
+"pri": "Optional",
+"page": 156
+},
+{
+"src": "S",
+"no": "17.11.1",
+"text": "The print page shall leave out three kinds of element: navigation, filters and help links.",
+"pri": "Optional",
+"page": 158
+},
+{
+"src": "S",
+"no": "17.12.1",
+"text": "When the user selects Copy, the public site shall copy the address of the page.",
+"pri": "Optional",
+"page": 160
+},
+{
+"src": "S",
+"no": "17.13.1",
+"text": "While a profile is hidden, the public site shall tell its owner that attendees cannot see the profile.",
+"pri": "Desirable",
+"page": 161
+},
+{
+"src": "S",
+"no": "17.14.1",
+"text": "The profile form shall require an email address.",
+"pri": "Essential",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.14.2",
+"text": "The public site shall let a person leave the event.",
+"pri": "Desirable",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.14.3",
+"text": "The public site shall let a person request deletion of the account.",
+"pri": "Essential",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.14.4",
+"text": "The public site shall let a person request a copy of the personal data.",
+"pri": "Essential",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.15.1",
+"text": "When a signed-in person opens an event that the person has not joined, the public site shall ask the person to join.",
+"pri": "Desirable",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.15.2",
+"text": "The public site shall accept sign-in with a password.",
+"pri": "Essential",
+"page": 163
+},
+{
+"src": "S",
+"no": "17.15.3",
+"text": "When the last day of an event has passed, the public site shall state that the event has ended.",
+"pri": "Optional",
+"page": 164
+},
+{
+"src": "S",
+"no": "17.15.4",
+"text": "The public site shall accept sign-in through three providers: Google, Microsoft and Apple.",
+"pri": "Essential",
+"page": 164
+},
+{
+"src": "S",
+"no": "18.1.1",
+"text": "The editor shall show the public site inside the web preview.",
+"pri": "Optional",
+"page": 166
+},
+{
+"src": "S",
+"no": "18.1.2",
+"text": "The preview pages shall share one row of tabs.",
+"pri": "Optional",
+"page": 166
+},
+{
+"src": "S",
+"no": "18.2.1",
+"text": "The mobile preview shall show the public site at the width of a phone.",
+"pri": "Optional",
+"page": 166
+},
+{
+"src": "S",
+"no": "18.3.1",
+"text": "While a sign is open on a screen, the system shall refresh the sign every minute.",
+"pri": "Optional",
+"page": 167
+},
+{
+"src": "S",
+"no": "19.1.1",
+"text": "Withdrawn. Stated by requirement 17.15.4.",
+"pri": "None",
+"page": 171
+},
+{
+"src": "S",
+"no": "19.1.2",
+"text": "Where an analytics identifier is stored, the public site shall report visits to Google Analytics.",
+"pri": "Optional",
+"page": 171
+},
+{
+"src": "S",
+"no": "19.1.3",
+"text": "The system shall accept ticket buyers from other platforms through the API.",
+"pri": "Optional",
+"page": 171
+},
+{
+"src": "S",
+"no": "20.6.1",
+"text": "The system shall give each event one subdomain of sched.com.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.6.2",
+"text": "The editor shall require a title for each session.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.6.3",
+"text": "The editor shall require a start date for each session.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.7.1",
+"text": "Withdrawn. Stated by requirement 13.6.2.",
+"pri": "None",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.7.2",
+"text": "When a person requests the stored data, the system shall provide a copy.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.7.3",
+"text": "When a person hides the profile, the public site shall hide the profile from attendees.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.7.4",
+"text": "When an account is deleted, the system should remove the profile from every event.",
+"pri": "Desirable",
+"page": 175
+},
+{
+"src": "S",
+"no": "20.7.5",
+"text": "When a person hides the profile, the public site shall hide the personal schedule from attendees.",
+"pri": "Essential",
+"page": 175
+},
+{
+"src": "S",
+"no": "21.3.1",
+"text": "The system shall present every editor function at each of the seven sizes.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "S",
+"no": "21.3.2",
+"text": "While the display is 390 pixels wide, the editor shall open panels at full width.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "S",
+"no": "21.3.3",
+"text": "While the display is wider than 1280 pixels, the public site shall centre its content.",
+"pri": "Optional",
+"page": 177
+},
+{
+"src": "S",
+"no": "21.3.4",
+"text": "While the display is narrower than 1024 pixels, the public site shall gather its tabs behind a Menu button.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "S",
+"no": "21.3.5",
+"text": "While the display is narrower than 1024 pixels, the editor should hide the side menu behind a control.",
+"pri": "Desirable",
+"page": 177
+},
+{
+"src": "S",
+"no": "22.1.1",
+"text": "The system shall require sign-in for every editor page.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.1.2",
+"text": "Withdrawn. Stated by requirement 4.4.3.",
+"pri": "None",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.1.3",
+"text": "If a client exceeds the request limit, then the system shall answer with status 429.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.1.4",
+"text": "The system shall issue a read-only key separate from the key that can write.",
+"pri": "Essential",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.1.5",
+"text": "The system should let an admin replace a key.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.1.6",
+"text": "The system should hide keys until the user asks to see the keys.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.2.1",
+"text": "The API shall accept up to 30 requests in a minute from one client.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.2.2",
+"text": "The public schedule should show its first sessions within 2.5 seconds for 75% of visits.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.2.3",
+"text": "The editor should confirm a saved session within 2 seconds for 95% of saves.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.2.4",
+"text": "The public schedule should show its first sessions within 2.5 seconds while an event holds 500 sessions.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.3.1",
+"text": "Withdrawn. Stated by requirement 18.3.1.",
+"pri": "None",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.3.2",
+"text": "If a request is refused because of its rate, then the editor should tell the user to try again.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.3.3",
+"text": "If the session of the user ends, then the editor should return to the same page after sign-in.",
+"pri": "Desirable",
+"page": 178
+},
+{
+"src": "S",
+"no": "22.4.1",
+"text": "The editor shall offer a link that skips to the content.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.4.2",
+"text": "The product should meet WCAG 2.1 level AA.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.4.3",
+"text": "Every icon button should carry a text name for screen readers.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.4.4",
+"text": "The system should let a user complete each dialog with the keyboard.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.4.5",
+"text": "The public site shall offer a link that skips to the content.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.4.6",
+"text": "The system should let a user complete each slide-over panel with the keyboard.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.5.1",
+"text": "The product should support the current and previous major versions of four browsers: Chrome, Edge, Firefox and Safari.",
+"pri": "Desirable",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.5.2",
+"text": "The calendar feed shall work with three calendar programs: Apple Calendar, Google Calendar and Microsoft Outlook.",
+"pri": "Optional",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.5.3",
+"text": "The public site shall show times in the time zone of the event.",
+"pri": "Essential",
+"page": 179
+},
+{
+"src": "S",
+"no": "22.5.4",
+"text": "One set of components should serve the account dashboard and the editor.",
+"pri": "Optional",
+"page": 179
+},
+{
+"src": "S",
+"no": "7.3.1",
+"text": "The registration form shall require a first name.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "7.3.2",
+"text": "When the user adds a question, the builder shall let the user choose its input type.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "7.3.3",
+"text": "The builder shall let the user mark a question as required.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "7.3.4",
+"text": "The registration form shall require a last name.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "7.3.5",
+"text": "The registration form shall require an email address.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "9.2.1",
+"text": "The editor shall hold artists separately from speakers.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "9.2.2",
+"text": "The editor shall list artists sorted by first name.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "10.2.1",
+"text": "The editor shall list each participant with an unfinished registration form.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "11.5.1",
+"text": "When the user selects an AI, Tone or Style option, the editor shall replace the selected text with a rewritten version.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "11.5.2",
+"text": "The rich text editor shall offer the same options in descriptions, messages and pages.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "11.11.1",
+"text": "When the user types an address, the editor shall suggest matching addresses.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "11.11.2",
+"text": "Where a venue has an address, the public site shall link the venue to a map.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "11.12.1",
+"text": "When the user selects Print QR Codes, the editor shall produce the self check-in codes of the venue.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "13.4.1",
+"text": "While session feedback is enabled, the system shall email attendees on each evening on which they had sessions.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "13.4.2",
+"text": "While event feedback is enabled, the system shall email attendees on the evening of the last day.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "13.4.3",
+"text": "The system shall send an attendee at most one feedback reminder each evening.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "13.5.1",
+"text": "When an attendee buys a ticket, the system shall send a confirmation email.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "13.5.2",
+"text": "If ticket confirmations are disabled, then the public site shall still show the tickets of the attendee above the schedule.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "16.1.4",
+"text": "Where chat is active, the web site shall let participants write to each other.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.1.5",
+"text": "Where chat is active, the mobile apps shall let participants write to each other.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.4.1",
+"text": "The system shall offer four levels of event visibility.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "16.4.2",
+"text": "While an event is private, the public site shall refuse to show the schedule to a visitor who has not signed in or given the password.",
+"pri": "Essential",
+"page": null
+},
+{
+"src": "S",
+"no": "16.6.1",
+"text": "When 75% of the places are taken, the public site shall change the label of a session from Limited to Filling.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.6.2",
+"text": "When all places are taken, the public site shall show the label Full.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.6.3",
+"text": "The editor shall let the user change the wording of each label.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.7.1",
+"text": "When a visitor opens a site with the embedded schedule, the embed shall show the current schedule.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.7.2",
+"text": "The editor shall accept header and footer images in PNG, GIF or JPG format.",
+"pri": "Desirable",
+"page": null
+},
+{
+"src": "S",
+"no": "16.7.3",
+"text": "The editor shall state the recommended size beside each image field.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.7.4",
+"text": "Where custom CSS is stored, the public site shall apply the rules.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "16.12.1",
+"text": "Where ClassLink is activated, the system shall import attendees from the roster.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "S",
+"no": "18.4.1",
+"text": "The print preview shall offer three prints: event schedule, attendance lists and attendee schedules.",
+"pri": "Optional",
+"page": null
+},
+{
+"src": "T",
+"no": "3.8.1",
+"text": "The platform shall give every page and sub-page its own address.",
+"pri": "Essential",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.2",
+"text": "When a user opens a copied address of a list page, the platform shall restore the sort order.",
+"pri": "Essential",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.3",
+"text": "When a user opens a copied address of a list page, the platform shall restore the applied filters.",
+"pri": "Essential",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.4",
+"text": "When a user opens a copied address of a list page, the platform shall restore the chosen currency.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.5",
+"text": "Withdrawn. The requirements of each form state this rule, for example 6.12.4 and 6.13.5.",
+"pri": "Withdrawn",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.6",
+"text": "When a form opens, the platform shall place the focus inside the form.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.7",
+"text": "When a user presses Escape in an open form, the platform shall close the form without saving.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.8",
+"text": "While data is loading, the platform shall show placeholder bars or a spinner in the place of the data.",
+"pri": "Essential",
+"page": 14
+},
+{
+"src": "T",
+"no": "3.8.9",
+"text": "If a list has no matching records, then the platform shall state the reason in the list area.",
+"pri": "Desirable",
+"page": 14
+},
+{
+"src": "T",
+"no": "4.8.1",
+"text": "While the window is 768 px wide or more, the platform shall show the navigation rail on every signed-in page.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.2",
+"text": "The platform shall show the top bar on every signed-in page.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.3",
+"text": "The platform shall outline the rail item that owns the current page.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.4",
+"text": "When a user selects a rail item that has sub-entries, the platform shall open a flyout of links beside the rail.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.5",
+"text": "When a user selects a flyout entry, the platform shall open the page of that entry.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.6",
+"text": "The platform shall list every product entry on one Product Search page.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.8.7",
+"text": "When a user types in the product filter, the platform shall reduce the product list to the matching entries.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.1",
+"text": "When a user presses Command and K together, the platform shall open global search.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.2",
+"text": "When a user presses the forward slash key outside a text field, the platform shall open global search.",
+"pri": "Optional",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.3",
+"text": "When a user types a name in global search, the platform shall show suggestions grouped by entity type.",
+"pri": "Essential",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.4",
+"text": "Where a scope chip is selected, the platform shall limit suggestions to that entity type.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.5",
+"text": "The platform shall show the recent searches of the user before the user types.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.6",
+"text": "When a user selects the cross on a recent search, the platform shall remove that entry.",
+"pri": "Optional",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.7",
+"text": "The platform shall offer an advanced search with a choice of operator, entity type and company fields.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.8",
+"text": "While the keyword field is empty, the platform shall keep the advanced Search button disabled.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.9",
+"text": "While unread notifications exist, the platform shall show their number on the notification icon.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.10",
+"text": "The platform shall offer chat, email, WhatsApp and account manager contact in the Help menu.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "4.9.11",
+"text": "When an export is ready, the platform shall list the file in the export panel.",
+"pri": "Desirable",
+"page": 23
+},
+{
+"src": "T",
+"no": "5.4.1",
+"text": "The platform shall show one row for each resource type in the resource panel.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.2",
+"text": "When a user selects the plus sign of a resource type, the platform shall open the set-up form of that type.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.3",
+"text": "Where a user customises Quick Access, the platform shall show only the selected shortcuts.",
+"pri": "Optional",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.4",
+"text": "The platform shall offer the assistant prompt on the dashboard.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.5",
+"text": "While no mandate is set, the platform shall ask the user to set a mandate in the feed area.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.6",
+"text": "When a user saves a mandate, the platform shall fill the feed with items that match its sectors, geographies and stages.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.7",
+"text": "The platform shall show the latest headlines.",
+"pri": "Desirable",
+"page": 26
+},
+{
+"src": "T",
+"no": "5.4.8",
+"text": "The platform shall show the value of the Tracxn Private Market Index.",
+"pri": "Optional",
+"page": 27
+},
+{
+"src": "T",
+"no": "5.4.9",
+"text": "While onboarding tasks remain open, the platform shall show the number of completed tasks.",
+"pri": "Optional",
+"page": 27
+},
+{
+"src": "T",
+"no": "5.4.10",
+"text": "While a feed card is loading, the platform shall show a placeholder in its place.",
+"pri": "Optional",
+"page": 27
+},
+{
+"src": "T",
+"no": "5.4.11",
+"text": "The platform shall show the yearly change of the Tracxn Private Market Index.",
+"pri": "Optional",
+"page": 27
+},
+{
+"src": "T",
+"no": "5.4.12",
+"text": "The platform shall link the headlines to the News database.",
+"pri": "Desirable",
+"page": 27
+},
+{
+"src": "T",
+"no": "6.11.1",
+"text": "The platform shall show the number of matching records beside the page title.",
+"pri": "Essential",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.2",
+"text": "When a user selects a view, the platform shall show the same result set in that view.",
+"pri": "Essential",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.3",
+"text": "When a user opens another list, the platform shall apply the view that the user chose last.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.4",
+"text": "When a user scrolls the company table sideways, the platform shall keep the name and score columns in place.",
+"pri": "Essential",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.5",
+"text": "When a user reaches the end of the loaded rows, the platform shall load further rows.",
+"pri": "Essential",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.6",
+"text": "The platform shall summarise the result set above the table.",
+"pri": "Desirable",
+"page": 41
+},
+{
+"src": "T",
+"no": "6.11.7",
+"text": "When a user applies a column preset, the platform shall replace the column set with that of the preset.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.8",
+"text": "When a user saves a column order, the platform shall show the columns in that order.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.9",
+"text": "The platform shall offer relaxed, comfortable and compact row density.",
+"pri": "Optional",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.10",
+"text": "When a user selects a currency, the platform shall restate money values in that currency.",
+"pri": "Essential",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.11",
+"text": "The platform shall mark estimated values in the table.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.12",
+"text": "While at least one row is ticked, the platform shall show bulk actions in place of the table toolbar.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.13",
+"text": "When a user selects the preview icon, the platform shall open a company preview over the list.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.11.14",
+"text": "When a user submits an instruction in the ask bar, the platform shall refine the list to match.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.1",
+"text": "The platform shall group filters by theme.",
+"pri": "Essential",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.2",
+"text": "When a user types in the filter finder, the platform shall list the filters whose names match.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.3",
+"text": "When a user selects a filter option, the platform shall update the number of matching records before the filter is applied.",
+"pri": "Essential",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.4",
+"text": "While no option is selected, the platform shall keep Apply disabled.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.5",
+"text": "The platform shall show the record count beside each filter option.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.6",
+"text": "Where a predefined region is selected, the platform shall select every country of that region.",
+"pri": "Optional",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.7",
+"text": "The platform shall show each applied filter as a chip above the results.",
+"pri": "Essential",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.8",
+"text": "When a user selects the cross on a chip, the platform shall remove that filter.",
+"pri": "Essential",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.9",
+"text": "If an applied filter does not fit the current page, then the platform shall show a warning chip.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.12.10",
+"text": "Where the advanced mode is selected, the platform shall let the user join conditions with Boolean operators.",
+"pri": "Desirable",
+"page": 42
+},
+{
+"src": "T",
+"no": "6.13.1",
+"text": "The platform shall limit one export to 25,000 records.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.2",
+"text": "The platform shall show the credits that the export requires in the export form.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.3",
+"text": "The platform shall let the user choose the output blocks of an export.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.4",
+"text": "The platform shall let the user choose the currency of an export.",
+"pri": "Desirable",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.5",
+"text": "While the internal-use statement is not ticked, the platform shall keep Export disabled.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.6",
+"text": "When a user confirms an export, the platform shall prepare the file in the background.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.7",
+"text": "If a search holds more than 1,000,000 results, then the platform shall refuse to save the search.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.8",
+"text": "If a search cannot be saved, then the platform shall state the reason.",
+"pri": "Desirable",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.9",
+"text": "The platform shall offer a free sample of the export format.",
+"pri": "Optional",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.10",
+"text": "The platform shall show the available credits in the export form.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.11",
+"text": "The platform shall show the credits that would remain after the export.",
+"pri": "Desirable",
+"page": 43
+},
+{
+"src": "T",
+"no": "6.13.12",
+"text": "The platform shall let the user save a search with its filters.",
+"pri": "Essential",
+"page": 43
+},
+{
+"src": "T",
+"no": "7.17.1",
+"text": "The platform shall offer the 23 database sections in one tree.",
+"pri": "Essential",
+"page": 60
+},
+{
+"src": "T",
+"no": "7.17.2",
+"text": "When a user opens a section, the platform shall close the section that was open before.",
+"pri": "Optional",
+"page": 60
+},
+{
+"src": "T",
+"no": "7.17.3",
+"text": "The platform shall give each database its own default columns.",
+"pri": "Essential",
+"page": 60
+},
+{
+"src": "T",
+"no": "7.17.4",
+"text": "The platform shall give each database its own default sort order.",
+"pri": "Desirable",
+"page": 60
+},
+{
+"src": "T",
+"no": "7.17.5",
+"text": "Where a section has an overview page, the platform shall open the overview first.",
+"pri": "Desirable",
+"page": 60
+},
+{
+"src": "T",
+"no": "7.17.6",
+"text": "When a user edits the rule of a Notable Companies column, the platform shall update only that column.",
+"pri": "Optional",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.7",
+"text": "The platform shall state the ranking rule on each ranked page.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.8",
+"text": "The platform shall show the number of records behind each benchmark value.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.9",
+"text": "When a user selects Average on a benchmark page, the platform shall replace medians with averages.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.10",
+"text": "When a user selects a count on an overview page, the platform shall open the matching records.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.11",
+"text": "The platform shall offer each report as a PDF or Excel file.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.12",
+"text": "The platform shall show the date of each cap table.",
+"pri": "Essential",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.13",
+"text": "The platform shall show the reporting period of each financial statement.",
+"pri": "Essential",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.14",
+"text": "While a page is due for removal, the platform shall show a removal notice on that page.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "7.17.15",
+"text": "The platform shall show the event behind each cap table.",
+"pri": "Desirable",
+"page": 61
+},
+{
+"src": "T",
+"no": "8.11.1",
+"text": "The platform shall list a section in the navigator only where the profile holds data for that section.",
+"pri": "Essential",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.2",
+"text": "When a user selects a section in the navigator, the platform shall scroll to that section.",
+"pri": "Essential",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.3",
+"text": "While a user scrolls a profile, the platform shall mark the section in view in the navigator.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.4",
+"text": "While a user scrolls a profile, the platform shall keep a reduced header with the main actions in view.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.5",
+"text": "When a section nears the visible area, the platform shall load the data of that section.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.6",
+"text": "Where a profile opens from a list as an overlay, the platform shall offer a link to the full page.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.11.7",
+"text": "When a user closes a profile overlay, the platform shall return to the same position in the list.",
+"pri": "Desirable",
+"page": 72
+},
+{
+"src": "T",
+"no": "8.12.1",
+"text": "The platform shall name the legal entity behind each financial statement.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.2",
+"text": "The platform shall name the currency of each financial figure.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.3",
+"text": "Where a source document is held, the platform shall link the figure to the document.",
+"pri": "Essential",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.4",
+"text": "When a user excludes grants, the platform shall remove grant rounds from the rounds table.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.5",
+"text": "When a user switches on Growth Trends, the platform shall show growth rates in place of values.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.6",
+"text": "When a user changes the currency setting, the platform shall apply the currency to the whole profile.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.12.7",
+"text": "Where the curated switch is on, the platform shall hide modelled values.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.13.1",
+"text": "When a user opens a profile, the platform shall record the visit.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.13.2",
+"text": "The platform shall show recorded visits to colleagues in the same account.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.13.3",
+"text": "The platform shall let the user request a data update for a section.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.14.1",
+"text": "The platform shall let the user suggest an edit to a profile.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.14.2",
+"text": "When a user submits a question in the ask bar, the platform shall answer from the content of the profile.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.14.3",
+"text": "The platform shall offer the profile as a download.",
+"pri": "Desirable",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.14.4",
+"text": "The platform shall collect helpful or not helpful feedback on profile sections.",
+"pri": "Optional",
+"page": 74
+},
+{
+"src": "T",
+"no": "8.14.5",
+"text": "The platform shall let the user claim the profile of a company.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "T",
+"no": "8.14.6",
+"text": "The platform shall let the user add a company to the CRM from its profile.",
+"pri": "Desirable",
+"page": 75
+},
+{
+"src": "T",
+"no": "8.14.7",
+"text": "The platform shall let the user add a company to a custom list from its profile.",
+"pri": "Essential",
+"page": 75
+},
+{
+"src": "T",
+"no": "9.7.1",
+"text": "The platform shall list coverage areas in named groups.",
+"pri": "Essential",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.2",
+"text": "When a user selects the chevron of a group, the platform shall fold or unfold that group.",
+"pri": "Optional",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.3",
+"text": "When a user types in the feed search, the platform shall list the matching feeds.",
+"pri": "Desirable",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.4",
+"text": "When a user opens a feed, the platform shall limit every database to that feed.",
+"pri": "Essential",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.5",
+"text": "The platform shall rank sectors by total funding for the chosen period.",
+"pri": "Desirable",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.6",
+"text": "The platform shall rank sectors by number of funding rounds for the chosen period.",
+"pri": "Desirable",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.7",
+"text": "The platform shall compare one sector across up to three geographies.",
+"pri": "Desirable",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.8",
+"text": "The platform shall show the month of the last update on each market map.",
+"pri": "Desirable",
+"page": 81
+},
+{
+"src": "T",
+"no": "9.7.9",
+"text": "The platform shall accept requests for a new coverage area.",
+"pri": "Optional",
+"page": 81
+},
+{
+"src": "T",
+"no": "10.5.1",
+"text": "When a user opens LiveDeals, the platform shall show the disclaimer before any deal.",
+"pri": "Essential",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.2",
+"text": "While an account is not classed as an investor, the platform shall hide all deals.",
+"pri": "Essential",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.3",
+"text": "While deals are hidden, the platform shall state the reason in the deal list.",
+"pri": "Essential",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.4",
+"text": "The platform shall sort deals into stages for each deal group.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.5",
+"text": "The platform shall collect a new listing in four steps.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.6",
+"text": "When a user opens the listing form, the platform shall suggest a website from the email domain of the user.",
+"pri": "Optional",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.7",
+"text": "When an investor engages with a deal, the platform shall show the contact details of that investor to the contributor.",
+"pri": "Desirable",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.8",
+"text": "The platform shall offer sample deals.",
+"pri": "Optional",
+"page": 85
+},
+{
+"src": "T",
+"no": "10.5.9",
+"text": "The platform shall offer sample pitch decks.",
+"pri": "Optional",
+"page": 85
+},
+{
+"src": "T",
+"no": "11.4.1",
+"text": "The platform shall accept a free-text prompt.",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.2",
+"text": "The platform shall accept attached files with a prompt.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.3",
+"text": "When a user selects the mention tool, the platform shall let the user refer to an entity in the prompt.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.4",
+"text": "Where web search is switched on, the platform shall include web results in the answer.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.5",
+"text": "When a user types a slash in an empty prompt, the platform shall list the available skills.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.6",
+"text": "While the prompt is empty, the platform shall keep Send disabled.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.7",
+"text": "The platform shall offer nine prepared research tasks.",
+"pri": "Optional",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.8",
+"text": "The platform shall save each chat in the chat list.",
+"pri": "Essential",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.9",
+"text": "When a user searches chats, the platform shall list the matching chats.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.10",
+"text": "The platform shall create files in Excel, PDF, Word, CSV and JSON formats.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.11",
+"text": "The platform shall keep created files on the Artifacts page.",
+"pri": "Desirable",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.12",
+"text": "When a user leaves the page with an unsent prompt, the platform shall keep the text of the prompt.",
+"pri": "Optional",
+"page": 89
+},
+{
+"src": "T",
+"no": "11.4.13",
+"text": "The platform shall show assistant usage to the user.",
+"pri": "Optional",
+"page": 89
+},
+{
+"src": "T",
+"no": "12.10.1",
+"text": "The platform shall hold up to 1,000 companies in one custom list.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.2",
+"text": "While the list name is empty, the platform shall keep Save disabled in the list form.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.3",
+"text": "The platform shall let the owner share a list with users of the same account.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.4",
+"text": "Where a list is shared, the platform shall let the owner decide whether other users may edit the list.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.5",
+"text": "The platform shall collect a sourcing board in three steps.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.6",
+"text": "The platform shall accept several mandates in one sourcing board.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.7",
+"text": "When a new company matches a board, the platform shall alert the user by email.",
+"pri": "Essential",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.8",
+"text": "When a new company matches a board, the platform shall show the match on the dashboard.",
+"pri": "Desirable",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.10.9",
+"text": "The platform shall keep a history of alert emails.",
+"pri": "Optional",
+"page": 101
+},
+{
+"src": "T",
+"no": "12.11.1",
+"text": "The platform shall compare up to ten companies on chosen metrics.",
+"pri": "Essential",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.2",
+"text": "The platform shall compare up to ten legal entities on chosen metrics.",
+"pri": "Desirable",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.3",
+"text": "The platform shall offer the pipeline as a Kanban board.",
+"pri": "Desirable",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.4",
+"text": "The platform shall offer the pipeline as a table.",
+"pri": "Essential",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.5",
+"text": "The platform shall let the user create several pipelines.",
+"pri": "Desirable",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.6",
+"text": "The platform shall mark one pipeline as the default.",
+"pri": "Optional",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.11.7",
+"text": "While the pipeline name is empty, the platform shall keep Create disabled.",
+"pri": "Desirable",
+"page": 102
+},
+{
+"src": "T",
+"no": "12.12.1",
+"text": "The platform shall list the past exports of the account.",
+"pri": "Essential",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.2",
+"text": "When a user selects Repeat, the platform shall run the same export again.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.3",
+"text": "When a user selects the query detail of an export, the platform shall show the filters behind the export.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.4",
+"text": "The platform shall export a list of companies that the user supplies.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.5",
+"text": "The platform shall accept attachments of up to 25 MB with an analyst query.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.6",
+"text": "The platform shall state the average turnaround time of analyst queries.",
+"pri": "Optional",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.7",
+"text": "The platform shall let the user keep a note private.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.8",
+"text": "The platform shall let the user share a note within the account.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.9",
+"text": "The platform shall offer newsletters by geography, practice area, technology wave and feed.",
+"pri": "Optional",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.10",
+"text": "The platform shall show the credits that each past export used.",
+"pri": "Essential",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.11",
+"text": "When a user sends an analyst query, the platform shall pass the query to the analysts of Tracxn.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.12",
+"text": "When a saved search gains new matches, the platform shall alert the user by email.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.13",
+"text": "When a followed company has an update, the platform shall report the update to the user.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.14",
+"text": "The platform shall let the user track a portfolio of companies.",
+"pri": "Desirable",
+"page": 103
+},
+{
+"src": "T",
+"no": "12.12.15",
+"text": "When a user submits a company to Next Round Investors, the platform shall list investors likely to join its next round.",
+"pri": "Optional",
+"page": 103
+},
+{
+"src": "T",
+"no": "13.5.1",
+"text": "The platform shall show the email address as read-only.",
+"pri": "Desirable",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.2",
+"text": "The platform shall show the account name as read-only.",
+"pri": "Desirable",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.3",
+"text": "While the profile holds no unsaved change, the platform shall keep Save disabled.",
+"pri": "Desirable",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.4",
+"text": "The platform shall list the active sessions of the user.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.5",
+"text": "When a user ends a session, the platform shall sign that session out.",
+"pri": "Essential",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.6",
+"text": "The platform shall let the user register a passkey.",
+"pri": "Desirable",
+"page": 109
+},
+{
+"src": "T",
+"no": "13.5.7",
+"text": "When a user changes a notification switch, the platform shall save the change at once.",
+"pri": "Optional",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.8",
+"text": "When a new login occurs, the platform shall alert the user by email.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.9",
+"text": "The platform shall show the balance of export credits.",
+"pri": "Essential",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.10",
+"text": "The platform shall show the MCP credits used.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.11",
+"text": "The platform shall let the user build a message template with variables for company, founders and location.",
+"pri": "Optional",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.12",
+"text": "The platform shall show the status of each request that the user has made.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.13",
+"text": "The platform shall show the renewal date of export credits.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "T",
+"no": "13.5.14",
+"text": "The platform shall show the remaining MCP credits.",
+"pri": "Desirable",
+"page": 110
+},
+{
+"src": "T",
+"no": "14.6.1",
+"text": "The platform shall list its integrations in groups by purpose.",
+"pri": "Essential",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.2",
+"text": "When a user searches the hub, the platform shall list the matching integrations.",
+"pri": "Desirable",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.3",
+"text": "When a user selects Connect, the platform shall start the authorisation of that CRM.",
+"pri": "Essential",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.4",
+"text": "While a connector is not available, the platform shall offer Express Interest in place of Connect.",
+"pri": "Desirable",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.5",
+"text": "The platform shall show whether the account has MCP access.",
+"pri": "Desirable",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.6",
+"text": "Where cloud storage is connected, the platform shall save reports to that storage.",
+"pri": "Desirable",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.7",
+"text": "The platform shall describe each data delivery channel on the developer page.",
+"pri": "Desirable",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.8",
+"text": "The platform shall link to the app store of each mobile app.",
+"pri": "Optional",
+"page": 115
+},
+{
+"src": "T",
+"no": "14.6.9",
+"text": "The platform shall show a QR code for each mobile app.",
+"pri": "Optional",
+"page": 115
+},
+{
+"src": "T",
+"no": "15.4.1",
+"text": "The platform shall offer every main function at widths from 390 px to 2,100 px.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.2",
+"text": "While the window is narrower than 768 px, the platform shall replace the rail with a launcher icon.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.3",
+"text": "While the window is narrower than 768 px, the platform shall open the side tree as a drawer.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.4",
+"text": "While the window is 1,024 px wide or narrower, the platform shall show Menu, Filter and Sort in a bottom bar on list pages.",
+"pri": "Essential",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.5",
+"text": "While the window is 1,200 px wide or more, the platform shall show the dashboard in three columns.",
+"pri": "Desirable",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.6",
+"text": "While the window is wider than the content, the platform shall centre the content.",
+"pri": "Desirable",
+"page": 117
+},
+{
+"src": "T",
+"no": "15.4.7",
+"text": "The platform shall keep floating controls clear of other controls.",
+"pri": "Desirable",
+"page": 117
+},
+{
+"src": "T",
+"no": "16.4.1",
+"text": "An export holds at most 25,000 records.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.2",
+"text": "An export of 25,000 companies was priced at 25,000 credits, which is one credit for each record. An earlier company profile export used one credit.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.3",
+"text": "Export needs the internal-use confirmation.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.4",
+"text": "A search above one million results cannot be saved.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.5",
+"text": "A custom list holds at most 1,000 companies.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.6",
+"text": "Company comparison accepts ten entities; sector comparison accepts three geographies.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.7",
+"text": "Company Name and Tracxn Score cannot be removed or moved in the company table.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.8",
+"text": "LiveDeals are visible only to accounts classed as investors.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.9",
+"text": "A filter carried to a page that does not support it is ignored and flagged.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.10",
+"text": "Listed-market data is updated monthly.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.11",
+"text": "MCP credits refresh on the first day of the month. Export credits renew with the subscription.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.12",
+"text": "Coverage, data and update requests use no credits.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.13",
+"text": "Only founders and team members may claim a company profile, after review by Tracxn.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.4.14",
+"text": "Results on Trends & Charts pages start with the last ten years; Top Sectors by Funding starts with the last year.",
+"pri": "Rule",
+"page": 133
+},
+{
+"src": "T",
+"no": "16.7.1",
+"text": "The platform shall link each funding round to one company.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "16.7.2",
+"text": "The platform shall link each financial statement to one legal entity.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "16.7.3",
+"text": "The platform shall store user-owned objects within the account of the user.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "16.7.4",
+"text": "The platform shall reject a record date that lies in the future for an event that has occurred.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "16.7.5",
+"text": "The platform shall offer a privacy policy from the account menu.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "16.7.6",
+"text": "The platform shall offer a GDPR notice from the account menu.",
+"pri": "Essential",
+"page": 134
+},
+{
+"src": "T",
+"no": "18.4.1",
+"text": "When a user opens a list, the platform shall show the first rows within 3 seconds for 95% of requests.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.4.2",
+"text": "If a page has not loaded within 10 seconds, then the platform shall offer a retry control.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.4.3",
+"text": "When further rows load, the platform shall keep the visible rows in place.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.4.4",
+"text": "If the platform cannot load its resources, then the platform shall show recovery steps.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.4.5",
+"text": "If the platform cannot load its resources, then the platform shall show a link to the health check page.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.1",
+"text": "While no user is signed in, the platform shall withhold all pages of the application.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.2",
+"text": "The platform shall use HTTPS for every page.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.3",
+"text": "The platform shall let the user switch analytics cookies off.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.4",
+"text": "The platform shall let the user switch advertising cookies off.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.5",
+"text": "When a visit becomes visible to colleagues, the platform should tell the user.",
+"pri": "Desirable",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.5.6",
+"text": "If an action uses credits, then the platform shall show the cost before the user confirms.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.6.1",
+"text": "The platform shall give every control an accessible name.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.6.2",
+"text": "The platform shall show text with a contrast of at least 4.5:1.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.6.3",
+"text": "The platform shall support the current versions of Chrome, Edge, Firefox and Safari.",
+"pri": "Essential",
+"page": 137
+},
+{
+"src": "T",
+"no": "18.6.4",
+"text": "The platform shall show money values in USD, INR, GBP, EUR and SGD.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "T",
+"no": "18.6.5",
+"text": "The platform shall show Indian number units for amounts in INR.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "T",
+"no": "18.6.6",
+"text": "While a page is due for removal, the platform shall link to its replacement.",
+"pri": "Desirable",
+"page": 138
+},
+{
+"src": "T",
+"no": "19.2.1",
+"text": "Press Command and K on any page",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.2",
+"text": "Type a company name in global search",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.3",
+"text": "Open a copied list address in a new tab",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.4",
+"text": "Switch between the four views",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.5",
+"text": "Scroll the company table sideways",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.6",
+"text": "Tick one row, then untick it",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.7",
+"text": "Select a country in the filter drawer",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.8",
+"text": "Open the filter drawer and select nothing",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.9",
+"text": "Go from a benchmark page to Reports with a date filter",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.10",
+"text": "Open Export on a list of more than 25,000 records",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.11",
+"text": "Leave the internal-use box empty",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.12",
+"text": "Save a search with more than 1,000,000 results",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.13",
+"text": "Scroll a company profile",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.14",
+"text": "Open a profile, then view it as a colleague",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.15",
+"text": "Open a sector feed, then any database",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.16",
+"text": "Open LiveDeals from an account that is not an investor",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.17",
+"text": "Type a slash in an empty assistant prompt",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.18",
+"text": "Open the list form and leave the name empty",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.19",
+"text": "Open the profile page and select the email field",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "T",
+"no": "19.2.20",
+"text": "Open a list at a width of 390 px",
+"pri": "Test",
+"page": 139
+},
+{
+"src": "P",
+"no": "8.4.1",
+"text": "The cooling system shall remove the full heat load at an air temperature rise of no more than 10 K.",
+"pri": "Essential",
+"page": 36,
+"status": "Met: 421 W at 0.0365 m\u00b3/s (E loads)"
+},
+{
+"src": "P",
+"no": "8.4.2",
+"text": "The base shall admit the design flow at a face velocity of no more than 3.0 m/s.",
+"pri": "Essential",
+"page": 36,
+"status": "Marginal: 2.96 m/s; raise feet or slots"
+},
+{
+"src": "P",
+"no": "8.4.3",
+"text": "The plenum below F1 shall deliver inflow to the fan face within \u00b110% of the mean velocity (E).",
+"pri": "Desirable",
+"page": 36,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.4.4",
+"text": "The top shall discharge the exhaust as a vertical jet.",
+"pri": "Desirable",
+"page": 36,
+"status": "Met: 3.03 m/s, 400 mm above the intake"
+},
+{
+"src": "P",
+"no": "8.4.5",
+"text": "Exhaust air shall not recirculate to the intake.",
+"pri": "Essential",
+"page": 36,
+"status": "Met: full height and opposed directions"
+},
+{
+"src": "P",
+"no": "8.4.6",
+"text": "The combined F1 and F2 curve shall meet the system impedance \u0394P = K\u00b7Q\u00b2 at or above the design flow.",
+"pri": "Essential",
+"page": 36,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.4.7",
+"text": "The two fans shall contra-rotate.",
+"pri": "Desirable",
+"page": 36,
+"status": "Met by design"
+},
+{
+"src": "P",
+"no": "8.4.8",
+"text": "The two fans shall carry unequal blade counts.",
+"pri": "Desirable",
+"page": 36,
+"status": "Met: 11 and 9 blades"
+},
+{
+"src": "P",
+"no": "8.4.9",
+"text": "A seal ring shall close the gap between each fan shroud and the shell bore.",
+"pri": "Desirable",
+"page": 36,
+"status": "Open: add seal ring"
+},
+{
+"src": "P",
+"no": "8.4.10",
+"text": "The column shall split its flow 60/40 between core and annulus (E).",
+"pri": "Desirable",
+"page": 36,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.4.11",
+"text": "The annulus design shall use its Reynolds number of about 4,327, a transitional to turbulent regime.",
+"pri": "Optional",
+"page": 36,
+"status": "Noted"
+},
+{
+"src": "P",
+"no": "8.5.1",
+"text": "The storage drives shall receive air below their composite temperature limit of about 70 \u00b0C (E).",
+"pri": "Essential",
+"page": 37,
+"status": "Met: 39.9 \u00b0C at the drive inlet"
+},
+{
+"src": "P",
+"no": "8.5.2",
+"text": "The energy storage module shall receive air inside its 0 to 45 \u00b0C charging window.",
+"pri": "Essential",
+"page": 37,
+"status": "Met: 35.3 \u00b0C"
+},
+{
+"src": "P",
+"no": "8.5.3",
+"text": "The forced flow shall run upward, in the direction of natural convection.",
+"pri": "Desirable",
+"page": 37,
+"status": "Met by design"
+},
+{
+"src": "P",
+"no": "8.5.4",
+"text": "The enclosure shall not leak flow into hot zones at the I/O aperture or the shell seat.",
+"pri": "Desirable",
+"page": 37,
+"status": "Open: gaskets"
+},
+{
+"src": "P",
+"no": "8.5.5",
+"text": "While idle, the device shall emit no more than 25 dB(A) at 1 m (E).",
+"pri": "Desirable",
+"page": 37,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.5.6",
+"text": "If one fan fails, then the management controller shall drive the other fan to maximum speed.",
+"pri": "Essential",
+"page": 37,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.5.7",
+"text": "If one fan fails, then the management controller shall throttle the host until a replacement is fitted.",
+"pri": "Essential",
+"page": 37,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.5.8",
+"text": "The base shall hold a washable inlet filter.",
+"pri": "Desirable",
+"page": 37,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.5.9",
+"text": "The device shall operate without condensation at 35 \u00b0C and 80% RH ambient.",
+"pri": "Essential",
+"page": 37,
+"status": "Open"
+},
+{
+"src": "P",
+"no": "8.5.10",
+"text": "The thermal design shall be validated by RANS k-\u03c9 SST CFD with rotating-frame fan models, smoke visualisation, thermocouples and hot- wire anemometry.",
+"pri": "Essential",
+"page": 37,
+"status": "Planned"
+}
+]
