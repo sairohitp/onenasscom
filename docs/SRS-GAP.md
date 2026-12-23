@@ -31,8 +31,8 @@ Status: **Have** works today, **Partial** exists but lacks part of the requireme
 | Startup pipelines, tasks with checklist, milestones, inline status | FR-STU-01..04 | Have | 3 | List and grid, status chips, bulk status, move, tags, freeze and unfreeze scope |
 | Startup profile completion, documentation checklist, engagements, help tickets | 6.1 | Have | 3 | Also fundings (nominations, recipients), connect requests, evaluations, analytics, announcement log; founders act from the portal |
 | Mentoring relationships, meetings, mentors, mentees, feedback, analytics | FR-MEN-01..05 | Have | 3 | Anchor and one-time; founders request meetings and rate them, mentors confirm and complete them from the portal |
-| Events: card list, map link, attendee limit | FR-EVT-01..03 | Partial | 4 | Tickets, payments, check-in exist |
-| Events: category, banner, visibility, external link, approval, time zone | FR-EVT-01, 04 | Missing | 4 | |
+| Events: card list, map link, attendee limit | FR-EVT-01..03 | Partial | 4 | Upcoming events card list on the public site, attendee limit across ticket types, show-address switch; map link remains |
+| Events: category, banner, visibility, external link, approval, time zone | FR-EVT-01, 04 | Have | 4 | Category and sub-category (required to open registrations), uploaded banner, public listing switch, agenda, speakers, details and organiser blocks, time zone, external registration link, registration approval (free tickets) with notifications; registration and calendar mails wait for the mail provider |
 | Learning: sessions, courses, library | 8.2 | Missing | 4 | |
 | Funding: grant, equity, debt funds, nominations, recipients, requests | FR-FUN-01..04 | Have | 4 | Funds with corpus, window and eligibility; nominations and recipients linked from any startup pipeline; tranches with conditions; founder requests from the portal; committed, disbursed and remaining derived from the records |
 | Insights Studio reports | 8.4 | Missing | 4 | |

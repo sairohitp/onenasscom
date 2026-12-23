@@ -2,7 +2,7 @@ import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
 import './programs';
 import './directory';
 import { publicForm, submitForm } from './forms';
-import { paymentReturn, publicEvent } from './events';
+import { paymentReturn, publicBanner, publicEvent } from './events';
 import { runUpgrade } from './upgrade';
 import { requireSpace } from './access';
 import { currentUser, handleAuth } from './auth';
@@ -59,12 +59,12 @@ async function api(env: Env, req: Request, path: string) {
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.
-  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})$/);
+  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner)?$/);
   if (form || event) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    if (event && req.method === 'GET') return event[2] ? publicBanner(env, event[1]) : publicEvent(env, event[1]);
     const who = await currentUser(env, req);
-    if (event && req.method === 'GET') return publicEvent(env, event[1]);
     if (form && !form[2] && req.method === 'GET') {
       const f = await env.DB.prepare("SELECT space_id FROM forms WHERE id = ? AND type = 'application'").bind(form[1]).first<any>();
       await logVisit(env, f?.space_id ?? null, new URL(req.url).searchParams.get('ref'));

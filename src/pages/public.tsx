@@ -66,6 +66,20 @@ function Home({ me }: { me: Me | null }) {
             </Card>
           ))}
         </section>}
+        {d.events.length > 0 && <section id="events" className="flex scroll-mt-20 flex-col gap-3">
+          <h2 className="text-lg font-semibold">Upcoming events</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{d.events.map(ev => (
+            <Card key={ev.id} className="relative gap-3 overflow-hidden pt-0 transition-colors hover:bg-muted/40">
+              {ev.banner_url ? <img src={ev.banner_url} alt="" className="aspect-[3/1] w-full border-b object-cover" referrerPolicy="no-referrer" /> : <div className="aspect-[3/1] w-full border-b bg-muted" />}
+              <CardHeader><CardDescription>{[ev.category, MODE[ev.mode]].filter(Boolean).join(', ')}</CardDescription>
+                <CardTitle><a href={`/e/${ev.id}`} onClick={x => linkClick(x as any, `/e/${ev.id}`)} className="after:absolute after:inset-0">{ev.title}</a></CardTitle></CardHeader>
+              <CardFooter className="flex-col items-start gap-1 text-sm text-muted-foreground">
+                <span className="flex items-center gap-1.5"><CalendarDays className="size-4" /> {ev.starts_at ? `${dateTime(ev.starts_at)} (${zoneName(ev.timezone, ev.starts_at)})` : 'Date to be announced'}</span>
+                {ev.venue && <span className="flex min-w-0 items-center gap-1.5"><MapPin className="size-4 shrink-0" /> <span className="truncate">{ev.venue}</span></span>}
+              </CardFooter>
+            </Card>
+          ))}</div>
+        </section>}
         <section id="calls" className="flex scroll-mt-20 flex-col gap-3">
           <h2 className="text-lg font-semibold">Open calls</h2>
           {!d.calls.length ? <p className="text-sm text-muted-foreground">No open calls right now. Check back soon.</p> : (
@@ -261,8 +275,12 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
 type PublicEventData = { id: string; title: string; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; open: boolean; payments: boolean;
-  tickets: { id: string; name: string; price: number; left: number | null }[] };
-type MyReg = { event_id: string; status: string; ticket: string; amount: number; code: string };
+  tickets: { id: string; name: string; price: number; left: number | null }[]; timezone: string; address_hidden: boolean; category: string; subcategory: string; banner_url: string;
+  agenda: string; speakers: string; details: string; organiser: { name: string; email: string; phone: string } | null; registration: string; external_url: string; approval: boolean };
+/** Event times are wall-clock times in the event's own zone; this names the zone (IST, GMT+4 and so on). */
+const zoneName = (tz: string, iso: string | null) => { try { return new Intl.DateTimeFormat('en-IN', { timeZone: tz, timeZoneName: 'short' }).formatToParts(iso ? new Date(iso) : new Date()).find(p => p.type === 'timeZoneName')?.value ?? tz; } catch { return tz; } };
+const Block = ({ title, text }: { title: string; text: string }) => text ? <section className="space-y-1.5"><h2 className="text-base font-semibold">{title}</h2><p className="whitespace-pre-line">{text}</p></section> : null;
+type MyReg = { event_id: string; status: string; ticket: string; amount: number; code: string; venue: string };
 
 function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   const { query } = useLocation();
@@ -282,7 +300,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
     try {
       const r = await post(`/api/portal/events/${id}/register`, v);
       if (r.pay_url) { location.assign(r.pay_url); return; }
-      ok('You are registered'); await loadMine();
+      ok(r.status === 'awaiting_approval' ? 'Registration sent for approval' : 'You are registered'); await loadMine();
     } catch (err) { if ((err as ApiError).status === 409) await loadMine(); fail(err); }
     setBusy(false);
   };
@@ -293,24 +311,39 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   else if (!e) body = <Loading />;
   else body = <>
     {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
+    {e.banner_url && <img src={e.banner_url} alt="" className="aspect-[3/1] w-full rounded-lg border object-cover" referrerPolicy="no-referrer" onError={x => (x.currentTarget.style.display = 'none')} />}
     <header className="flex gap-4">
       <DateTile iso={e.starts_at} />
       <div className="min-w-0 space-y-1.5">
+        {e.category && <p className="text-sm text-muted-foreground">{[e.category, e.subcategory].filter(Boolean).join(', ')}</p>}
         <h1 className="text-2xl font-semibold tracking-tight">{e.title}</h1>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}</p>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || MODE[e.mode]}</p>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}{e.starts_at ? ` (${zoneName(e.timezone, e.starts_at)})` : ''}</p>
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || (e.address_hidden ? `${MODE[e.mode]}, venue shared with registered attendees` : MODE[e.mode])}</p>
       </div>
     </header>
     {e.description && <p className="whitespace-pre-line">{e.description}</p>}
-    {mine ? (
+    <Block title="Agenda" text={e.agenda} />
+    <Block title="Speakers and mentors" text={e.speakers} />
+    <Block title="Additional details" text={e.details} />
+    {e.organiser && <section className="space-y-1.5"><h2 className="text-base font-semibold">Contact the organiser</h2>
+      <p className="flex flex-wrap gap-x-4 gap-y-1">{e.organiser.name && <span>{e.organiser.name}</span>}
+        {e.organiser.email && <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${e.organiser.email}`}>{e.organiser.email}</a>}
+        {e.organiser.phone && <a className="text-primary underline-offset-4 hover:underline" href={`tel:${e.organiser.phone.replace(/[^\d+]/g, '')}`}>{e.organiser.phone}</a>}</p></section>}
+    {e.registration === 'external' ? (!e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
+      : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>This event takes registrations on the organiser's own site.</CardDescription></CardHeader>
+        <CardFooter><Button asChild><a href={e.external_url} target="_blank" rel="noopener noreferrer">Register on the organiser's site</a></Button></CardFooter></Card>)
+    : mine?.status === 'awaiting_approval' ? (
+      <Card><CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> Waiting for approval</CardTitle>
+        <CardDescription>The organisers review each registration. Your ticket code appears here once they approve it, and you get a notification.</CardDescription></CardHeader></Card>
+    ) : mine ? (
       <Card><CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> You are registered</CardTitle>
-        <CardDescription>{mine.ticket}{mine.amount ? `, paid ${money(mine.amount)}` : ''}</CardDescription></CardHeader>
+        <CardDescription>{mine.ticket}{mine.amount ? `, paid ${money(mine.amount)}` : ''}{e.address_hidden && mine.venue ? `. Venue: ${mine.venue}` : ''}</CardDescription></CardHeader>
         <CardContent><p className="text-xs text-muted-foreground">Ticket code, shown at the door</p><p className="font-mono text-2xl font-semibold tracking-widest">{mine.code}</p></CardContent></Card>
     ) : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
       : !me ? <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>Sign in first, so your ticket is saved to your account.</CardDescription></CardHeader>
         <CardFooter><Button asChild><a href={`/login?next=/e/${id}`}>Sign in to register</a></Button></CardFooter></Card>
       : (
-        <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>As {me.name} ({me.email})</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>As {me.name} ({me.email}){e.approval ? '. The organisers approve each registration.' : ''}</CardDescription></CardHeader>
           <CardContent>
             <form id="reg" onSubmit={register}>
               <FieldGroup>

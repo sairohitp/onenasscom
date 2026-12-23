@@ -9,7 +9,8 @@ import {
   NavigationMenu, NavigationMenuContent, NavigationMenuItem, NavigationMenuLink, NavigationMenuList, NavigationMenuTrigger, navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu';
 
-export type PublicHome = { repositories: { key: string; name: string; description: string; count: number }[]; calls: { key: string; name: string; section: string; description: string }[] };
+export type PublicHome = { repositories: { key: string; name: string; description: string; count: number }[]; calls: { key: string; name: string; section: string; description: string }[];
+  events: { id: string; title: string; starts_at: string | null; timezone: string; mode: string; category: string; banner_url: string; venue: string }[] };
 let home: Promise<PublicHome> | null = null;
 /** The public front page's data, fetched once per visit (the server caches it for a minute too). */
 export const loadPublicHome = () => (home ??= api<PublicHome>('/api/public/home').catch(e => { home = null; throw e; }));

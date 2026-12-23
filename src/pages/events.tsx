@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, Copy, Download, MapPin, Plus, Search, Ticket, Trash2 } from 'lucide-react';
-import { api, del, patch, post, put } from '@/lib/api';
+import { api, del, patch, post, put, upload } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { download, toCsv } from '@/lib/csv';
 import { dateTime, isoDay, money, num, plural, toDate } from '@/lib/format';
@@ -13,7 +13,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSeparator, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
@@ -21,6 +21,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -33,8 +34,18 @@ import { DateTile } from '@/components/app/date-tile';
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
 const STATUS: Record<string, string> = { draft: 'Draft', published: 'Registrations open', closed: 'Closed' };
-const REG: Record<string, string> = { pending: 'Awaiting payment', confirmed: 'Confirmed', cancelled: 'Cancelled', checked_in: 'Checked in' };
-type Ev = { id: string; title: string; program_id: string | null; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; status: string; registered: number; checked_in: number };
+const REG: Record<string, string> = { pending: 'Awaiting payment', awaiting_approval: 'Awaiting approval', confirmed: 'Confirmed', cancelled: 'Cancelled', checked_in: 'Checked in' };
+type Ev = {
+  id: string; title: string; program_id: string | null; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; status: string; registered: number; checked_in: number;
+  category: string; subcategory: string; banner_file: string | null; listed: number; attendee_limit: number | null; show_address: number; agenda: string; speakers: string; details: string;
+  organiser_name: string; organiser_email: string; organiser_phone: string; timezone: string; registration: string; external_url: string; requires_approval: number; awaiting?: number;
+};
+export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
+// Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
+const ZONES: string[] = (() => { try { return ['Asia/Kolkata', ...(Intl as any).supportedValuesOf('timeZone').filter((z: string) => z !== 'Asia/Calcutta' && z !== 'Asia/Kolkata')]; } catch { return ['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York']; } })();
+const EDITABLE = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'category', 'subcategory', 'banner_file', 'listed', 'attendee_limit', 'show_address', 'agenda',
+  'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url', 'requires_approval'] as const;
+const editable = (v: Partial<Ev>) => Object.fromEntries(EDITABLE.map(k => [k, v[k] ?? (k === 'attendee_limit' ? null : k === 'program_id' ? '' : (v as any)[k])]));
 type TicketType = { id: string; name: string; price: number; capacity: number | null; active: number; taken: number; left: number | null };
 type Reg = { id: string; ticket_type_id: string; name: string; email: string; phone: string; organization: string; status: string; amount: number; code: string; created_at: number; checked_in_at: number | null };
 type Detail = { event: Ev; tickets: TicketType[]; registrations: Reg[]; payments: boolean };
@@ -78,7 +89,8 @@ function EventList() {
         </TableRow></TableHeader>
         <TableBody>{rows.map(e => (
           <TableRow key={e.id}>
-            <TableCell className="ps-4 font-medium"><a className="hover:underline" href={`/events/${e.id}`} onClick={x => linkClick(x as any, `/events/${e.id}`)}>{e.title}</a></TableCell>
+            <TableCell className="ps-4"><a className="font-medium hover:underline" href={`/events/${e.id}`} onClick={x => linkClick(x as any, `/events/${e.id}`)}>{e.title}</a>
+              {(e.category || e.requires_approval > 0 || e.registration === 'external') && <div className="text-xs text-muted-foreground">{[e.category, e.registration === 'external' ? 'External registration' : e.requires_approval ? `Approval, ${num(e.awaiting ?? 0)} waiting` : ''].filter(Boolean).join(', ')}</div>}</TableCell>
             <TableCell className="whitespace-nowrap tabular-nums">{e.starts_at ? dateTime(e.starts_at) : <span className="text-muted-foreground">To be announced</span>}</TableCell>
             <TableCell className="hidden md:table-cell">{boot.programs.find(p => p.id === e.program_id)?.short ?? ''}</TableCell>
             <TableCell><StatusBadge s={e.status} /></TableCell>
@@ -136,14 +148,19 @@ function EventList() {
   );
 }
 
-function EventFields({ v, set, disabled }: { v: Partial<Ev>; set: (p: Partial<Ev>) => void; disabled?: boolean }) {
+function EventFields({ v, set, disabled, full }: { v: Partial<Ev>; set: (p: Partial<Ev>) => void; disabled?: boolean; full?: boolean }) {
   const { boot } = useApp();
+  const sw = (k: 'listed' | 'show_address' | 'requires_approval', label: string, hint: string) => (
+    <Field orientation="horizontal"><Switch id={`ev-${k}`} checked={!!v[k]} disabled={disabled} onCheckedChange={c => set({ [k]: c ? 1 : 0 })} />
+      <FieldContent><FieldLabel htmlFor={`ev-${k}`}>{label}</FieldLabel><FieldDescription>{hint}</FieldDescription></FieldContent></Field>
+  );
   return (
     <FieldGroup>
       <Field><FieldLabel htmlFor="ev-title">Title</FieldLabel><Input id="ev-title" maxLength={200} disabled={disabled} value={v.title ?? ''} onChange={e => set({ title: e.target.value })} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field><FieldLabel htmlFor="ev-start">Starts</FieldLabel><Input id="ev-start" type="datetime-local" disabled={disabled} value={v.starts_at ?? ''} onChange={e => set({ starts_at: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="ev-end">Ends</FieldLabel><Input id="ev-end" type="datetime-local" disabled={disabled} min={v.starts_at ?? undefined} value={v.ends_at ?? ''} onChange={e => set({ ends_at: e.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="ev-cat">Category</FieldLabel><Input id="ev-cat" list="ev-cats" maxLength={80} disabled={disabled} value={v.category ?? ''} onChange={e => set({ category: e.target.value })} />
+          <datalist id="ev-cats">{EVENT_CATEGORIES.map(c => <option key={c} value={c} />)}</datalist></Field>
+        <Field><FieldLabel htmlFor="ev-sub">Sub-category</FieldLabel><Input id="ev-sub" maxLength={80} placeholder="For example, AI or deep tech" disabled={disabled} value={v.subcategory ?? ''} onChange={e => set({ subcategory: e.target.value })} /></Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field><FieldLabel htmlFor="ev-mode">Format</FieldLabel>
@@ -153,15 +170,66 @@ function EventFields({ v, set, disabled }: { v: Partial<Ev>; set: (p: Partial<Ev
           <Select value={v.program_id || 'none'} disabled={disabled} onValueChange={p => set({ program_id: p === 'none' ? null : p })}><SelectTrigger id="ev-prog" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="none">None</SelectItem>{boot.programs.map(p => <SelectItem key={p.id} value={p.id}>{p.short}</SelectItem>)}</SelectContent></Select></Field>
       </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field><FieldLabel htmlFor="ev-start">Starts</FieldLabel><Input id="ev-start" type="datetime-local" disabled={disabled} value={v.starts_at ?? ''} onChange={e => set({ starts_at: e.target.value })} />
+          <FieldDescription>Leave empty if not decided yet.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="ev-end">Ends</FieldLabel><Input id="ev-end" type="datetime-local" disabled={disabled} min={v.starts_at ?? undefined} value={v.ends_at ?? ''} onChange={e => set({ ends_at: e.target.value })} /></Field>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field><FieldLabel htmlFor="ev-tz">Time zone</FieldLabel>
+          <Select value={v.timezone || 'Asia/Kolkata'} disabled={disabled} onValueChange={timezone => set({ timezone })}><SelectTrigger id="ev-tz" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent className="max-h-72">{(ZONES.includes(v.timezone || 'Asia/Kolkata') ? ZONES : [v.timezone!, ...ZONES]).map(z => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent></Select></Field>
+        <Field><FieldLabel htmlFor="ev-lim">Attendee limit</FieldLabel><Input id="ev-lim" type="number" min={1} placeholder="No limit" disabled={disabled} value={v.attendee_limit ?? ''}
+          onChange={e => set({ attendee_limit: e.target.value === '' ? null : Number(e.target.value) })} /><FieldDescription>Across all ticket types.</FieldDescription></Field>
+      </div>
       <Field><FieldLabel htmlFor="ev-venue">{v.mode === 'online' ? 'Meeting link' : 'Venue'}</FieldLabel><Input id="ev-venue" maxLength={300} disabled={disabled} value={v.venue ?? ''} onChange={e => set({ venue: e.target.value })} /></Field>
+      {v.mode !== 'online' && sw('show_address', 'Show the address on the public page', 'Off keeps the venue for registered attendees and the team.')}
       <Field><FieldLabel htmlFor="ev-about">About the event</FieldLabel><Textarea id="ev-about" rows={5} maxLength={8000} disabled={disabled} value={v.description ?? ''} onChange={e => set({ description: e.target.value })} />
         <FieldDescription>Shown on the public event page.</FieldDescription></Field>
+      {full && <>
+        <Field><FieldLabel htmlFor="ev-ban">Banner image</FieldLabel>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input id="ev-ban" type="file" accept="image/png,image/jpeg,image/webp" className="max-w-xs" disabled={disabled} onChange={async e => {
+              const f = e.target.files?.[0]; e.target.value = '';
+              if (!f) return;
+              if (!f.type.startsWith('image/')) return fail(new Error('Choose a PNG, JPEG or WebP image'));
+              try { const r = await upload(f, 'event', v.id ?? ''); set({ banner_file: r.id }); ok('Banner uploaded. Save to keep it.'); } catch (err) { fail(err); }
+            }} />
+            {v.banner_file && <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => set({ banner_file: null })}><Trash2 /> Remove banner</Button>}
+          </div>
+          <FieldDescription>{v.banner_file ? 'A banner is set. ' : ''}A wide image, about 1200 by 400 pixels, up to 10 MB. It shows once the event is published.</FieldDescription></Field>
+        <FieldSeparator />
+        <FieldSet><FieldLegend>Optional sections</FieldLegend><FieldDescription>Each shows on the public page only when filled in.</FieldDescription>
+          <Field><FieldLabel htmlFor="ev-ag">Agenda</FieldLabel><Textarea id="ev-ag" rows={4} maxLength={8000} placeholder={'10:00 Welcome\n10:30 Keynote'} disabled={disabled} value={v.agenda ?? ''} onChange={e => set({ agenda: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="ev-sp">Speakers and mentors</FieldLabel><Textarea id="ev-sp" rows={3} maxLength={4000} placeholder="One per line: name, role, organisation" disabled={disabled} value={v.speakers ?? ''} onChange={e => set({ speakers: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="ev-dt">Additional details</FieldLabel><Textarea id="ev-dt" rows={3} maxLength={8000} disabled={disabled} value={v.details ?? ''} onChange={e => set({ details: e.target.value })} /></Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field><FieldLabel htmlFor="ev-on">Organiser</FieldLabel><Input id="ev-on" maxLength={120} disabled={disabled} value={v.organiser_name ?? ''} onChange={e => set({ organiser_name: e.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="ev-oe">Organiser email</FieldLabel><Input id="ev-oe" type="email" maxLength={200} disabled={disabled} value={v.organiser_email ?? ''} onChange={e => set({ organiser_email: e.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="ev-op">Organiser phone</FieldLabel><Input id="ev-op" type="tel" maxLength={30} disabled={disabled} value={v.organiser_phone ?? ''} onChange={e => set({ organiser_phone: e.target.value })} /></Field>
+          </div>
+        </FieldSet>
+        <FieldSeparator />
+        <FieldSet><FieldLegend>Registration</FieldLegend>
+          <RadioGroup value={v.registration || 'platform'} disabled={disabled} onValueChange={registration => set({ registration })}>
+            <FieldLabel htmlFor="ev-rp"><Field orientation="horizontal"><RadioGroupItem id="ev-rp" value="platform" />
+              <FieldContent><span>Register on onenasscom</span><FieldDescription>People register here with tickets, payments and check-in.</FieldDescription></FieldContent></Field></FieldLabel>
+            <FieldLabel htmlFor="ev-rx"><Field orientation="horizontal"><RadioGroupItem id="ev-rx" value="external" />
+              <FieldContent><span>External registration link</span><FieldDescription>The event takes registrations on another site, such as Eventbrite or Meetup.</FieldDescription></FieldContent></Field></FieldLabel>
+          </RadioGroup>
+          {v.registration === 'external'
+            ? <Field><FieldLabel htmlFor="ev-xu">Registration link</FieldLabel><Input id="ev-xu" maxLength={500} placeholder="https://..." disabled={disabled} value={v.external_url ?? ''} onChange={e => set({ external_url: e.target.value })} /></Field>
+            : sw('requires_approval', 'Approve each registration', 'Registrations wait for the team before they get a ticket code. Free tickets only.')}
+        </FieldSet>
+        <FieldSeparator />
+        {sw('listed', 'List on the public site', 'Off keeps the event reachable by its link only.')}
+      </>}
     </FieldGroup>
   );
 }
 
 function EventDialog({ open, onClose, onSaved }: { open: boolean; onClose: () => void; onSaved: (id: string) => void }) {
-  const [v, setV] = useState<Partial<Ev>>({ mode: 'in_person' });
+  const [v, setV] = useState<Partial<Ev>>({ mode: 'in_person', timezone: 'Asia/Kolkata', show_address: 1, listed: 1 });
   const create = async () => { if (!v.title?.trim()) return; try { const r = await post('/api/events', { ...v, program_id: v.program_id ?? '' }); onSaved(r.id); } catch (e) { fail(e); } };
   return (
     <ResponsiveDialog open={open} onOpenChange={o => !o && onClose()} title="New event" description="It stays a draft until you open registrations." className="sm:max-w-xl"
@@ -189,7 +257,8 @@ function EventPage({ id }: { id: string }) {
   const setStatus = (status: string) => patch(`/api/events/${id}`, { status }).then(load).then(() => ok(STATUS[status]!)).catch(fail);
   const by = (s: string) => d.registrations.filter(r => r.status === s).length;
   const collected = d.registrations.filter(r => r.status === 'confirmed' || r.status === 'checked_in').reduce((a, r) => a + r.amount, 0);
-  const stats = [['Registered', num(by('confirmed') + by('checked_in'))], ['Checked in', num(by('checked_in'))], ['Awaiting payment', num(by('pending'))], ['Collected', collected ? money(collected) : '₹0']];
+  const stats = [['Registered', num(by('confirmed') + by('checked_in'))], ['Checked in', num(by('checked_in'))],
+    e.requires_approval ? ['Awaiting approval', num(by('awaiting_approval'))] : ['Awaiting payment', num(by('pending'))], ['Collected', collected ? money(collected) : '₹0']];
 
   return (
     <Page>
@@ -255,7 +324,9 @@ function Registrations({ d, onChanged }: { d: Detail; onChanged: () => void }) {
                 <TableCell><Badge variant={r.status === 'checked_in' ? 'secondary' : 'outline'} className={r.status === 'cancelled' ? 'font-normal text-muted-foreground' : 'font-normal'}>{REG[r.status]}</Badge></TableCell>
                 <TableCell className="hidden text-end tabular-nums sm:table-cell">{r.amount ? money(r.amount) : ''}</TableCell>
                 <TableCell className="hidden font-mono text-xs md:table-cell">{r.code}</TableCell>
-                <TableCell className="pe-4 text-end">{r.status !== 'cancelled' && r.status !== 'checked_in' && (
+                <TableCell className="pe-4 text-end">{r.status === 'awaiting_approval' ? (
+                  <div className="flex justify-end gap-1"><Button size="sm" onClick={() => set(r.id, 'confirmed')}>Approve</Button><Button size="sm" variant="outline" onClick={() => set(r.id, 'cancelled')}>Decline</Button></div>
+                ) : r.status !== 'cancelled' && r.status !== 'checked_in' && (
                   <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="sm">Manage</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       {r.status === 'confirmed' && <DropdownMenuItem onSelect={() => set(r.id, 'checked_in')}>Check in</DropdownMenuItem>}
@@ -342,8 +413,7 @@ function Tickets({ d, admin, onSaved }: { d: Detail; admin: boolean; onSaved: ()
 function Details({ e, admin, onSaved }: { e: Ev; admin: boolean; onSaved: () => void }) {
   const [v, setV] = useState<Partial<Ev>>(e);
   const [confirm, confirmDialog] = useConfirm();
-  const save = () => patch(`/api/events/${e.id}`, { title: v.title, starts_at: v.starts_at ?? '', ends_at: v.ends_at ?? '', venue: v.venue, mode: v.mode, description: v.description, program_id: v.program_id ?? '' })
-    .then(onSaved).then(() => ok('Saved')).catch(fail);
+  const save = () => patch(`/api/events/${e.id}`, { ...editable(v), starts_at: v.starts_at ?? '', ends_at: v.ends_at ?? '' }).then(onSaved).then(() => ok('Saved')).catch(fail);
   const remove = async () => {
     if (!await confirm({ title: `Delete ${e.title}?`, description: 'Its tickets and registrations are deleted too. Events with paid registrations cannot be deleted.', action: 'Delete event', destructive: true })) return;
     try { await del(`/api/events/${e.id}`); ok('Event deleted'); navigate('/events'); } catch (err) { fail(err); }
@@ -351,7 +421,7 @@ function Details({ e, admin, onSaved }: { e: Ev; admin: boolean; onSaved: () => 
   return (
     <Card className="max-w-2xl">
       <CardHeader><CardTitle>Details</CardTitle><CardDescription>What the public event page shows.</CardDescription></CardHeader>
-      <CardContent><EventFields v={v} set={p => setV({ ...v, ...p })} disabled={!admin} /></CardContent>
+      <CardContent><EventFields v={v} set={p => setV({ ...v, ...p })} disabled={!admin} full /></CardContent>
       {admin && <CardFooter className="justify-between gap-2"><Button variant="ghost" className="text-destructive" onClick={remove}><Trash2 /> Delete event</Button><Button onClick={save}>Save</Button></CardFooter>}
       {confirmDialog}
     </Card>

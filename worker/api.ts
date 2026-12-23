@@ -10,6 +10,7 @@ import { nameKey } from './dirmove';
 import { ROLES } from './comms';
 import { createOrganization, searchDirectory } from './directory';
 import { autoPromote, entryStage, onSubmitted, pipelineBulk, roundMail, STATUSES } from './pipeline';
+import { publicEvents } from './events';
 
 export { handleApi } from './router';
 const COLORS = ['gray', 'blue', 'indigo', 'teal', 'green', 'yellow', 'orange', 'red', 'pink', 'purple'];
@@ -917,7 +918,7 @@ export async function publicHome(env: Env) {
       repositories.push({ key: s.key, name: s.name, description: s.description, count: n.n });
     } else if (s.kind === 'program' && st.open) calls.push({ key: s.key, name: s.name, section: s.section || sectionFor(s.kind), description: st.intro || s.description });
   }
-  return json({ repositories, calls }, 200, { 'cache-control': 'public, max-age=60' });
+  return json({ repositories, calls, events: await publicEvents(env) }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
 export async function publicCatalog(env: Env, key: string) {
