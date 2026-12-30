@@ -24,7 +24,8 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
   const data = res.status === 204 ? null : res.headers.get('content-type')?.includes('json') ? await res.json() : null;
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith('/api/me') && !path.startsWith('/api/public')) dispatchEvent(new CustomEvent('unauthenticated'));
-    throw new ApiError(res.status, data?.error || 'Something went wrong. Try again.', data?.code, data);
+    const fallback = res.status === 429 ? 'Too many requests. Wait a minute and try again.' : res.status >= 500 ? 'The server could not finish this. Try again; if it keeps failing, check the Status page.' : 'Something went wrong. Try again.';
+    throw new ApiError(res.status, data?.error || fallback, data?.code, data);
   }
   return data as T;
 }

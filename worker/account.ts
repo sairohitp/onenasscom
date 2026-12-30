@@ -130,6 +130,19 @@ on('PUT', '/api/me/prefs', async ({ env, req, user }) => {
   if ('theme' in b) cur.theme = ['light', 'dark', 'system'].includes(b.theme) ? b.theme : 'system';
   if ('onboarding_hidden' in b) cur.onboarding_hidden = !!b.onboarding_hidden;
   if ('feedback_at' in b) cur.feedback_at = now();
+  if ('list_view' in b) cur.list_view = ['table', 'cards', 'grid'].includes(b.list_view) ? b.list_view : 'table';
+  if ('presets' in b && b.presets && typeof b.presets === 'object') {
+    // Column presets per table: { tableId: [{ name, columns }] }, a few per table so the prefs stay small.
+    const out: Record<string, { name: string; columns: string[] }[]> = { ...(cur.presets ?? {}) };
+    for (const [t, list] of Object.entries(b.presets as Record<string, any>).slice(0, 40)) {
+      const k = str(t, 60);
+      if (!k) continue;
+      const clean = (Array.isArray(list) ? list : []).map((p: any) => ({ name: str(p?.name, 40), columns: (Array.isArray(p?.columns) ? p.columns : []).map((c: unknown) => str(c, 60)).filter(Boolean).slice(0, 60) }))
+        .filter((p: any) => p.name && p.columns.length).slice(0, 10);
+      if (clean.length) out[k] = clean; else delete out[k];
+    }
+    cur.presets = out;
+  }
   await q(env, 'UPDATE users SET prefs = ? WHERE id = ?', JSON.stringify(cur), user.id).run();
   return json({ prefs: cur });
 });
@@ -239,17 +252,33 @@ on('POST', '/api/exports', async ({ env, req, user }) => {
   const path = str(b.path, 1000);
   if (!path.startsWith('/')) throw new HttpError(400, 'Missing page');
   const id = uid();
-  await q(env, 'INSERT INTO exports (id,user_id,table_id,label,path,fields,rows,format,scope,at) VALUES (?,?,?,?,?,?,?,?,?,?)', id, user.id, str(b.table_id, 80) || 'table',
-    str(b.label, 120) || 'Export', path, JSON.stringify(fields), Math.max(0, Math.floor(Number(b.rows) || 0)), b.format === 'xlsx' ? 'xlsx' : 'csv', b.scope === 'selected' ? 'selected' : 'all', now()).run();
+  await q(env, 'INSERT INTO exports (id,user_id,table_id,label,path,fields,rows,format,scope,at,status) VALUES (?,?,?,?,?,?,?,?,?,?,?)', id, user.id, str(b.table_id, 80) || 'table',
+    str(b.label, 120) || 'Export', path, JSON.stringify(fields), Math.max(0, Math.floor(Number(b.rows) || 0)), b.format === 'xlsx' ? 'xlsx' : 'csv', b.scope === 'selected' ? 'selected' : 'all', now(),
+    b.background === true ? 'preparing' : 'done').run();
   await audit(env, req, user.id, 'export', str(b.label, 120), { path, rows: b.rows, fields: fields.length });
   return json({ id }, 201);
+});
+/** A background export finishes: its stored file and final row count, or the failure. */
+on('PATCH', '/api/exports/:id', async ({ env, req, user, params: [id] }) => {
+  requireStaff(user);
+  const e = await q(env, 'SELECT * FROM exports WHERE id = ? AND user_id = ?', id, user.id).first<any>();
+  if (!e) throw new HttpError(404, 'Export not found');
+  if (e.status !== 'preparing') throw new HttpError(409, 'This export is already finished');
+  const b = await body(req);
+  if (b.status === 'failed') { await q(env, "UPDATE exports SET status = 'failed' WHERE id = ?", id).run(); return json({ ok: true }); }
+  const file = await q(env, "SELECT id FROM files WHERE id = ? AND owner_kind = 'export' AND owner_id = ? AND uploaded_by = ?", str(b.file_id, 40), id, user.id).first<any>();
+  if (!file) throw new HttpError(400, 'Upload the export file first');
+  await q(env, "UPDATE exports SET status = 'done', file_id = ?, rows = ? WHERE id = ?", file.id, Math.max(0, Math.floor(Number(b.rows) || e.rows)), id).run();
+  return json({ ok: true });
 });
 /** Your exports, or (admins, all=1) everyone's: what was taken out of the system, by whom, with which filters. */
 on('GET', '/api/exports', async ({ env, req, user }) => {
   requireStaff(user);
   const all = new URL(req.url).searchParams.get('all') === '1';
   if (all) requireAdmin(user);
-  const { results } = await q(env, `SELECT e.*, u.name AS user_name FROM exports e JOIN users u ON u.id = e.user_id ${all ? '' : 'WHERE e.user_id = ?'} ORDER BY e.at DESC LIMIT 200`, ...(all ? [] : [user.id])).all<any>();
+  const limit = Math.min(200, Math.max(1, Number(new URL(req.url).searchParams.get('limit')) || 200));
+  const { results } = await q(env, `SELECT e.*, u.name AS user_name, f.name AS file_name, f.size AS file_size FROM exports e JOIN users u ON u.id = e.user_id LEFT JOIN files f ON f.id = e.file_id
+    ${all ? '' : 'WHERE e.user_id = ?'} ORDER BY e.at DESC LIMIT ?`, ...(all ? [] : [user.id]), limit).all<any>();
   return json({ rows: results.map(r => ({ ...r, fields: parse(r.fields) })) });
 });
 

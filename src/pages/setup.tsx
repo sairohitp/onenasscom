@@ -30,12 +30,12 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { MonthGrid, monthLabel, shiftMonth, todayIst, type DayEntry } from '@/components/app/month-grid';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
-import { LoadError, NotFound, useConfirm } from '@/components/app/states';
+import { LoadError, NotFound, useConfirm, NoAccess } from '@/components/app/states';
 import { ZONES } from '@/pages/events';
 
 export default function Setup({ path }: { path: string }) {
   const { me } = useApp();
-  if (!isAdmin(me)) return <NotFound />;
+  if (!isAdmin(me)) return <NoAccess what="Setup" />;
   if (path === '/setup') return <Hub />;
   if (path === '/setup/site') return <Site />;
   if (path === '/setup/calendar') return <CalendarPage />;

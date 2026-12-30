@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { Copy, Merge, Search, ShieldCheck, UserPlus } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
-import { fail, ok, useApp } from '@/lib/app';
+import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago, date, dateTime, num, plural, ROLE_LABEL } from '@/lib/format';
 import { linkClick, setQuery, useLocation } from '@/lib/router';
 import { useDebounced } from '@/hooks/use-debounced';
@@ -26,9 +26,11 @@ import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { FacetFilter } from '@/components/app/filters';
 import { MultiChoice } from '@/components/app/fields';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
-import { LoadError, NotFound, useConfirm } from '@/components/app/states';
+import { LoadError, NoAccess, NotFound, useConfirm } from '@/components/app/states';
 
 export default function Admin({ path }: { path: string }) {
+  const me = useApp().me;
+  if (!isAdmin(me)) return <NoAccess what={path === '/admin/audit' ? 'The audit log' : path === '/admin/duplicates' ? 'Duplicates' : 'Access'} />;
   if (path === '/admin/access') return <Access />;
   if (path === '/admin/duplicates') return <Duplicates />;
   if (path === '/admin/audit') return <Audit />;

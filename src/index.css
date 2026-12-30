@@ -219,3 +219,10 @@
   .badge-sheet, .badge-sheet *, .print-sheet, .print-sheet * { visibility: visible; }
   .badge-sheet, .print-sheet { position: absolute; inset: 0 auto auto 0; width: 100%; }
 }
+
+/* Required fields show an asterisk beside their label, so nobody learns a field was required only after submitting. */
+[data-slot='field']:has(input[required], textarea[required], select[required], [aria-required='true']) > [data-slot='field-label']::after,
+[data-slot='field']:has(input[required], textarea[required], select[required], [aria-required='true']) > [data-slot='field-content'] > [data-slot='field-label']::after {
+  content: ' *';
+  color: var(--destructive);
+}

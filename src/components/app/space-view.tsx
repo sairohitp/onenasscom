@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
+import { Clamp, DataTable, useCursor, useUrlSort } from '@/components/app/data-table';
 import { RefList, Value } from '@/components/app/fields';
 import { FacetFilter, ResetFilters, ToggleFilter } from '@/components/app/filters';
 import { RecordSheet, tracksWork } from '@/components/app/record-sheet';
@@ -91,7 +91,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const status = query.get('status'), tag = query.get('tag'), mineEval = query.get('evaluator') === 'me';
   const [tagOptions, setTagOptions] = useState<{ value: string; label: string; count: number }[]>([]);
   useEffect(() => { if (pipeline) api<{ tags: { tag: string; n: number }[] }>(`/api/spaces/${space.id}/analytics`).then(r => setTagOptions(r.tags.map(t => ({ value: t.tag, label: t.tag, count: t.n })))).catch(() => undefined); }, [space.id, pipeline]);
-  const [sorting, setSorting] = useState<SortingState>(space.kind === 'directory' ? [{ id: 'title', desc: false }] : [{ id: 'updated', desc: true }]);
+  const [sorting, setSorting] = useUrlSort(space.kind === 'directory' ? [{ id: 'title', desc: false }] : [{ id: 'updated', desc: true }]);
   const [refs, setRefs] = useState<Refs>({});
   const [adding, setAdding] = useState<string | null>(null);
   const [bin, setBin] = useState(false);

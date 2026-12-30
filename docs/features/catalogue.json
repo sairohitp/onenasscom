@@ -104,8 +104,8 @@
   "module": "Shell",
   "title": "Access decisions and redirects",
   "intent": "A person reaches only what their access allows, and is told why when sent elsewhere.",
-  "how": "Modules a person cannot open are hidden; a refused page opens the first page they may open and names the reason; every request is checked on the server.",
-  "status": "partial",
+  "how": "Modules a person cannot open are hidden; a workspace link opened while signed out asks for sign-in and returns to it; a participant or non-administrator who opens a page they may not use is taken to the first page they may open, with a notice naming the reason and who grants access; every request is checked on the server.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:17.1.1",
@@ -199,8 +199,8 @@
   "module": "Shell",
   "title": "Global search",
   "intent": "Any record is one keystroke away.",
-  "how": "Cmd/Ctrl+K or / opens search; results grouped by type with scope chips; recent searches shown before typing and removable; advanced search with operators and fields.",
-  "status": "partial",
+  "how": "Cmd/Ctrl+K or / opens search (on a list page / focuses that list's search); scope chips for organizations, people, events, records and pages; recent searches shown before typing and removable one by one; advanced search with entity, field, operator (contains, starts with, exact, excludes) and keyword, over a fixed list of searchable fields.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:4.4.2",
@@ -394,8 +394,8 @@
   "module": "Shell",
   "title": "Exports panel",
   "intent": "Large exports finish in the background and are easy to find again.",
-  "how": "Exports above a threshold are prepared in the background and listed in an exports panel with download links.",
-  "status": "partial",
+  "how": "Whole-list exports that are not fully loaded are prepared in the background (up to 50,000 rows) while the person keeps working; the file is stored for 30 days and listed in the Exports panel in the header, with status and a download link, and under Account, Exports. Only the person who made an export, or an administrator, can download it.",
+  "status": "have",
   "requirements": [
    {
     "id": "E:25.1.3",
@@ -639,8 +639,8 @@
   "module": "Lists",
   "title": "Views, columns and density",
   "intent": "People shape a list to their task and find it the same way next time.",
-  "how": "Table, card and grid views of one result set; the last view chosen is remembered; column picker, column order and presets saved per person; relaxed, comfortable and compact density; a summary line above the table.",
-  "status": "partial",
+  "how": "Table, card and grid views of one result set; the last view chosen is remembered across lists and devices; column picker, column order and named column presets saved per person; relaxed, comfortable and compact density; a summary line above the list with the count, loaded rows and sort.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:6.4.4",
@@ -709,8 +709,8 @@
   "module": "Lists",
   "title": "Shareable list addresses",
   "intent": "A copied link opens the same list a colleague sees.",
-  "how": "Filters, sort, view and search are kept in the page address and restored when the link is opened.",
-  "status": "partial",
+  "how": "Filters, sort, layout and search are kept in the page address and restored when the link is opened; parameters a page does not know show as a warning chip that removes them.",
+  "status": "have",
   "requirements": [
    {
     "id": "T:3.8.1",
@@ -744,8 +744,8 @@
   "module": "Lists",
   "title": "Filters",
   "intent": "Narrow a long list quickly and see the effect before applying.",
-  "how": "Filters grouped by theme with a finder; record count beside each option; Apply disabled until a value is chosen; applied filters shown as removable chips with Clear all; a warning chip when a filter does not apply to the page.",
-  "status": "partial",
+  "how": "A Filters side panel groups filters by theme with a finder; record count beside each option; several choices per filter; match all (AND) or any (OR); predefined regions select their countries; the number of matches shows before applying and Apply stays disabled until something changes; applied filters show as removable chips with Clear all; a warning chip when a parameter does not apply to the page. Gap: the full panel is on Organizations; other lists keep their filter buttons with the same chips.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:3.4.4",
@@ -1050,7 +1050,7 @@
   "title": "Record preview over the list",
   "intent": "Check a record without losing your place in the list.",
   "how": "A preview icon opens the record in a side panel with a link to the full page; closing returns to the same scroll position.",
-  "status": "partial",
+  "status": "have",
   "requirements": [
    {
     "id": "E:8.6.1",
@@ -1104,8 +1104,8 @@
   "module": "Shell",
   "title": "Loading, empty, saved and error states",
   "intent": "People always know whether data is loading, missing, saved or failed.",
-  "how": "Skeletons while loading; empty states that name the missing record with a create button; a Saved indicator for auto-save; focus moves into opened forms and Escape closes them; retry after 10 s and recovery steps with a health link when loading fails.",
-  "status": "partial",
+  "how": "Skeletons while loading; empty states that name the missing record or the filters that hid it, with a create or clear button; drafts kept on the device for forms; required fields marked with an asterisk; focus moves into opened forms and Escape closes them; a notice with Retry and the Status page after 10 s without data; clear messages for too many requests and server errors; recovery steps with a status link when the app cannot load.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:3.4.7",

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef, SortingState } from '@tanstack/react-table';
 import { Building2, ListPlus, Plus, Trash2, X } from 'lucide-react';
-import { post } from '@/lib/api';
+import { api, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
 import { date, host, num, PARTNER_STATUS, RELATION } from '@/lib/format';
@@ -17,9 +17,9 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
+import { Clamp, DataTable, useCursor, useUrlSort } from '@/components/app/data-table';
 import { EntityLink, StaffPicker } from '@/components/app/fields';
-import { FacetFilter, ResetFilters } from '@/components/app/filters';
+import { FacetFilter, FilterPanel, type FilterGroup, type FilterValues, type Match } from '@/components/app/filters';
 import { EngagementsDialog } from '@/components/app/engagements';
 import { ListPicker } from '@/components/app/org-intel';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
@@ -42,8 +42,10 @@ export default function Organizations() {
   const tab = (query.get('tab') as Tab) in TABS ? query.get('tab') as Tab : 'startups';
   const [q, setQ] = useState(query.get('q') ?? '');
   const dq = useDebounced(q);
-  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status'), sector = query.get('sector'), city = query.get('city'), stage = query.get('stage');
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
+  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status'), sector = query.get('sector'), city = query.get('city'), stage = query.get('stage'), country = query.get('country');
+  const match: Match = query.get('match') === 'any' ? 'any' : 'all';
+  const facets = useFacets(TABS[tab][1]);
+  const [sorting, setSorting] = useUrlSort([{ id: 'name', desc: false }]);
   const [engaged, setEngaged] = useState<OrgRow | null>(null);
   const teams = useTeams(), staff = useStaff();
   useCrumbs([{ label: 'Directory' }, { label: 'Organizations', to: '/organizations' }, { label: TABS[tab][0] }]);
@@ -57,7 +59,9 @@ export default function Organizations() {
   if (sector) params.set('sector', sector);
   if (city) params.set('city', city);
   if (stage) params.set('stage', stage);
+  if (country) params.set('country', country);
   if (status && tab === 'corporates') params.set('partner_status', status);
+  if (match === 'any') params.set('match', 'any');
   if (sorting[0]?.id === 'updated_at') params.set('sort', 'updated');
   const source = useCursor<OrgRow>(`/api/organizations?${params}`);
 
@@ -78,9 +82,9 @@ export default function Organizations() {
     cols.push({ id: 'sector', accessorKey: 'sector', header: 'Sector', size: 200, enableSorting: false, cell: ({ getValue }) => <Clamp>{getValue() as string}</Clamp> });
     if (tab === 'startups') cols.push({ id: 'funding_stage', accessorKey: 'funding_stage', header: 'Funding stage', size: 140, enableSorting: false, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> });
     cols.push(
-      { id: 'city', header: 'Location', size: 140, enableSorting: false, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', ')}</Clamp> },
+      { id: 'city', accessorFn: o => [o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', '), header: 'Location', size: 140, enableSorting: false, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', ')}</Clamp> },
       { id: 'team', accessorKey: 'team_name', header: 'Team', size: 140, enableSorting: false, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> },
-      { id: 'spoc', header: 'SPOC', size: 160, enableSorting: false, cell: ({ row: { original: o } }) => o.spoc_id ? <Clamp lines={1}><EntityLink id={o.spoc_id} type="person" className="font-normal">{o.spoc_name}</EntityLink></Clamp> : null },
+      { id: 'spoc', accessorKey: 'spoc_name', header: 'SPOC', size: 160, enableSorting: false, cell: ({ row: { original: o } }) => o.spoc_id ? <Clamp lines={1}><EntityLink id={o.spoc_id} type="person" className="font-normal">{o.spoc_name}</EntityLink></Clamp> : null },
       { id: 'people', header: 'People', size: 90, enableSorting: false, meta: { align: 'end' },
         cell: ({ row: { original: o } }) => o.people_count ? <a className="hover:underline" href={`/organizations/${o.id}?tab=people`} onClick={e => linkClick(e, `/organizations/${o.id}?tab=people`)}>{num(o.people_count)}</a> : <span className="text-muted-foreground">0</span> },
     );
@@ -88,13 +92,35 @@ export default function Organizations() {
     cols.push(
       { id: 'engaged', header: tab === 'startups' ? 'Corporates engaged' : 'Startups engaged', size: 150, enableSorting: false, meta: { align: 'end', priority: true, label: 'Engaged' },
         cell: ({ row: { original: o } }) => o.engaged_count ? <Button variant="link" size="sm" className="h-auto p-0 tabular-nums" onClick={() => setEngaged(o)}>{num(o.engaged_count)}</Button> : <span className="text-muted-foreground">0</span> },
-      { id: 'website', header: 'Website', size: 170, enableSorting: false, cell: ({ row: { original: o } }) => { const u = safeUrl(o.website); return u ? <Clamp lines={1}><a href={u} target="_blank" rel="noopener noreferrer" className="hover:underline">{host(o.website)}</a></Clamp> : null; } },
+      { id: 'website', accessorKey: 'website', header: 'Website', size: 170, enableSorting: false, cell: ({ row: { original: o } }) => { const u = safeUrl(o.website); return u ? <Clamp lines={1}><a href={u} target="_blank" rel="noopener noreferrer" className="hover:underline">{host(o.website)}</a></Clamp> : null; } },
       { id: 'updated_at', accessorKey: 'updated_at', header: 'Updated', size: 120, sortDescFirst: true, cell: ({ getValue }) => <span className="tabular-nums text-muted-foreground">{date(getValue() as number)}</span> },
     );
     return cols;
   }, [tab]);
 
-  const filtered = !!(team || spoc || status || sector || city || stage);
+  // Applied filters as values, chips and panel groups. Several choices in one filter are joined with "|" in the address.
+  const split = (v: string | null) => v ? v.split('|').filter(Boolean) : [];
+  const values: FilterValues = { team: split(team), spoc: split(spoc), sector: split(sector), city: split(city), country: split(country), stage: split(stage), ...(tab === 'corporates' ? { status: split(status) } : {}) };
+  const LABEL: Record<string, string> = { team: 'Team', spoc: 'SPOC', sector: 'Sector', city: 'City', country: 'Country', stage: 'Stage', status: 'Partner status' };
+  const nameOf = (k: string, v: string) => k === 'team' ? teams.find(t => t.id === v)?.name ?? 'Team' : k === 'spoc' ? staff.find(s => s.id === v)?.full_name ?? 'SPOC' : k === 'status' ? PARTNER_STATUS[v] ?? v : v;
+  const applied = Object.entries(values).flatMap(([k, vs]) => vs.map(v => ({ key: `${k}:${v}`, label: `${LABEL[k]}: ${nameOf(k, v)}`, onRemove: () => setQuery({ [k]: vs.filter(x => x !== v).join('|') || null }) })));
+  const clearAll = () => setQuery({ team: null, spoc: null, status: null, sector: null, city: null, stage: null, country: null, match: null });
+  const opt = (rows: { value: string; count: number }[] | undefined) => (rows ?? []).map(r => ({ value: r.value, label: r.value, count: r.count }));
+  const groups: FilterGroup[] = [
+    { title: 'Ownership', filters: [{ key: 'team', label: 'Team', options: teams.map(t => ({ value: t.id, label: t.name, count: facets ? facets.team.find(x => x.value === t.id)?.count ?? 0 : undefined })).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)) }, { key: 'spoc', label: 'SPOC', options: staff.map(s => ({ value: s.id, label: s.full_name })) }] },
+    { title: 'Company', filters: [{ key: 'sector', label: 'Sector', options: opt(facets?.sector) }, ...(tab !== 'corporates' ? [{ key: 'stage', label: 'Funding stage', options: opt(facets?.stage) }] : []),
+      ...(tab === 'corporates' ? [{ key: 'status', label: 'Partner status', options: (facets?.partner_status ?? []).map(r => ({ value: r.value, label: PARTNER_STATUS[r.value] ?? r.value, count: r.count })) }] : [])] },
+    { title: 'Location', filters: [{ key: 'country', label: 'Country', options: opt(facets?.country), regions: true }, { key: 'city', label: 'City', options: opt(facets?.city) }] },
+  ];
+  const toQuery = (v: FilterValues, m: Match) => ({ team: v.team?.join('|') || null, spoc: v.spoc?.join('|') || null, sector: v.sector?.join('|') || null, city: v.city?.join('|') || null,
+    country: v.country?.join('|') || null, stage: v.stage?.join('|') || null, status: v.status?.join('|') || null, match: m === 'any' ? 'any' : null });
+  const countFor = async (v: FilterValues, m: Match) => {
+    const c = new URLSearchParams({ limit: '1' });
+    if (TABS[tab][1]) c.set('kind', TABS[tab][1]);
+    if (dq) c.set('q', dq);
+    for (const [k, val] of Object.entries(toQuery(v, m))) if (val) c.set(k === 'status' ? 'partner_status' : k, val);
+    return (await api<{ total: number }>(`/api/organizations?${c}`)).total;
+  };
   return (
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
@@ -110,12 +136,11 @@ export default function Organizations() {
         filters={<>
           <FacetFilter title="Team" value={team} onChange={v => setQuery({ team: v })} options={teams.map(t => ({ value: t.id, label: t.name, count: t.organizations }))} />
           <FacetFilter title="SPOC" value={spoc} onChange={v => setQuery({ spoc: v })} options={staff.map(s => ({ value: s.id, label: s.full_name }))} />
-          {tab === 'corporates' && <FacetFilter title="Partner status" value={status} onChange={v => setQuery({ status: v })} options={Object.entries(PARTNER_STATUS).map(([value, label]) => ({ value, label }))} />}
-          {sector && <Button variant="secondary" size="sm" onClick={() => setQuery({ sector: null })}>Sector: {sector} <X /></Button>}
-          {city && <Button variant="secondary" size="sm" onClick={() => setQuery({ city: null })}>City: {city} <X /></Button>}
-          {stage && <Button variant="secondary" size="sm" onClick={() => setQuery({ stage: null })}>Stage: {stage} <X /></Button>}
-          <ResetFilters show={filtered} onClick={() => setQuery({ team: null, spoc: null, status: null, sector: null, city: null, stage: null })} />
+          <FilterPanel groups={groups} values={values} match={match} noun={['organization', 'organizations']} count={countFor} onApply={(v, m) => setQuery(toQuery(v, m))} />
         </>}
+        applied={applied} onClearAll={clearAll} knownParams={['team', 'spoc', 'status', 'sector', 'city', 'country', 'stage', 'match']}
+        preview={{ title: o => o.name, href: o => `/organizations/${o.id}`, body: o => <OrgPreview o={o} /> }}
+        guide={{ title: 'Working with this list', body: <>Search by name, sector or website. Filters narrows by team, sector, stage or location, and can match all or any of them. Save a filtered list under Saved to find it on Home and be told when new organizations match. The eye icon previews a row without leaving the list.</> }}
         onOpen={o => navigate(`/organizations/${o.id}`)}
         selectable
         bulk={(ids, clear) => <>
@@ -237,4 +262,27 @@ function AskBar({ onApply }: { onApply: (q: Record<string, string>) => void }) {
       </p>}
     </div>
   );
+}
+
+type Facet = { value: string; count: number };
+type Facets = { team: Facet[]; sector: Facet[]; city: Facet[]; country: Facet[]; stage: Facet[]; partner_status: Facet[] };
+/** Filter options with counts for one tab, loaded once per tab. */
+function useFacets(kind: string) {
+  const [f, setF] = useState<Facets | null>(null);
+  useEffect(() => { setF(null); api<Facets>(`/api/organizations/facets?kind=${kind}`).then(setF).catch(() => setF(null)); }, [kind]);
+  return f;
+}
+
+/** What the preview panel shows without leaving the list. */
+function OrgPreview({ o }: { o: OrgRow }) {
+  const rows: [string, React.ReactNode][] = [
+    ['Type', [o.is_startup ? 'Startup' : '', o.is_corporate ? 'Corporate' : ''].filter(Boolean).join(', ') || cap(o.kind)],
+    ['Sector', [o.sector, o.sub_sector].filter(Boolean).join(', ')],
+    ['Funding stage', o.funding_stage], ['Partner status', PARTNER_STATUS[o.partner_status]],
+    ['Location', [o.city, o.country].filter(Boolean).join(', ')], ['Group entity', o.parent_name],
+    ['Team', o.team_name], ['SPOC', o.spoc_name],
+    ['Website', safeUrl(o.website) ? <a href={safeUrl(o.website)!} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{host(o.website)}</a> : null],
+    ['People', num(o.people_count)], ['Engaged', num(o.engaged_count)], ['Updated', date(o.updated_at)],
+  ];
+  return <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">{rows.filter(([, v]) => v != null && v !== '').map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
 }

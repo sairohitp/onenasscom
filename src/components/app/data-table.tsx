@@ -3,11 +3,12 @@ import {
   flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState, type VisibilityState,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Download, RotateCw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
-import { api, del, patch, post } from '@/lib/api';
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Download, ExternalLink, Eye, LayoutGrid, LayoutList, Rows3, RotateCw, Search, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { api, del, patch, post, upload } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { num } from '@/lib/format';
-import { navigate } from '@/lib/router';
+import { linkClick, navigate, setQuery } from '@/lib/router';
+import { listView, presetsFor, savePresets, setListView, type ListView, type Preset } from '@/lib/list-prefs';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 // ------------------------------------------------------------------------------------------- data source
 
@@ -55,7 +58,8 @@ export function useCursor<T extends { id: string }>(url: string | null, opts: { 
       const p = await api<Page<T>>(`${url}${sep}limit=${size}${after ? `&after=${encodeURIComponent(after)}` : ''}`);
       if (g !== gen.current) return;
       onPage.current?.(p);
-      setState(s => ({ rows: after ? [...s.rows, ...p.rows] : p.rows, total: p.total ?? p.rows.length, next: p.next, loading: false, error: null, done: !p.next }));
+      // Later pages may leave the total out (the server counts once, on the first page), so keep the one already known.
+      setState(s => ({ rows: after ? [...s.rows, ...p.rows] : p.rows, total: after ? (p.total ?? s.total) : (p.total ?? p.rows.length), next: p.next, loading: false, error: null, done: !p.next }));
     } catch (e) {
       if (g !== gen.current) return;
       setState(s => ({ ...s, loading: false, error: (e as Error).message }));
@@ -99,7 +103,15 @@ type Props<T extends { id: string }> = {
   empty?: { title: string; description: string; action?: ReactNode; icon?: ReactNode };
   height?: string;                            // CSS height of the scroll frame
   saved?: boolean;                            // offer saved searches (the page keeps its whole state in the address)
+  applied?: { key: string; label: string; onRemove: () => void }[];   // applied filters, shown as chips with Clear all
+  onClearAll?: () => void;
+  knownParams?: string[];                     // address parameters this page understands; others are flagged as not applying here
+  preview?: { title: (row: T) => string; body: (row: T) => ReactNode; href: (row: T) => string };  // side panel over the list
+  guide?: { title: string; body: ReactNode }; // short how-to below the list, which the reader can hide
+  views?: boolean;                            // offer cards and grid beside the table (default on)
 };
+// Parameters every list page may carry; they never count as filters.
+const GLOBAL_PARAMS = ['q', 'sort', 'tab', 'new', 'export', 'view', 'layout', 'id', 'open', 'next', 'ref', 'utm_source', 'utm_medium', 'utm_campaign'];
 
 /** The one list component (docs/DESIGN.md 4): endless scroll, virtual rows, two-line cells, sticky header and first column. */
 export function DataTable<T extends { id: string }>(p: Props<T>) {
@@ -114,6 +126,20 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const [density, setDensity] = useState<Density>(() => (localStorage.getItem(store + ':density') as Density) || 'comfortable');
   useEffect(() => { localStorage.setItem(store + ':order', JSON.stringify(order)); }, [order, store]);
   useEffect(() => { localStorage.setItem(store + ':density', density); }, [density, store]);
+  // The layout is kept in the address (?layout=cards) so a shared link opens the same way; otherwise the person's last choice.
+  const [view, setView] = useState<ListView>(() => {
+    if (p.views === false) return 'table';
+    const l = new URLSearchParams(location.search).get('layout');
+    return l === 'cards' || l === 'grid' || l === 'table' ? l : listView();
+  });
+  const chooseView = (v: ListView) => { setView(v); setListView(v); setQuery({ layout: v === 'table' ? null : v }); };
+  const [previewRow, setPreviewRow] = useState<T | null>(null);
+  const [guideHidden, setGuideHidden] = useState(() => localStorage.getItem(store + ':guide') === 'hidden');
+  // A first page that has not arrived within 10 seconds offers a retry and the status page.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { setSlow(false); if (!source.loading || source.rows.length) return; const t = setTimeout(() => setSlow(true), 10_000); return () => clearTimeout(t); }, [source.loading, source.rows.length]);
+  const loc = typeof location !== 'undefined' ? location.search : '';
+  const foreign = useMemo(() => p.knownParams ? [...new URLSearchParams(loc).keys()].filter(k => !GLOBAL_PARAMS.includes(k) && !p.knownParams!.includes(k)) : [], [loc, p.knownParams]);
   const [selection, setSelection] = useState<RowSelectionState>({});
   useEffect(() => { localStorage.setItem(store, JSON.stringify(visibility)); }, [visibility, store]);
   useEffect(() => { localStorage.setItem(store + ':w', JSON.stringify(sizes)); }, [sizes, store]);
@@ -124,10 +150,14 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
     header: ({ table }) => <Checkbox aria-label="Select all loaded rows" checked={table.getIsAllRowsSelected() || (table.getIsSomeRowsSelected() && 'indeterminate')} onCheckedChange={v => table.toggleAllRowsSelected(!!v)} />,
     cell: ({ row }) => <Checkbox aria-label="Select row" checked={row.getIsSelected()} onCheckedChange={v => row.toggleSelected(!!v)} onClick={e => e.stopPropagation()} />,
   }, ...p.columns] : p.columns, [p.columns, p.selectable]);
+  const allColumns = useMemo<ColumnDef<T, any>[]>(() => p.preview ? [...columns, {
+    id: 'preview', size: 48, enableSorting: false, enableHiding: false, enableResizing: false, header: () => <span className="sr-only">Preview</span>, meta: { priority: true },
+    cell: ({ row }) => <Button variant="ghost" size="icon" className="size-7" aria-label="Preview" onClick={e => { e.stopPropagation(); setPreviewRow(row.original); }}><Eye /></Button>,
+  }] : columns, [columns, p.preview]);
 
   const firstId = (p.columns[0] as any)?.id ?? (p.columns[0] as any)?.accessorKey;
   const table = useReactTable({
-    data: source.rows, columns, getRowId: r => r.id, getCoreRowModel: getCoreRowModel(),
+    data: source.rows, columns: allColumns, getRowId: r => r.id, getCoreRowModel: getCoreRowModel(),
     manualSorting: true, enableMultiSort: false, columnResizeMode: 'onChange',
     state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: sizes, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
     onColumnOrderChange: u => setOrder(o => typeof u === 'function' ? u(o) : u),
@@ -161,7 +191,8 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const exportRows = async (onlyIds: string[] | null) => {
     if (onlyIds) return source.rows.filter(r => onlyIds.includes(r.id));
     let all = [...source.rows], next = source.next, pages = 0;
-    while (next && pages++ < 60) {
+    // Up to 50,000 rows; past that the export asks for narrower filters.
+    while (next && pages++ < 250) {
       const url = source.url;
       if (!url) break;
       const r = await api<Page<T>>(`${url}${url.includes('?') ? '&' : '?'}limit=200&after=${encodeURIComponent(next)}`);
@@ -171,6 +202,8 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   };
   const runExport = async (o: { fields: string[]; format: 'csv' | 'xlsx'; scope: 'all' | 'selected' }) => {
     if (!p.exportRow) return;
+    // A whole list that is not all loaded yet is prepared in the background and kept in the Exports panel for 30 days.
+    if (o.scope === 'all' && source.next) return runBackground(o);
     setExporting(true);
     try {
       const rowsOut = (await exportRows(o.scope === 'selected' ? selected : null)).map(p.exportRow);
@@ -184,13 +217,35 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
       setExportOpen(false);
     } catch (e) { fail(e); } finally { setExporting(false); }
   };
+  const runBackground = async (o: { fields: string[]; format: 'csv' | 'xlsx' }) => {
+    const name = p.exportName ?? p.id, q = new URLSearchParams(location.search); q.delete('export');
+    const label = document.title.split(' · ')[0] || name;
+    setExportOpen(false);
+    let rec: { id: string } | null = null;
+    try {
+      rec = await post<{ id: string }>('/api/exports', { table_id: p.id, label, path: `${location.pathname}${q.size ? `?${q}` : ''}`, fields: o.fields, rows: source.total, format: o.format, scope: 'all', confirm: true, background: true });
+      dispatchEvent(new Event('exports-changed'));
+      ok(`Preparing ${num(source.total)} ${p.noun[1]} in the background. Keep working; the file appears under Exports at the top of the page.`);
+      const rowsOut = (await exportRows(null)).map(p.exportRow!);
+      const data = [o.fields, ...rowsOut.map(r => o.fields.map(h => r[h]))];
+      const { toCsv, xlsxBlob } = await import('@/lib/csv');
+      const blob = o.format === 'xlsx' ? await xlsxBlob(data) : new Blob([toCsv(data)], { type: 'text/csv;charset=utf-8' });
+      const up = await upload(new File([blob], `${name}.${o.format}`, { type: blob.type || 'application/octet-stream' }), 'export', rec.id);
+      await patch(`/api/exports/${rec.id}`, { file_id: up.id, rows: rowsOut.length });
+      ok(`Your export of ${num(rowsOut.length)} ${p.noun[1]} is ready under Exports.`);
+    } catch (e) {
+      if (rec) patch(`/api/exports/${rec.id}`, { status: 'failed' }).catch(() => {});
+      fail(e);
+    } finally { dispatchEvent(new Event('exports-changed')); }
+  };
   const exportFields = useMemo(() => p.exportRow && source.rows[0] ? Object.keys(p.exportRow(source.rows[0])) : [], [p.exportRow, source.rows[0]]);
 
   const selected = Object.keys(selection).filter(k => selection[k]);
   const pad = (i: number) => (items[i]?.start ?? 0);
   const padTop = items.length ? pad(0) : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
-  const hidable = table.getAllLeafColumns().filter(c => c.getCanHide());
+  // The first (name) column is pinned: it cannot be hidden or moved, so every view keeps the record's name.
+  const hidable = table.getAllLeafColumns().filter(c => c.getCanHide() && c.id !== firstId && c.id !== 'preview');
   const pinStyle = (colId: string) => { const c = table.getColumn(colId); return c?.getIsPinned() ? { left: c.getStart('left'), position: 'sticky' as const } : undefined; };
 
   return (
@@ -199,7 +254,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         {p.search && (
           <InputGroup className="h-8 w-full sm:w-96">
             <InputGroupAddon><Search /></InputGroupAddon>
-            <InputGroupInput ref={searchRef} value={p.search.value} onChange={e => p.search!.onChange(e.target.value)} aria-label={p.search.placeholder ?? `Search ${p.noun[1]}`}
+            <InputGroupInput data-list-search ref={searchRef} value={p.search.value} onChange={e => p.search!.onChange(e.target.value)} aria-label={p.search.placeholder ?? `Search ${p.noun[1]}`}
               placeholder={p.search.placeholder ?? `Search ${num(source.total)} ${p.noun[1]}`} />
             <InputGroupAddon align="inline-end">
               {p.search.value ? <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => p.search!.onChange('')}><X /></InputGroupButton> : <Kbd>/</Kbd>}
@@ -209,9 +264,17 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         {p.filters}
         <div className="ms-auto flex flex-wrap items-center gap-2">
           {p.saved && <SavedSearches />}
+          {p.views !== false && (
+            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && chooseView(v as ListView)} aria-label="View">
+              <ToggleGroupItem value="table" aria-label="Table view"><Rows3 /></ToggleGroupItem>
+              <ToggleGroupItem value="cards" aria-label="Card view"><LayoutList /></ToggleGroupItem>
+              <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid /></ToggleGroupItem>
+            </ToggleGroup>
+          )}
           <ButtonGroup>
             <ViewMenu columns={hidable.map(c => ({ id: c.id, label: String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id)), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
-              order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder} density={density} setDensity={setDensity}
+              order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder} density={density} setDensity={setDensity} table={p.id} fixed={firstId}
+              applyPreset={cols => { setVisibility(Object.fromEntries(hidable.map(c => [c.id, cols.includes(c.id)]))); setOrder([firstId, ...cols.filter(c => c !== firstId)]); }}
               reset={() => { setOrder([]); setVisibility(Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]))); setSizes({}); setDensity('comfortable'); }} />
             {p.exportRow && (
               <DropdownMenu>
@@ -228,6 +291,15 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         </div>
       </div>
 
+      {((p.applied?.length ?? 0) > 0 || foreign.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Applied filters">
+          {p.applied?.map(a => <Badge key={a.key} variant="secondary" className="gap-1 py-0.5 pe-1 font-normal">{a.label}<button type="button" className="rounded-sm p-0.5 hover:bg-background" aria-label={`Remove filter ${a.label}`} onClick={a.onRemove}><X className="size-3" /></button></Badge>)}
+          {foreign.map(k => <Badge key={k} variant="outline" className="gap-1 py-0.5 pe-1 font-normal"><TriangleAlert className="size-3" />Filter “{k}” does not apply to this list and is ignored<button type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${k}`} onClick={() => setQuery({ [k]: null })}><X className="size-3" /></button></Badge>)}
+          {(p.applied?.length ?? 0) > 1 && p.onClearAll && <Button variant="ghost" size="xs" onClick={p.onClearAll}>Clear all</Button>}
+        </div>
+      )}
+      {source.total > 0 && <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{summary(source.rows.length, source.total, p.noun, p.sort?.value, table, p.applied?.length ?? 0, p.search?.value)}</p>}
+
       {selected.length > 0 && p.bulk && (
         <div role="region" aria-label="Selected rows" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
           <span className="text-sm font-medium tabular-nums">{num(selected.length)} selected</span>
@@ -239,17 +311,55 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
       {source.error && !source.rows.length ? (
         <Alert variant="destructive">
           <AlertTitle>Could not load {p.noun[1]}</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-3">{source.error}<Button variant="outline" size="sm" onClick={source.reload}><RotateCw /> Retry</Button></AlertDescription>
+          <AlertDescription className="flex flex-wrap items-center gap-3">{source.error}<Button variant="outline" size="sm" onClick={source.reload}><RotateCw /> Retry</Button>
+            <span>If it keeps failing, check your connection, sign in again, or see the <a href="/status" className="underline underline-offset-4" onClick={e => linkClick(e, '/status')}>status page</a>.</span></AlertDescription>
+        </Alert>
+      ) : slow ? (
+        <Alert>
+          <AlertTitle>Still loading {p.noun[1]}</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center gap-3">This is taking longer than usual.<Button variant="outline" size="sm" onClick={() => { setSlow(false); source.reload(); }}><RotateCw /> Retry</Button>
+            <a href="/status" className="underline underline-offset-4" onClick={e => linkClick(e, '/status')}>Status page</a></AlertDescription>
         </Alert>
       ) : !source.loading && !source.rows.length ? (
         <Empty className="border">
           <EmptyHeader>
             {p.empty?.icon && <EmptyMedia variant="icon">{p.empty.icon}</EmptyMedia>}
-            <EmptyTitle>{p.search?.value ? `No ${p.noun[1]} match “${p.search.value}”` : p.empty?.title ?? `No ${p.noun[1]} yet`}</EmptyTitle>
-            <EmptyDescription>{p.search?.value ? 'Check the spelling, or clear the search and filters.' : p.empty?.description}</EmptyDescription>
+            <EmptyTitle>{p.search?.value ? `No ${p.noun[1]} match “${p.search.value}”` : p.applied?.length ? `No ${p.noun[1]} match these filters` : p.empty?.title ?? `No ${p.noun[1]} yet`}</EmptyTitle>
+            <EmptyDescription>{p.search?.value ? 'Check the spelling, or clear the search and filters.' : p.applied?.length ? `${p.applied.map(a => a.label).join(', ')} leaves nothing to show. Remove a filter to widen the list.` : p.empty?.description}</EmptyDescription>
           </EmptyHeader>
-          {(p.search?.value || p.empty?.action) && <EmptyContent>{p.search?.value ? <Button variant="outline" size="sm" onClick={() => p.search!.onChange('')}>Clear search</Button> : p.empty?.action}</EmptyContent>}
+          {(p.search?.value || p.applied?.length || p.empty?.action) && <EmptyContent>{p.search?.value ? <Button variant="outline" size="sm" onClick={() => p.search!.onChange('')}>Clear search</Button> : p.applied?.length && p.onClearAll ? <Button variant="outline" size="sm" onClick={p.onClearAll}>Clear filters</Button> : p.empty?.action}</EmptyContent>}
         </Empty>
+      ) : view !== 'table' ? (
+        <div className="flex flex-col gap-3">
+          <ul className={cn('grid gap-3', view === 'cards' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6')} aria-label={p.noun[1]}>
+            {rows.map(row => {
+              const cells = row.getVisibleCells().filter(c => c.column.id !== 'select' && c.column.id !== 'preview');
+              const [head, ...rest] = cells;
+              return (
+                <li key={row.id} data-state={row.getIsSelected() || row.id === p.activeId ? 'selected' : undefined}
+                  className={cn('group/card relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-sm data-[state=selected]:border-ring', p.onOpen && 'cursor-pointer hover:bg-muted/50')}
+                  onClick={e => { if (p.onOpen && !(e.target as HTMLElement).closest('a,button,input,[role=checkbox],[role=menuitem]')) p.onOpen(row.original); }}
+                  onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) p.onOpen?.(row.original); }} tabIndex={p.onOpen ? 0 : undefined}>
+                  <div className="flex min-w-0 items-start gap-2">
+                    {p.selectable && <Checkbox aria-label="Select" checked={row.getIsSelected()} onCheckedChange={v => row.toggleSelected(!!v)} onClick={e => e.stopPropagation()} className="mt-0.5" />}
+                    <div className="min-w-0 flex-1 font-medium">{head && flexRender(head.column.columnDef.cell, head.getContext())}</div>
+                    {p.preview && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Preview" onClick={e => { e.stopPropagation(); setPreviewRow(row.original); }}><Eye /></Button>}
+                  </div>
+                  <dl className="grid gap-1">
+                    {/* Fields with a known empty value are skipped, so a card shows what the record has. */}
+                    {rest.filter(c => !c.column.accessorFn || (c.getValue() != null && c.getValue() !== '')).slice(0, view === 'cards' ? 6 : 2).map(c => (
+                      <div key={c.id} className="flex min-w-0 gap-2 [&:has(dd:empty)]:hidden"><dt className="w-28 shrink-0 truncate text-xs leading-5 text-muted-foreground">{String(c.column.columnDef.meta?.label ?? (typeof c.column.columnDef.header === 'string' ? c.column.columnDef.header : c.column.id))}</dt>
+                        <dd className="min-w-0 flex-1 truncate">{flexRender(c.column.columnDef.cell, c.getContext())}</dd></div>
+                    ))}
+                  </dl>
+                </li>
+              );
+            })}
+            {source.loading && Array.from({ length: source.rows.length ? 3 : 9 }, (_, i) => <li key={`sk${i}`}><Skeleton className={view === 'cards' ? 'h-36' : 'h-24'} /></li>)}
+          </ul>
+          <LoadMore source={source} />
+          <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">Showing {num(source.rows.length)} of {num(source.total)} {source.total === 1 ? p.noun[0] : p.noun[1]}</p>
+        </div>
       ) : (
         <div ref={frame} className={cn('overflow-hidden rounded-lg border', '[&>[data-slot=table-container]]:overflow-auto', p.height ?? '[&>[data-slot=table-container]]:max-h-[calc(100dvh-15rem)]')}>
           <Table className="table-fixed" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
@@ -278,7 +388,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
               ))}
             </TableHeader>
             <TableBody>
-              {padTop > 0 && <tr aria-hidden="true"><td style={{ height: padTop }} colSpan={columns.length} /></tr>}
+              {padTop > 0 && <tr aria-hidden="true"><td style={{ height: padTop }} colSpan={allColumns.length} /></tr>}
               {items.map(v => {
                 const row = rows[v.index];
                 const tr = (
@@ -304,7 +414,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                   </ContextMenu>
                 ) : tr;
               })}
-              {padBottom > 0 && <tr aria-hidden="true"><td style={{ height: padBottom }} colSpan={columns.length} /></tr>}
+              {padBottom > 0 && <tr aria-hidden="true"><td style={{ height: padBottom }} colSpan={allColumns.length} /></tr>}
               {source.loading && Array.from({ length: source.rows.length ? 3 : 12 }, (_, i) => (
                 <TableRow key={`sk${i}`} className="h-10 hover:bg-transparent">
                   {table.getVisibleLeafColumns().map(c => <TableCell key={c.id} className={cn(!c.columnDef.meta?.priority && c.id !== 'select' && c.id !== firstId && 'max-md:hidden')}><Skeleton className="h-4 w-3/4" /></TableCell>)}
@@ -319,8 +429,40 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
           </div>
         </div>
       )}
+      {p.guide && !guideHidden && (
+        <aside className="flex flex-col gap-1 rounded-lg border bg-muted/40 p-3 text-sm" aria-label={p.guide.title}>
+          <div className="flex items-center gap-2"><p className="me-auto font-medium">{p.guide.title}</p>
+            <Button variant="ghost" size="xs" onClick={() => { localStorage.setItem(store + ':guide', 'hidden'); setGuideHidden(true); }}>Hide guide</Button></div>
+          <div className="text-muted-foreground">{p.guide.body}</div>
+        </aside>
+      )}
+      {p.guide && guideHidden && <Button variant="link" size="xs" className="self-start px-0 text-muted-foreground" onClick={() => { localStorage.removeItem(store + ':guide'); setGuideHidden(false); }}>Show guide</Button>}
+      {p.preview && (
+        <Sheet open={!!previewRow} onOpenChange={o => !o && setPreviewRow(null)}>
+          <SheetContent className="flex w-full flex-col gap-0 sm:max-w-lg">
+            {previewRow && <>
+              <SheetHeader><SheetTitle>{p.preview.title(previewRow)}</SheetTitle><SheetDescription className="sr-only">Preview of this {p.noun[0]}. Close it to return to the same place in the list.</SheetDescription></SheetHeader>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{p.preview.body(previewRow)}</div>
+              <SheetFooter className="border-t">
+                <Button asChild><a href={p.preview.href(previewRow)} onClick={e => { const to = p.preview!.href(previewRow); setPreviewRow(null); linkClick(e, to); }}><ExternalLink /> Open full page</a></Button>
+              </SheetFooter>
+            </>}
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   );
+}
+
+/** Sort order kept in the page address (?sort=name or ?sort=-updated), so a copied link opens the list in the same order. */
+export function useUrlSort(def: SortingState): [SortingState, (s: SortingState) => void] {
+  const raw = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('sort');
+  const value: SortingState = raw ? [{ id: raw.replace(/^-/, ''), desc: raw.startsWith('-') }] : def;
+  const set = (s: SortingState) => {
+    const x = s[0], d = def[0];
+    setQuery({ sort: !x || (d && x.id === d.id && x.desc === d.desc) ? null : `${x.desc ? '-' : ''}${x.id}` });
+  };
+  return [value, set];
 }
 
 // ------------------------------------------------------------------------------------------- view, export and saved searches
@@ -331,11 +473,16 @@ const DENSITY_ROW: Record<Density, string> = { compact: 'h-8', comfortable: 'h-1
 const DENSITY_CELL: Record<Density, string> = { compact: 'py-0.5', comfortable: 'py-1.5', relaxed: 'py-3' };
 
 /** Columns to show and their order, row density, and a reset; kept per table in this browser. */
-function ViewMenu({ columns, order, setOrder, density, setDensity, reset }: {
+function ViewMenu({ columns, order, setOrder, density, setDensity, reset, table, applyPreset }: {
   columns: { id: string; label: string; visible: boolean; toggle: (v: boolean) => void }[]; order: string[]; setOrder: (o: string[]) => void;
-  density: Density; setDensity: (d: Density) => void; reset: () => void;
+  density: Density; setDensity: (d: Density) => void; reset: () => void; table: string; fixed: string; applyPreset: (cols: string[]) => void;
 }) {
   const ids = columns.map(c => c.id);
+  const [presets, setPresets] = useState<Preset[]>(() => presetsFor(table));
+  const [name, setName] = useState('');
+  const current = () => [...columns].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).filter(c => c.visible).map(c => c.id);
+  const store = (list: Preset[], msg: string) => { setPresets(list); savePresets(table, list).then(() => ok(msg)).catch(fail); };
+  const saveCurrent = () => { const n = name.trim(); if (!n) return; store([...presets.filter(x => x.name.toLowerCase() !== n.toLowerCase()), { name: n, columns: current() }].slice(-10), `Preset ${n} saved`); setName(''); };
   const move = (id: string, by: -1 | 1) => {
     const o = [...order], i = o.indexOf(id);
     // Step past columns that cannot be moved (selection, the pinned name column).
@@ -371,11 +518,36 @@ function ViewMenu({ columns, order, setOrder, density, setDensity, reset }: {
               ))}
             </ul>
           </FieldSet>}
+          <FieldSet>
+            <FieldLegend variant="label">Column presets</FieldLegend>
+            {presets.length > 0 && <ul className="rounded-md border">{presets.map(x => (
+              <li key={x.name} className="flex items-center gap-1 border-b px-2 py-1 last:border-b-0">
+                <button type="button" className="min-w-0 flex-1 truncate text-start text-sm hover:underline" onClick={() => { applyPreset(x.columns); ok(`Columns set to ${x.name}`); }}>{x.name}</button>
+                <span className="text-xs text-muted-foreground tabular-nums">{x.columns.length}</span>
+                <Button variant="ghost" size="icon-xs" aria-label={`Delete preset ${x.name}`} onClick={() => store(presets.filter(y => y.name !== x.name), `Preset ${x.name} deleted`)}><X /></Button>
+              </li>
+            ))}</ul>}
+            <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); saveCurrent(); }}>
+              <Input aria-label="Preset name" placeholder="Name these columns" maxLength={40} value={name} onChange={e => setName(e.target.value)} className="h-8" />
+              <Button type="submit" variant="outline" size="sm" disabled={!name.trim()}>Save</Button>
+            </form>
+            <FieldDescription>Saved to your account, so they follow you to other devices.</FieldDescription>
+          </FieldSet>
           <Button variant="ghost" size="sm" onClick={reset}>Reset to default</Button>
         </div>
       </PopoverContent>
     </Popover>
   );
+}
+
+/** One line above the list: how much is shown, how it is sorted, and what narrows it. */
+function summary(shown: number, total: number, noun: [string, string], sort: SortingState | undefined, table: any, filters: number, search?: string) {
+  const parts = [`${num(total)} ${total === 1 ? noun[0] : noun[1]}${shown < total ? `, ${num(shown)} loaded` : ''}`];
+  const s = sort?.[0];
+  if (s) { const c = table.getColumn(s.id); const label = c ? String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : s.id)) : s.id; parts.push(`sorted by ${label.toLowerCase()} (${s.desc ? 'descending' : 'ascending'})`); }
+  if (search) parts.push(`matching “${search}”`);
+  if (filters) parts.push(`${filters} ${filters === 1 ? 'filter' : 'filters'} applied`);
+  return parts.join(', ');
 }
 
 /** Choose the rows and fields, the format, and confirm internal use; the export is logged with its filters (Account, Exports). */
@@ -400,6 +572,7 @@ function ExportDialog({ id, fields, total, selected, noun, busy, onClose, onExpo
             <div className="flex items-center gap-2"><RadioGroupItem value="all" id="ex-all" /><Label htmlFor="ex-all" className="font-normal">The whole list ({num(total)} {total === 1 ? noun[0] : noun[1]})</Label></div>
             <div className="flex items-center gap-2"><RadioGroupItem value="selected" id="ex-sel" disabled={!selected} /><Label htmlFor="ex-sel" className="font-normal">Ticked rows only ({num(selected)})</Label></div>
           </RadioGroup>
+          {scope === 'all' && total > 200 && <FieldDescription>Long lists are prepared in the background, up to 50,000 rows, and kept under Exports for 30 days.</FieldDescription>}
         </FieldSet>
         <FieldSet>
           <div className="flex items-center justify-between">

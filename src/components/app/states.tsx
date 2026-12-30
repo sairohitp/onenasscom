@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { CircleAlert, RotateCw, SearchX } from 'lucide-react';
-import { linkClick } from '@/lib/router';
+import { toast } from 'sonner';
+import { linkClick, navigate } from '@/lib/router';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -10,6 +11,18 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Page } from './shell';
+
+/**
+ * A page this person may not open: instead of a dead end, open the first page they may open (Home, or the portal for applicants)
+ * and say why in a notice, naming who can grant access.
+ */
+export function NoAccess({ what, need = 'administrator', to = '/' }: { what: string; need?: string; to?: string }) {
+  useEffect(() => {
+    toast.info(`${what} needs ${need} access`, { id: 'no-access', duration: 8000, description: 'You were taken to a page you can open. Ask an administrator under Setup, Access if you need it.' });
+    navigate(to, true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 export function NotFound({ what = 'page' }: { what?: string }) {
   return (

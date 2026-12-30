@@ -413,7 +413,18 @@ export async function applyRetention(env: Env, istMinutes: number) {
     env.DB.prepare('DELETE FROM audit WHERE at < ?').bind(before(r.audit)),
     env.DB.prepare('DELETE FROM event_chat WHERE at < ?').bind(before(r.event_chat)),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()),
+    env.DB.prepare("UPDATE exports SET status = 'failed' WHERE status = 'preparing' AND at < ?").bind(before(1)),
   ]);
+  // Export files hold copies of list data, so they go after 30 days; the export log itself stays for the audit trail.
+  const old = (await env.DB.prepare("SELECT id FROM files WHERE owner_kind = 'export' AND at < ? LIMIT 200").bind(before(30)).all<{ id: string }>()).results.map(f => f.id);
+  if (old.length) {
+    if (env.FILES) await env.FILES.delete(old);
+    const list = JSON.stringify(old);
+    await env.DB.batch([
+      env.DB.prepare('UPDATE exports SET file_id = NULL WHERE file_id IN (SELECT value FROM json_each(?))').bind(list),
+      env.DB.prepare('DELETE FROM files WHERE id IN (SELECT value FROM json_each(?))').bind(list),
+    ]);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- health

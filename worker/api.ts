@@ -1,5 +1,5 @@
 import { readSettings } from './setup';
-import { Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
+import { isAdmin, Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
@@ -179,7 +179,7 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
       else { where.push(`json_extract(i.data, '$.${f.key}') = ?`); args.push(f.type === 'checkbox' ? (v === '1' ? 1 : 0) : v); }
     }
   }
-  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM items i WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;
+  const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM items i WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;
   // Sort key: a column, or a field (validated against the space's own field keys: S3).
   const sortParam = p.get('sort') || 'updated', desc = p.get('dir') !== 'asc';
   const sf = fields.find(f => f.key === sortParam && !['link', 'multiselect', 'longtext'].includes(f.type));
@@ -666,8 +666,39 @@ on('GET', '/api/search', async ({ env, req, user }) => {
      WHERE i.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND ${where}
      ORDER BY CASE WHEN LOWER(i.title) = ? THEN 0 WHEN LOWER(i.title) LIKE ? THEN 1 ELSE 2 END, i.updated_at DESC LIMIT 30`
   ).bind(ids, ...args, q.toLowerCase(), `${words[0]}%`).all<any>();
-  const directory = only ? [] : await searchDirectory(env, q, 'all', undefined, 10);
-  return json({ results: [...directory, ...results] });
+  const type = new URL(req.url).searchParams.get('type');
+  const directory = only || (type && type !== 'organization' && type !== 'person') ? [] : await searchDirectory(env, q, type === 'organization' ? 'organizations' : type === 'person' ? 'people' : 'all', undefined, type ? 25 : 10);
+  const events = only || (type && type !== 'event') ? [] : (await env.DB.prepare(`SELECT id, title, starts_at, status FROM events WHERE status != 'draft' OR created_by = ? OR ? = 1
+    ${words.map(() => "AND LOWER(title) LIKE ? ESCAPE '\\'").join(' ')} ORDER BY starts_at DESC LIMIT ?`)
+    .bind(user.id, isAdmin(user) ? 1 : 0, ...words.map(w => `%${w.replace(/[%_\\]/g, '\\$&')}%`), type ? 25 : 6).all<any>()).results.map(e => ({ ...e, type: 'event' }));
+  return json({ results: [...directory, ...events, ...(type && type !== 'record' ? [] : results)] });
+});
+
+// Advanced search: one entity, one field, one operator. Field lists are fixed so no column name ever comes from the request.
+const ADV_FIELDS: Record<string, { table: string; title: string; sub: string; fields: Record<string, string>; where: string }> = {
+  organizations: { table: 'organizations o', title: 'o.name', sub: "COALESCE(NULLIF(o.sector, ''), o.kind)", where: 'o.archived = 0',
+    fields: { name: 'o.name', legal_name: 'o.legal_name', sector: 'o.sector', sub_sector: 'o.sub_sector', city: 'o.city', state: 'o.state', country: 'o.country', website: 'o.website', tags: 'o.tags', description: 'o.description' } },
+  people: { table: 'people p LEFT JOIN organizations po ON po.id = p.organization_id', title: 'p.full_name', sub: "COALESCE(NULLIF(p.designation, ''), po.name)", where: 'p.archived = 0',
+    fields: { name: 'p.full_name', designation: 'p.designation', email: 'p.email', organization: 'po.name', location: 'p.location', expertise: 'p.expertise', tags: 'p.tags' } },
+  events: { table: 'events e', title: 'e.title', sub: 'e.starts_at', where: "e.status != 'draft'",
+    fields: { title: 'e.title', venue: 'e.venue', category: 'e.category', organiser: 'e.organiser_name' } },
+};
+on('GET', '/api/search/advanced', async ({ env, req, user }) => {
+  requireStaff(user);
+  const p = new URL(req.url).searchParams;
+  const ent = ADV_FIELDS[p.get('entity') || ''];
+  if (!ent) throw new HttpError(400, 'Choose what to search');
+  const col = ent.fields[p.get('field') || ''];
+  if (!col) throw new HttpError(400, 'Choose a field');
+  const term = str(p.get('q'), 100).toLowerCase();
+  if (!term) throw new HttpError(400, 'Enter a keyword');
+  const esc = term.replace(/[%_\\]/g, '\\$&'), op = p.get('op') || 'contains';
+  const cond = op === 'exact' ? `LOWER(COALESCE(${col}, '')) = ?` : op === 'starts' ? `LOWER(COALESCE(${col}, '')) LIKE ? ESCAPE '\\'` : op === 'excludes' ? `LOWER(COALESCE(${col}, '')) NOT LIKE ? ESCAPE '\\'` : `LOWER(COALESCE(${col}, '')) LIKE ? ESCAPE '\\'`;
+  const arg = op === 'exact' ? term : op === 'starts' ? `${esc}%` : `%${esc}%`;
+  const kind = p.get('entity') === 'organizations' ? 'organization' : p.get('entity') === 'people' ? 'person' : 'event';
+  const { results } = await env.DB.prepare(`SELECT ${ent.title.split(' ')[0].split('.')[0]}.id AS id, ${ent.title} AS title, ${ent.sub} AS sub, ${col} AS matched FROM ${ent.table}
+    WHERE ${ent.where} AND ${cond} ORDER BY ${ent.title} LIMIT 101`).bind(arg).all<any>();
+  return json({ results: results.slice(0, 100).map(r => ({ ...r, type: kind })), more: results.length > 100 });
 });
 
 // ---------------------------------------------------------------------------------------------- people and audit

@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { toast } from 'sonner';
 
-export type Prefs = { mute?: string[]; quick?: string[]; theme?: 'light' | 'dark' | 'system'; onboarding_hidden?: boolean; zone_checked?: number; feedback_at?: number };
+export type Prefs = { mute?: string[]; quick?: string[]; theme?: 'light' | 'dark' | 'system'; onboarding_hidden?: boolean; zone_checked?: number; feedback_at?: number; list_view?: 'table' | 'cards' | 'grid'; presets?: Record<string, { name: string; columns: string[] }[]> };
 export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant'; time_zone?: string; prefs?: Prefs; totp_on?: boolean };
 export type Space = {
   id: string; key: string; program_id: string | null; role: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program';

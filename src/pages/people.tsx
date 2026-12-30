@@ -18,7 +18,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { DirectoryPicker, EntityLink, StaffPicker } from '@/components/app/fields';
-import { FacetFilter, ResetFilters, ToggleFilter } from '@/components/app/filters';
+import { FacetFilter, ToggleFilter } from '@/components/app/filters';
 import { EngagementsDialog } from '@/components/app/engagements';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
@@ -82,8 +82,20 @@ export default function People() {
           <FacetFilter title="Team" value={team} onChange={v => setQuery({ team: v })} options={teams.map(t => ({ value: t.id, label: t.name, count: t.contacts }))} />
           <FacetFilter title="SPOC" value={spoc} onChange={v => setQuery({ spoc: v })} options={staff.map(s => ({ value: s.id, label: s.full_name }))} />
           <ToggleFilter label="Speakers" icon={<Mic />} pressed={speaker} onChange={v => setQuery({ speaker: v ? '1' : null })} />
-          <ResetFilters show={!!(team || spoc || speaker)} onClick={() => setQuery({ team: null, spoc: null, speaker: null })} />
         </>}
+        applied={[
+          ...(team ? [{ key: 'team', label: `Team: ${teams.find(t => t.id === team)?.name ?? 'Team'}`, onRemove: () => setQuery({ team: null }) }] : []),
+          ...(spoc ? [{ key: 'spoc', label: `SPOC: ${staff.find(x => x.id === spoc)?.full_name ?? 'SPOC'}`, onRemove: () => setQuery({ spoc: null }) }] : []),
+          ...(speaker ? [{ key: 'speaker', label: 'Speakers only', onRemove: () => setQuery({ speaker: null }) }] : []),
+        ]}
+        onClearAll={() => setQuery({ team: null, spoc: null, speaker: null })}
+        knownParams={['team', 'spoc', 'speaker', 'who', 'org']}
+        preview={{ title: p => p.full_name, href: p => `/people/${p.id}`, body: p => (
+          <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">{([
+            ['Designation', p.designation], ['Organization', p.organization_name], ['Email', p.email], ['Phone', p.phone], ['Location', p.location],
+            ['Team', p.team_name], ['SPOC', p.spoc_name], ['Speaker', p.is_speaker ? 'Yes' : null], ['Signatory', p.is_signatory ? 'Yes' : null], ['Engagements', p.engagements ? String(p.engagements) : null],
+          ] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>
+        ) }}
         onOpen={p => navigate(`/people/${p.id}`)}
         rowMenu={p => <>
           <ContextMenuItem onSelect={() => navigate(`/people/${p.id}`)}>Open profile</ContextMenuItem>

@@ -490,7 +490,7 @@ function Orders() {
   );
 }
 
-type ExportRow = { id: string; label: string; path: string; table_id: string; fields: string[]; rows: number; format: string; scope: string; at: number; user_name: string };
+type ExportRow = { id: string; label: string; path: string; table_id: string; fields: string[]; rows: number; format: string; scope: string; at: number; user_name: string ; status?: 'preparing' | 'done' | 'failed'; file_id?: string | null };
 function Exports({ admin }: { admin: boolean }) {
   const [all, setAll] = useState(false);
   const [rows, setRows] = useState<ExportRow[] | null>(null);
@@ -517,7 +517,8 @@ function Exports({ admin }: { admin: boolean }) {
                   <TableCell className="max-w-64 whitespace-normal text-muted-foreground max-md:hidden">{filters(e.path)}</TableCell>
                   <TableCell className="text-end tabular-nums">{num(e.rows)}</TableCell>
                   <TableCell className="max-md:hidden">{e.fields.length}</TableCell>
-                  <TableCell className="text-end"><Button variant="ghost" size="sm" onClick={() => again(e)}>Open again</Button></TableCell>
+                  <TableCell className="text-end whitespace-nowrap">{e.status === 'preparing' ? <span className="text-xs text-muted-foreground">Preparing</span> : e.status === 'failed' ? <span className="text-xs text-muted-foreground">Failed</span> : e.file_id ? <Button variant="ghost" size="sm" asChild><a href={`/api/files/${e.file_id}`} download>Download</a></Button> : null}
+                    <Button variant="ghost" size="sm" onClick={() => again(e)}>Open again</Button></TableCell>
                 </TableRow>
               ))}</TableBody>
             </Table>

@@ -129,7 +129,7 @@ on('GET', '/api/groups/:id/members', async ({ env, req, user, params: [id] }) =>
   const p = new URL(req.url).searchParams, limit = pageSize(p), q = str(p.get('q'), 80), after = decCursor(p.get('after'));
   const where = ['m.group_id = ?'], args: unknown[] = [id];
   if (q) { where.push("(m.name LIKE ? ESCAPE '\\' OR m.email LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
-  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_members m WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
+  const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_members m WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push('(m.email > ?)'); args.push(after[0]); }
   const { results } = await env.DB.prepare(`SELECT m.email, COALESCE(NULLIF(m.name,''), u.name, '') AS name, m.user_id, m.added_at, u.roles FROM group_members m LEFT JOIN users u ON u.id = m.user_id
     WHERE ${where.join(' AND ')} ORDER BY m.email LIMIT ?`).bind(...args, limit + 1).all<any>();
@@ -374,7 +374,7 @@ on('GET', '/api/announcements', async ({ env, req, user }) => {
     if (val) { where.push(`json_extract(a.audience,'$.kind') = '${v}' AND json_extract(a.audience,'$.id') = ?`); args.push(str(val, 40)); }
   }
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
-  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcements a ${w}`).bind(...args).first<any>()).n;
+  const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcements a ${w}`).bind(...args).first<any>()).n;
   if (after) { where.push('(a.created_at < ? OR (a.created_at = ? AND a.id < ?))'); args.push(after[0], after[0], after[1]); }
   const { results } = await env.DB.prepare(`SELECT a.id, a.subject, a.status, a.created_at, a.sent_at, json_extract(a.audience,'$.label') AS audience, u.name AS author, ${COUNTS}
     FROM announcements a LEFT JOIN users u ON u.id = a.created_by ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`)
@@ -398,7 +398,7 @@ on('GET', '/api/announcements/:id/recipients', async ({ env, req, user, params: 
   if (status === 'sent' || status === 'suppressed' || status === 'failed' || status === 'pending') { where.push('status = ?'); args.push(status); }
   if (status === 'opened') where.push('opened_at IS NOT NULL');
   if (q) { where.push("(email LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
-  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcement_recipients WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
+  const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcement_recipients WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push('email > ?'); args.push(after[0]); }
   const { results } = await env.DB.prepare(`SELECT email, name, status, error, sent_at, opened_at, clicked_at FROM announcement_recipients WHERE ${where.join(' AND ')} ORDER BY email LIMIT ?`)
     .bind(...args, limit + 1).all<any>();
@@ -412,7 +412,7 @@ on('GET', '/api/me/inbox', async ({ env, req, user }) => {
   const p = new URL(req.url).searchParams, limit = pageSize(p, 50), q = str(p.get('q'), 100), after = decCursor(p.get('after'));
   const where = ["r.email = ?", "r.status = 'sent'"], args: unknown[] = [user.email];
   if (q) { where.push("a.subject LIKE ? ESCAPE '\\'"); args.push(like(q)); }
-  const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
+  const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push('(r.sent_at < ? OR (r.sent_at = ? AND a.id < ?))'); args.push(after[0], after[0], after[1]); }
   const { results } = await env.DB.prepare(`SELECT a.id, a.subject, r.vars, r.sent_at FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id
     WHERE ${where.join(' AND ')} ORDER BY r.sent_at DESC, a.id DESC LIMIT ?`).bind(...args, limit + 1).all<any>();
@@ -516,7 +516,8 @@ on('DELETE', '/api/me/tasks/:id', async ({ env, user, params: [id] }) => {
 // ---------------------------------------------------------------------------------------------- files
 
 const MAX_FILE = 10 * 1024 * 1024;
-const OWNER_KINDS = ['announcement', 'item', 'library', 'event', 'document', 'resource', 'comment', 'template'];
+const OWNER_KINDS = ['announcement', 'item', 'library', 'event', 'document', 'resource', 'comment', 'template', 'export'];
+const MAX_EXPORT = 30 * 1024 * 1024;  // a large export is one file, so it gets more room than an attachment
 
 on('POST', '/api/files', async ({ env, req, user }) => {
   if (!env.FILES) throw new HttpError(503, 'File storage is not set up yet.');
@@ -535,7 +536,7 @@ on('POST', '/api/files', async ({ env, req, user }) => {
   }
   const size = Number(req.headers.get('content-length') || 0);
   if (!size) throw new HttpError(400, 'The file is empty');
-  if (size > MAX_FILE) throw new HttpError(413, 'Files can be up to 10 MB');
+  if (kind === 'export' ? size > MAX_EXPORT : size > MAX_FILE) throw new HttpError(413, kind === 'export' ? 'This export is over 30 MB. Narrow the filters or choose fewer fields.' : 'Files can be up to 10 MB');
   const id = uid(), name = str(p.get('name'), 200).replace(/[\\/]/g, '_') || 'file';
   const type = (req.headers.get('content-type') || 'application/octet-stream').slice(0, 100);
   await env.FILES.put(id, req.body, { httpMetadata: { contentType: type } });
@@ -547,7 +548,7 @@ on('POST', '/api/files', async ({ env, req, user }) => {
 on('GET', '/api/files/:id', async ({ env, user, params: [id] }) => {
   const f = await env.DB.prepare('SELECT * FROM files WHERE id = ?').bind(id).first<any>();
   // Applicants read their own uploads, and every file on a record they are the applicant or founder of.
-  const own = f && (isStaff(user) || f.uploaded_by === user.id
+  const own = f && (f.owner_kind === 'export' ? f.uploaded_by === user.id || isAdmin(user) : isStaff(user) || f.uploaded_by === user.id
     || (f.owner_kind === 'item' && await env.DB.prepare('SELECT 1 FROM items WHERE id = ? AND applicant_id = ?').bind(f.owner_id, user.id).first())
     || (f.owner_kind === 'library' && await libraryFileVisible(env, id))
     || (f.owner_kind === 'resource' && await env.DB.prepare("SELECT 1 FROM resources WHERE file_id = ? AND audience IN ('founders','everyone')").bind(id).first()));

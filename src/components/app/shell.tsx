@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound, FolderOpen } from 'lucide-react';
+import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound, FolderOpen, X } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
-import { initials, ROLE_LABEL } from '@/lib/format';
+import { date, initials, ROLE_LABEL } from '@/lib/format';
 import { linkClick, navigate, useLocation } from '@/lib/router';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +25,7 @@ import { Spinner } from '@/components/ui/spinner';
 const FeedbackDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.FeedbackDialog })));
 const ShortcutsDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.ShortcutsDialog })));
 import { applyTheme, theme, type Theme } from '@/lib/theme';
+import { ExportsPanel } from './exports-panel';
 import { put } from '@/lib/api';
 
 // ------------------------------------------------------------------------------------------- breadcrumbs
@@ -272,12 +273,12 @@ function HeaderLinks() {
       </a>
     </Button>
   );
-  return <div className="flex items-center">{link('/grievances', 'Grievances', MessageSquareWarning)}{link('/tasks', 'Tasks', ListTodo)}{link('/inbox', 'Inbox', Inbox)}{link('/notifications', 'Notifications', Bell, unread)}</div>;
+  return <div className="flex items-center">{link('/grievances', 'Grievances', MessageSquareWarning)}{link('/tasks', 'Tasks', ListTodo)}{link('/inbox', 'Inbox', Inbox)}<ExportsPanel />{link('/notifications', 'Notifications', Bell, unread)}</div>;
 }
 
 // ------------------------------------------------------------------------------------------- command palette
 
-type Hit = { id: string; title: string; type?: 'organization' | 'person'; space_id?: string; space_name?: string; kind?: string; designation?: string; organization_name?: string };
+type Hit = { id: string; title: string; type?: 'organization' | 'person' | 'event'; starts_at?: string | null; space_id?: string; space_name?: string; kind?: string; designation?: string; organization_name?: string };
 
 /** Cmd/Ctrl+K: jump to any function, program, campaign, organisation, person or record; run common actions. */
 export function CommandPalette() {
@@ -286,23 +287,32 @@ export function CommandPalette() {
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
   const [busy, setBusy] = useState(false);
+  const [scope, setScope] = useState<Scope>('all');
+  const [advanced, setAdvanced] = useState<string | null>(null);
+  const [recent, setRecent] = useState<string[]>(() => readRecent(me.id));
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(o => !o); } };
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen(o => !o); return; }
+      // "/" opens search outside text fields; on a page with its own list search, "/" goes to that list first.
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !(e.target as HTMLElement).closest('input,textarea,select,[contenteditable],[role=dialog]') && !document.querySelector('[data-list-search]')) { e.preventDefault(); setOpen(true); }
+    };
     const ev = () => setOpen(true);
     addEventListener('keydown', key); addEventListener('palette', ev);
     return () => { removeEventListener('keydown', key); removeEventListener('palette', ev); };
   }, []);
-  useEffect(() => { if (!open) { setQ(''); setHits([]); } }, [open]);
+  useEffect(() => { if (!open) { setQ(''); setHits([]); setScope('all'); } else setRecent(readRecent(me.id)); }, [open, me.id]);
   useEffect(() => {
     clearTimeout(timer.current);
-    if (q.trim().length < 2) { setHits([]); setBusy(false); return; }
+    if (q.trim().length < 2 || scope === 'pages') { setHits([]); setBusy(false); return; }
     setBusy(true);
-    timer.current = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q.trim())}`).then(r => setHits(r.results)).catch(() => setHits([])).finally(() => setBusy(false)), 180);
-  }, [q]);
+    timer.current = setTimeout(() => api(`/api/search?q=${encodeURIComponent(q.trim())}${scope !== 'all' ? `&type=${scope}` : ''}`).then(r => setHits(r.results)).catch(() => setHits([])).finally(() => setBusy(false)), 180);
+  }, [q, scope]);
 
-  const go = (to: string) => { setOpen(false); navigate(to); };
+  const go = (to: string) => { if (q.trim().length >= 2) { const r = [q.trim(), ...readRecent(me.id).filter(x => x.toLowerCase() !== q.trim().toLowerCase())].slice(0, 8); writeRecent(me.id, r); } setOpen(false); navigate(to); };
+  const forget = (r: string) => { const n = readRecent(me.id).filter(x => x !== r); writeRecent(me.id, n); setRecent(n); };
+  const showNav = scope === 'all' || scope === 'pages';
   const lq = q.trim().toLowerCase();
   const match = (s: string) => !lq || s.toLowerCase().includes(lq);
   const pages = [
@@ -316,35 +326,54 @@ export function CommandPalette() {
   ] as [string, string][]).filter(([l]) => match(l));
   const programs = boot.programs.filter(p => match(`${p.short} ${p.name}`));
   const campaigns = boot.spaces.filter(s => s.role === 'campaign' && match(s.name));
-  const orgs = hits.filter(h => h.type === 'organization'), people = hits.filter(h => h.type === 'person'), records = hits.filter(h => !h.type);
+  const orgs = hits.filter(h => h.type === 'organization'), people = hits.filter(h => h.type === 'person'), events = hits.filter(h => h.type === 'event'), records = hits.filter(h => !h.type);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogHeader className="sr-only"><DialogTitle>Search</DialogTitle><DialogDescription>Find a page, organisation, person or record</DialogDescription></DialogHeader>
       <DialogContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
         <Command shouldFilter={false} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:py-2">
-          <CommandInput placeholder="Search organisations, people, records and pages" value={q} onValueChange={setQ} />
+          <CommandInput placeholder="Search organisations, people, events, records and pages" value={q} onValueChange={setQ} />
+          <div role="group" aria-label="Search in" className="flex flex-wrap gap-1 border-b px-2 py-1.5">
+            {SCOPES.map(([k, l]) => <Button key={k} type="button" size="sm" variant={scope === k ? 'secondary' : 'ghost'} aria-pressed={scope === k} className="h-7" onClick={() => setScope(k)}>{l}</Button>)}
+            <Button type="button" size="sm" variant="ghost" className="ms-auto h-7" onClick={() => { setAdvanced(q); setOpen(false); }}>Advanced search</Button>
+          </div>
           <CommandList className="max-h-[60vh]">
-            <CommandEmpty>{busy ? <span className="inline-flex items-center gap-2"><Spinner /> Searching</span> : `No results for “${q}”.`}</CommandEmpty>
+            <CommandEmpty>{busy ? <span className="inline-flex items-center gap-2"><Spinner /> Searching</span> : q.trim().length < 2 ? 'Type at least two letters.' : `No ${SCOPES.find(x => x[0] === scope)![1].toLowerCase().replace('all', 'results')} for “${q}”. Try another scope or Advanced search.`}</CommandEmpty>
+            {!lq && recent.length > 0 && scope !== 'pages' && <CommandGroup heading="Recent searches">{recent.map(r => (
+              <CommandItem key={r} value={`recent:${r}`} onSelect={() => setQ(r)}><Search /><span className="truncate">{r}</span>
+                <Button type="button" variant="ghost" size="icon" className="ms-auto size-6" aria-label={`Remove ${r} from recent searches`} onPointerDown={x => x.preventDefault()} onClick={x => { x.stopPropagation(); forget(r); }}><X /></Button></CommandItem>
+            ))}</CommandGroup>}
             {orgs.length > 0 && <CommandGroup heading="Organizations">{orgs.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><Building2 /><span className="truncate">{h.title}</span><CommandShortcut className="tracking-normal">{h.kind}</CommandShortcut></CommandItem>)}</CommandGroup>}
             {people.length > 0 && <CommandGroup heading="People">{people.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><UserRound /><span className="truncate">{h.title}</span><CommandShortcut className="max-w-48 truncate tracking-normal">{h.organization_name}</CommandShortcut></CommandItem>)}</CommandGroup>}
             {records.length > 0 && <CommandGroup heading="Records">{records.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(recordPath(h, boot.spaces))}><Search /><span className="truncate">{h.title}</span><CommandShortcut className="max-w-48 truncate tracking-normal">{h.space_name}</CommandShortcut></CommandItem>)}</CommandGroup>}
-            {(orgs.length > 0 || people.length > 0 || records.length > 0) && <CommandSeparator />}
-            {pages.length > 0 && <CommandGroup heading="Go to">{pages.slice(0, lq ? 5 : 20).map(([l, to, I]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><I />{l}</CommandItem>)}</CommandGroup>}
-            {programs.length > 0 && <CommandGroup heading="Programs">{programs.slice(0, 6).map(p => <CommandItem key={p.id} value={p.id} onSelect={() => go(`/programs/${p.id}`)}><Layers />{p.short}<CommandShortcut className="tracking-normal">{p.name !== p.short ? p.name : ''}</CommandShortcut></CommandItem>)}</CommandGroup>}
-            {campaigns.length > 0 && <CommandGroup heading="Campaigns">{campaigns.slice(0, 6).map(s => <CommandItem key={s.id} value={s.id} onSelect={() => go(`/campaigns/${s.id}`)}><Trophy />{s.name}</CommandItem>)}</CommandGroup>}
-            {actions.length > 0 && <CommandGroup heading="Actions">{actions.map(([l, to]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><Plus />{l}</CommandItem>)}</CommandGroup>}
+            {events.length > 0 && <CommandGroup heading="Events">{events.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => go(`/events/${h.id}`)}><CalendarDays /><span className="truncate">{h.title}</span><CommandShortcut className="tracking-normal">{h.starts_at ? date(h.starts_at) : ''}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {(orgs.length > 0 || people.length > 0 || events.length > 0 || records.length > 0) && showNav && <CommandSeparator />}
+            {showNav && pages.length > 0 && <CommandGroup heading="Go to">{pages.slice(0, lq ? 5 : 20).map(([l, to, I]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><I />{l}</CommandItem>)}</CommandGroup>}
+            {showNav && programs.length > 0 && <CommandGroup heading="Programs">{programs.slice(0, 6).map(p => <CommandItem key={p.id} value={p.id} onSelect={() => go(`/programs/${p.id}`)}><Layers />{p.short}<CommandShortcut className="tracking-normal">{p.name !== p.short ? p.name : ''}</CommandShortcut></CommandItem>)}</CommandGroup>}
+            {showNav && campaigns.length > 0 && <CommandGroup heading="Campaigns">{campaigns.slice(0, 6).map(s => <CommandItem key={s.id} value={s.id} onSelect={() => go(`/campaigns/${s.id}`)}><Trophy />{s.name}</CommandItem>)}</CommandGroup>}
+            {showNav && actions.length > 0 && <CommandGroup heading="Actions">{actions.map(([l, to]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><Plus />{l}</CommandItem>)}</CommandGroup>}
           </CommandList>
           <div className="flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
             <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> to move</span>
             <span className="flex items-center gap-1"><Kbd>Enter</Kbd> to open</span>
             <span className="flex items-center gap-1"><Kbd>Esc</Kbd> to close</span>
+            <span className="ms-auto flex items-center gap-1"><Kbd>/</Kbd> or <Kbd>Ctrl</Kbd><Kbd>K</Kbd> opens search</span>
           </div>
         </Command>
       </DialogContent>
+      {advanced != null && <Suspense fallback={null}><AdvancedSearch initial={advanced} onClose={() => setAdvanced(null)} /></Suspense>}
     </Dialog>
   );
 }
+
+type Scope = 'all' | 'organization' | 'person' | 'event' | 'record' | 'pages';
+const SCOPES: [Scope, string][] = [['all', 'All'], ['organization', 'Organizations'], ['person', 'People'], ['event', 'Events'], ['record', 'Records'], ['pages', 'Pages']];
+// Recent searches stay in this browser, per person, so searching costs no database write.
+const recentKey = (id: string) => `onenasscom.search.recent.${id}`;
+function readRecent(id: string): string[] { try { const v = JSON.parse(localStorage.getItem(recentKey(id)) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, 8) : []; } catch { return []; } }
+function writeRecent(id: string, v: string[]) { try { localStorage.setItem(recentKey(id), JSON.stringify(v)); } catch { /* storage blocked */ } }
+const AdvancedSearch = lazy(() => import('./advanced-search').then(m => ({ default: m.AdvancedSearch })));
 
 // ------------------------------------------------------------------------------------------- page layout
 

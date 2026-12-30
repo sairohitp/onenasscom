@@ -50,3 +50,10 @@ export async function downloadXlsx(name: string, rows: unknown[][]) {
   const data = rows.map((r, i) => r.map(v => v == null || v === '' ? null : i > 0 && typeof v === 'number' ? { type: Number, value: v } : { type: String, value: String(v), ...(i === 0 ? { fontWeight: 'bold' as const } : {}) }));
   await writeXlsxFile(data as any, { sheet: 'Export' }, { worker: false }).toFile(name);
 }
+
+/** The same workbook as downloadXlsx, as a Blob, for exports stored in the background. */
+export async function xlsxBlob(rows: unknown[][]) {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
+  const data = rows.map((r, i) => r.map(v => v == null || v === '' ? null : i > 0 && typeof v === 'number' ? { type: Number, value: v } : { type: String, value: String(v), ...(i === 0 ? { fontWeight: 'bold' as const } : {}) }));
+  return writeXlsxFile(data as any, { sheet: 'Export' }, { worker: false }).toBlob();
+}

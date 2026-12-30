@@ -1,6 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, setCsrf } from '@/lib/api';
+import { api, ApiError, setCsrf } from '@/lib/api';
 import { AppContext, type Boot, type Me } from '@/lib/app';
 import { setZone } from '@/lib/format';
 import { applyTheme } from '@/lib/theme';
@@ -11,7 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AppSidebar, CommandPalette, Page, SiteHeader } from '@/components/app/shell';
-import { NotFound } from '@/components/app/states';
+import { NoAccess, NotFound } from '@/components/app/states';
+import { seedListPrefs } from '@/lib/list-prefs';
 import './index.css';
 
 // Public and applicant pages load on their own, so visitors never download the workspace.
@@ -70,23 +71,26 @@ function App() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [mail, setMail] = useState(false);
   const [boot, setBoot] = useState<Boot | null>(null);
-  const reload = async () => { setBoot(await api<Boot>('/api/bootstrap')); };
+  const [down, setDown] = useState(false);
+  const reload = async () => { setBoot(await api<Boot>('/api/bootstrap')); setDown(false); };
   const refreshMe = async () => {
     const r = await api('/api/me');
-    setCsrf(r.csrf); setZone(r.user.time_zone); if (r.user.prefs?.theme) applyTheme(r.user.prefs.theme);
+    setCsrf(r.csrf); setZone(r.user.time_zone); if (r.user.prefs?.theme) applyTheme(r.user.prefs.theme); seedListPrefs(r.user.prefs);
     setMe(r.user); setMail(r.mail);
   };
 
   useEffect(() => {
-    refreshMe().catch(() => setMe(null));
+    // Signed out (401) shows sign-in; any other failure (offline, server down) shows the recovery steps instead.
+    refreshMe().catch(e => { if (e instanceof ApiError && e.status === 401) setMe(null); else setDown(true); });
     // A request answered 401 means the session ended: go to sign in once, keeping the page to come back to.
     const out = () => { setMe(null); if (!location.pathname.startsWith('/login')) navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, true); };
     addEventListener('unauthenticated', out);
     return () => removeEventListener('unauthenticated', out);
   }, []);
-  useEffect(() => { if (me && me.role !== 'applicant') reload().catch(() => {}); }, [me?.id]);
+  useEffect(() => { if (me && me.role !== 'applicant') reload().catch(() => setDown(true)); }, [me?.id]);
 
   const shell = (node: ReactNode) => <Suspense fallback={<Loading />}>{node}</Suspense>;
+  if (down && !boot) return <BootFailed onRetry={() => { setDown(false); refreshMe().then(() => reload()).catch(e => { if (e instanceof ApiError && e.status === 401) setMe(null); else setDown(true); }); }} />;
 
   // Open to everyone.
   let m: RegExpMatchArray | null;
@@ -121,7 +125,10 @@ function App() {
       <PublicFrame me={me}><Account me={me} framed /></PublicFrame>
     </AppContext.Provider>,
   );
-  // People who are not staff see the public site, never the workspace.
+  // People who are not staff see the public site, never the workspace. A workspace link opened while signed out asks for
+  // sign-in and comes back; one opened by a participant goes to their portal and says why.
+  if (me === null && path !== '/' && path !== '/explore') { navigate(`/login?next=${encodeURIComponent(path + location.search)}`, true); return null; }
+  if (me?.role === 'applicant' && path !== '/' && path !== '/explore') return <NoAccess what="This page" need="Nasscom staff" to="/portal" />;
   if (!me || me.role === 'applicant' || path === '/explore') return shell(<Public page="home" me={me} />);
 
   let page: ReactNode;
@@ -168,6 +175,24 @@ function App() {
       </SidebarProvider>
       <CommandPalette />
     </AppContext.Provider>
+  );
+}
+
+/** Shown when onenasscom cannot load at all: what to try, in order, and where to see whether the service is up. */
+function BootFailed({ onRetry }: { onRetry: () => void }) {
+  return (
+    <main className="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-3 p-6">
+      <h1 className="text-base font-medium">onenasscom could not load</h1>
+      <p className="text-sm text-muted-foreground">Nothing you saved is lost. Try these in order:</p>
+      <ol className="list-decimal space-y-1 ps-5 text-sm">
+        <li>Check your internet connection, then select Try again.</li>
+        <li>Reload the page (Ctrl R, or Cmd R on a Mac).</li>
+        <li>Sign out and sign in again.</li>
+        <li>If it still fails, the service may be down: <a className="underline underline-offset-4" href="/api/health" target="_blank" rel="noopener">check the service status</a>.</li>
+      </ol>
+      <div className="flex gap-2 pt-2"><button type="button" className="h-9 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground" onClick={onRetry}>Try again</button>
+        <button type="button" className="h-9 rounded-md border px-4 text-sm" onClick={() => fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => location.assign('/login'))}>Sign out</button></div>
+    </main>
   );
 }
 

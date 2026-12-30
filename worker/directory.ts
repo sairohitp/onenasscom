@@ -54,11 +54,22 @@ const ORG_LIST = `SELECT o.id, o.name, o.kind, o.sector, o.sub_sector, o.website
   LEFT JOIN organizations par ON par.id = o.parent_id LEFT JOIN teams t ON t.id = o.team_id LEFT JOIN people sp ON sp.id = o.spoc_id
   LEFT JOIN startup_profiles st ON st.org_id = o.id LEFT JOIN corporate_profiles cp ON cp.org_id = o.id`;
 
+/** Options and counts for the filter panel, within one tab (startups, corporates or all). */
+on('GET', '/api/organizations/facets', async ({ env, req, user }) => {
+  requireStaff(user);
+  const kind = new URLSearchParams({ kind: new URL(req.url).searchParams.get('kind') || '' });
+  const { where, args } = orgWhere(kind);
+  const w = where.join(' AND ');
+  const group = (col: string) => q(env, `SELECT ${col} AS value, COUNT(*) AS count FROM ${ORG_FROM} WHERE ${w} AND COALESCE(${col}, '') != '' GROUP BY ${col} ORDER BY count DESC LIMIT 300`, ...args).all<any>();
+  const [sector, city, country, stage, partner, team] = await Promise.all([group('o.sector'), group('o.city'), group('o.country'), group('st.funding_stage'), group('cp.partner_status'), group('o.team_id')]);
+  return json({ team: team.results, sector: sector.results, city: city.results, country: country.results, stage: stage.results, partner_status: partner.results }, 200, { 'cache-control': 'private, max-age=60' });
+});
+
 on('GET', '/api/organizations', async ({ env, req, user }) => {
   requireStaff(user);
   const p = new URL(req.url).searchParams, limit = clampLimit(p.get('limit'));
   const { where, args } = orgWhere(p);
-  const total = (await q(env, `SELECT COUNT(*) AS n FROM ${ORG_FROM} WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
+  const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM ${ORG_FROM} WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
   const sort = p.get('sort') === 'updated' ? 'updated' : 'name';
   const cur = dec(p.get('after'));
   if (cur) {
@@ -267,7 +278,7 @@ on('GET', '/api/people', async ({ env, req, user }) => {
   if (p.get('speaker') === '1') where.push('p.is_speaker = 1');
   const term = str(p.get('q'), 100);
   if (term) { where.push("(p.name_key LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p.email,'')) LIKE ? ESCAPE '\\' OR o.name_key LIKE ? ESCAPE '\\' OR LOWER(p.designation) LIKE ? ESCAPE '\\')"); args.push(like(term), like(term), like(term), like(term)); }
-  const total = (await q(env, `SELECT COUNT(*) AS n FROM people p LEFT JOIN organizations o ON o.id = p.organization_id WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
+  const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM people p LEFT JOIN organizations o ON o.id = p.organization_id WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
   const cur = dec(p.get('after'));
   if (cur) { where.push('(p.name_key > ? OR (p.name_key = ? AND p.id > ?))'); args.push(cur[0], cur[0], cur[1]); }
   const { results } = await q(env, `${PERSON_LIST} WHERE ${where.join(' AND ')} ORDER BY p.name_key, p.id LIMIT ?`, ...args, limit + 1).all<any>();

@@ -15,8 +15,8 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 64 | 457 |
-| partial | 50 | 545 |
+| have | 72 | 535 |
+| partial | 42 | 467 |
 | build | 0 | 0 |
 | na | 4 | 52 |
 
@@ -30,11 +30,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:4.4.1, A:4.4.6, A:4.4.7, A:4.4.8, A:4.6.1, A:4.6.2, A:4.6.3, E:3.12.1, E:3.12.2, E:3.12.4, E:3.12.5, S:3.4.5, S:4.1.4, S:22.4.1, S:22.4.5, T:4.8.1, T:4.8.2, T:4.8.3
 
-### Access decisions and redirects (partial)
+### Access decisions and redirects (have)
 
 **Intent.** A person reaches only what their access allows, and is told why when sent elsewhere.
 
-**How it works in onenasscom.** Modules a person cannot open are hidden; a refused page opens the first page they may open and names the reason; every request is checked on the server.
+**How it works in onenasscom.** Modules a person cannot open are hidden; a workspace link opened while signed out asks for sign-in and returns to it; a participant or non-administrator who opens a page they may not use is taken to the first page they may open, with a notice naming the reason and who grants access; every request is checked on the server.
 
 **Sources.** A:17.1.1, E:3.12.3, E:3.12.6, E:25.2.2, E:25.4.1, S:22.1.1, T:18.5.1
 
@@ -46,11 +46,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:4.2.1, E:4.2.3, E:4.3.1, E:4.4.3, T:4.8.4, T:4.8.5, T:4.8.6, T:4.8.7
 
-### Global search (partial)
+### Global search (have)
 
 **Intent.** Any record is one keystroke away.
 
-**How it works in onenasscom.** Cmd/Ctrl+K or / opens search; results grouped by type with scope chips; recent searches shown before typing and removable; advanced search with operators and fields.
+**How it works in onenasscom.** Cmd/Ctrl+K or / opens search (on a list page / focuses that list's search); scope chips for organizations, people, events, records and pages; recent searches shown before typing and removable one by one; advanced search with entity, field, operator (contains, starts with, exact, excludes) and keyword, over a fixed list of searchable fields.
 
 **Sources.** A:4.4.2, A:4.4.3, A:4.4.4, T:4.9.1, T:4.9.2, T:4.9.3, T:4.9.4, T:4.9.5, T:4.9.6, T:4.9.7, T:4.9.8, T:19.2.1, T:19.2.2
 
@@ -78,11 +78,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:4.4.2, S:4.4.1, S:4.4.2, S:4.4.3, S:4.4.4, S:4.5.1, S:4.5.2, T:16.7.5, T:16.7.6
 
-### Exports panel (partial)
+### Exports panel (have)
 
 **Intent.** Large exports finish in the background and are easy to find again.
 
-**How it works in onenasscom.** Exports above a threshold are prepared in the background and listed in an exports panel with download links.
+**How it works in onenasscom.** Whole-list exports that are not fully loaded are prepared in the background (up to 50,000 rows) while the person keeps working; the file is stored for 30 days and listed in the Exports panel in the header, with status and a download link, and under Account, Exports. Only the person who made an export, or an administrator, can download it.
 
 **Sources.** E:25.1.3, T:4.9.11, T:6.13.6
 
@@ -122,27 +122,27 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:3.4.1, A:3.4.2, A:3.4.3, A:5.3.12, E:5.3.2, E:8.3.2, E:8.3.3, E:8.3.4, E:8.3.5, E:8.3.7, E:9.3.5, E:25.1.1, T:6.11.1, T:6.11.4, T:6.11.5, T:6.11.12, T:18.4.3, T:19.2.5, T:19.2.6
 
-### Views, columns and density (partial)
+### Views, columns and density (have)
 
 **Intent.** People shape a list to their task and find it the same way next time.
 
-**How it works in onenasscom.** Table, card and grid views of one result set; the last view chosen is remembered; column picker, column order and presets saved per person; relaxed, comfortable and compact density; a summary line above the table.
+**How it works in onenasscom.** Table, card and grid views of one result set; the last view chosen is remembered across lists and devices; column picker, column order and named column presets saved per person; relaxed, comfortable and compact density; a summary line above the list with the count, loaded rows and sort.
 
 **Sources.** A:6.4.4, E:5.2.7, E:8.5.1, E:8.5.2, T:6.11.2, T:6.11.3, T:6.11.6, T:6.11.7, T:6.11.8, T:6.11.9, T:16.4.7, T:19.2.4
 
-### Shareable list addresses (partial)
+### Shareable list addresses (have)
 
 **Intent.** A copied link opens the same list a colleague sees.
 
-**How it works in onenasscom.** Filters, sort, view and search are kept in the page address and restored when the link is opened.
+**How it works in onenasscom.** Filters, sort, layout and search are kept in the page address and restored when the link is opened; parameters a page does not know show as a warning chip that removes them.
 
 **Sources.** T:3.8.1, T:3.8.2, T:3.8.3, T:3.8.4, T:19.2.3
 
-### Filters (partial)
+### Filters (have)
 
 **Intent.** Narrow a long list quickly and see the effect before applying.
 
-**How it works in onenasscom.** Filters grouped by theme with a finder; record count beside each option; Apply disabled until a value is chosen; applied filters shown as removable chips with Clear all; a warning chip when a filter does not apply to the page.
+**How it works in onenasscom.** A Filters side panel groups filters by theme with a finder; record count beside each option; several choices per filter; match all (AND) or any (OR); predefined regions select their countries; the number of matches shows before applying and Apply stays disabled until something changes; applied filters show as removable chips with Clear all; a warning chip when a parameter does not apply to the page. Gap: the full panel is on Organizations; other lists keep their filter buttons with the same chips.
 
 **Sources.** A:3.4.4, E:8.4.1, E:8.4.2, E:8.4.3, E:9.3.3, E:9.7.4, T:6.12.1, T:6.12.2, T:6.12.3, T:6.12.4, T:6.12.5, T:6.12.6, T:6.12.7, T:6.12.8, T:6.12.9, T:6.12.10, T:16.4.9, T:19.2.7, T:19.2.8
 
@@ -162,7 +162,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:17.1.8, E:8.3.8, E:8.3.9, E:8.8.1, E:8.8.2, E:8.8.3, E:8.8.4, E:9.6.1, E:9.6.2, E:9.10.1, E:25.3.6, T:6.13.1, T:6.13.2, T:6.13.3, T:6.13.4, T:6.13.5, T:6.13.9, T:6.13.10, T:6.13.11, T:12.12.1, T:12.12.2, T:12.12.3, T:12.12.4, T:12.12.10, T:16.4.1, T:16.4.2, T:16.4.3, T:18.5.6, T:19.2.10, T:19.2.11
 
-### Record preview over the list (partial)
+### Record preview over the list (have)
 
 **Intent.** Check a record without losing your place in the list.
 
@@ -180,11 +180,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 ## Shell
 
-### Loading, empty, saved and error states (partial)
+### Loading, empty, saved and error states (have)
 
 **Intent.** People always know whether data is loading, missing, saved or failed.
 
-**How it works in onenasscom.** Skeletons while loading; empty states that name the missing record with a create button; a Saved indicator for auto-save; focus moves into opened forms and Escape closes them; retry after 10 s and recovery steps with a health link when loading fails.
+**How it works in onenasscom.** Skeletons while loading; empty states that name the missing record or the filters that hid it, with a create or clear button; drafts kept on the device for forms; required fields marked with an asterisk; focus moves into opened forms and Escape closes them; a notice with Retry and the Status page after 10 s without data; clear messages for too many requests and server errors; recovery steps with a status link when the app cannot load.
 
 **Sources.** A:3.4.7, A:3.4.8, A:3.4.9, E:5.2.6, E:5.3.5, E:12.3.4, E:23.7.7, E:25.5.4, S:3.6.2, S:3.6.3, S:3.6.5, S:22.3.2, T:3.8.6, T:3.8.7, T:3.8.8, T:3.8.9, T:18.4.2, T:18.4.4, T:18.4.5
 
