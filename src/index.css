@@ -161,6 +161,9 @@
 }
 @utility shimmer-none { animation: none; background: none; color: inherit; }
 @keyframes shimmer { to { background-position: -200% 0; } }
+/* A field that turns invalid nudges once, so the error is noticed where the eye already is. */
+@keyframes nudge { 0%, 100% { translate: 0; } 25%, 75% { translate: -3px; } 50% { translate: 3px; } }
+:is(input, textarea, select, button[role="combobox"])[aria-invalid="true"] { animation: nudge 240ms ease-in-out 1; }
 
 /* Style hooks for Code Block, Trace and Questionnaire (the shadcn "cn-*" slots), in the new-york look. */
 @layer components {

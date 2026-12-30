@@ -1,3 +1,4 @@
+import { checkUpload, servedType } from './filecheck';
 import { libraryFileVisible } from './learning';
 import { isAdmin, isStaff, requireAdmin, requireSpace, requireStaff, User } from './access';
 import { mailConfigured } from './mail';
@@ -534,12 +535,17 @@ on('POST', '/api/files', async ({ env, req, user }) => {
     if (isStaff(user)) await requireSpace(env, user, it.space_id, 'edit');
     else if (it.applicant_id !== user.id) throw new HttpError(404, 'Record not found');
   }
-  const size = Number(req.headers.get('content-length') || 0);
+  // The real size is the bytes received, not the header, which a client can understate.
+  const declared = Number(req.headers.get('content-length') || 0), limit = kind === 'export' ? MAX_EXPORT : MAX_FILE;
+  if (declared > limit) throw new HttpError(413, kind === 'export' ? 'This export is over 30 MB. Narrow the filters or choose fewer fields.' : 'Files can be up to 10 MB');
+  const bytes = new Uint8Array(await req.arrayBuffer()), size = bytes.length;
   if (!size) throw new HttpError(400, 'The file is empty');
-  if (kind === 'export' ? size > MAX_EXPORT : size > MAX_FILE) throw new HttpError(413, kind === 'export' ? 'This export is over 30 MB. Narrow the filters or choose fewer fields.' : 'Files can be up to 10 MB');
+  if (size > limit) throw new HttpError(413, kind === 'export' ? 'This export is over 30 MB. Narrow the filters or choose fewer fields.' : 'Files can be up to 10 MB');
   const id = uid(), name = str(p.get('name'), 200).replace(/[\\/]/g, '_') || 'file';
-  const type = (req.headers.get('content-type') || 'application/octet-stream').slice(0, 100);
-  await env.FILES.put(id, req.body, { httpMetadata: { contentType: type } });
+  const checked = checkUpload(bytes, req.headers.get('content-type') || '', name);
+  if ('error' in checked) throw new HttpError(415, checked.error);
+  const type = checked.type;
+  await env.FILES.put(id, bytes, { httpMetadata: { contentType: type } });
   await env.DB.prepare('INSERT INTO files (id,name,type,size,owner_kind,owner_id,folder,uploaded_by,at) VALUES (?,?,?,?,?,?,?,?,?)')
     .bind(id, name, type, size, kind, ownerId, str(p.get('folder'), 120), user.id, now()).run();
   return json({ id, name, size, type });
@@ -555,7 +561,7 @@ on('GET', '/api/files/:id', async ({ env, user, params: [id] }) => {
   if (!own) throw new HttpError(404, 'File not found');
   const obj = env.FILES && await env.FILES.get(id);
   if (!obj) throw new HttpError(404, 'File not found');
-  return new Response(obj.body, { headers: { 'content-type': f.type, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, max-age=0' } });
+  return new Response(obj.body, { headers: { 'content-type': servedType(f.type), 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}`, 'cache-control': 'private, max-age=0', 'content-security-policy': "default-src 'none'; sandbox" } });
 });
 
 // ---------------------------------------------------------------------------------------------- merge fields

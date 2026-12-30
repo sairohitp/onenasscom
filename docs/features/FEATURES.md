@@ -924,7 +924,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Intent.** Data is safe in transit and only the right people see it.
 
-**How it works in onenasscom.** HTTPS everywhere; tokens masked; attendee data only with permission; rate limits.
+**How it works in onenasscom.** HTTPS everywhere; tokens masked; attendee data only with permission; rate limits. Uploads are checked by their bytes (pictures and PDFs must be real; scripts, pages and SVG are refused) and downloads never run in the browser; limited discount codes cannot be over-redeemed by buyers racing; scripts/qa/security.mjs runs the fourteen common attacks against a local server.
 
 **Sources.** E:25.2.1, T:18.5.2
 

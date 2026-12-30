@@ -1,3 +1,4 @@
+import { INLINE_SAFE } from './filecheck';
 import { isAdmin, requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { sendTickets, syncOrder } from './commerce';
@@ -340,7 +341,7 @@ export async function publicBanner(env: Env, id: string, kind: 'banner' | 'heade
   const e = await env.DB.prepare(`SELECT ${col} AS f FROM events WHERE id = ? AND status != 'draft'`).bind(id).first<any>();
   const obj = e?.f && env.FILES && await env.FILES.get(e.f);
   if (!obj) throw new HttpError(404, 'Not found');
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', etag: `"${e.f}"`, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': INLINE_SAFE.test(obj.httpMetadata?.contentType || '') ? obj.httpMetadata!.contentType! : 'application/octet-stream', 'content-security-policy': "default-src 'none'; sandbox", etag: `"${e.f}"`, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
 }
 
 /** Listed, open events for the public site's events section (cached with the public front page). */

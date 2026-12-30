@@ -5989,7 +5989,7 @@
   "module": "Platform",
   "title": "Security",
   "intent": "Data is safe in transit and only the right people see it.",
-  "how": "HTTPS everywhere; tokens masked; attendee data only with permission; rate limits.",
+  "how": "HTTPS everywhere; tokens masked; attendee data only with permission; rate limits. Uploads are checked by their bytes (pictures and PDFs must be real; scripts, pages and SVG are refused) and downloads never run in the browser; limited discount codes cannot be over-redeemed by buyers racing; scripts/qa/security.mjs runs the fourteen common attacks against a local server.",
   "status": "have",
   "requirements": [
    {

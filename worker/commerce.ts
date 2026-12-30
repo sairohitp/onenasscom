@@ -85,6 +85,7 @@ async function priceOrder(env: Env, e: any, b: any) {
     if (st !== 'live') throw new HttpError(409, `${t.name}: ${st === 'sold_out' ? 'sold out' : st === 'upcoming' ? 'sale has not started' : st === 'paused' ? 'sale is paused' : 'sale has closed'}`);
     if (t.left != null && w.qty > t.left) throw new HttpError(409, `${t.name}: only ${t.left} left`);
     const unit = t.kind === 'donation' ? Math.round(w.amount * 100) : t.price;
+    if (t.kind === 'donation' && (!Number.isFinite(unit) || unit > 1e10)) throw new HttpError(400, `${t.name}: enter an amount up to 10 crore rupees`);
     if (t.kind === 'donation' && (unit < Math.max(100, t.price))) throw new HttpError(400, `${t.name}: the smallest amount is ${rupees(Math.max(100, t.price))}`);
     return { t, qty: w.qty, unit };
   });
@@ -168,6 +169,12 @@ on('POST', '/api/portal/events/:id/order', async ({ env, req, user, params: [id]
   const after = await ticketsWithAvailability(env, id);
   const over = p.lines.some(l => { const x = after.find(y => y.id === l.t.id); return x && ((x.capacity != null && x.taken > x.capacity)); })
     || (e.attendee_limit != null && after.reduce((a, x) => a + x.taken, 0) > e.attendee_limit);
+  // Two buyers can apply the last use of a limited code at the same moment: the later order is withdrawn.
+  const codeOver = p.discount?.max_uses != null && ((await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE discount_id = ? AND status NOT IN ('cancelled','incomplete')").bind(p.discount.id).first<any>())?.n ?? 0) > p.discount.max_uses;
+  if (codeOver) {
+    await env.DB.batch([env.DB.prepare('DELETE FROM registrations WHERE order_id = ?').bind(oid), env.DB.prepare('DELETE FROM orders WHERE id = ?').bind(oid)]);
+    throw new HttpError(409, 'This discount code was used up a moment ago. Remove it and try again.');
+  }
   if (over) {
     await env.DB.batch([env.DB.prepare('DELETE FROM registrations WHERE order_id = ?').bind(oid), env.DB.prepare('DELETE FROM orders WHERE id = ?').bind(oid)]);
     throw new HttpError(409, 'Those tickets sold out a moment ago. Choose again.');

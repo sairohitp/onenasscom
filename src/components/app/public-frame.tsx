@@ -10,7 +10,7 @@ import {
 
 export type PublicHome = { repositories: { key: string; name: string; description: string; count: number }[]; calls: { key: string; name: string; section: string; description: string }[];
   events: { id: string; title: string; starts_at: string | null; timezone: string; mode: string; category: string; banner_url: string; venue: string }[];
-  site?: { org_name: string; support_email: string; website: string; linkedin: string; x_url: string }; calendar?: boolean; menu?: PublicMenu };
+  site?: { org_name: string; support_email: string; website: string; linkedin: string; x_url: string }; calendar?: boolean; menu?: PublicMenu; legal?: { slug: string; title: string }[] };
 /** The public menu set under Setup: which home sections show, and extra items that link out or open a content page. */
 export type PublicMenu = { sections: Record<'repositories' | 'calls' | 'events' | 'calendar' | 'directories', boolean>; items: { id: string; title: string; kind: 'link' | 'page'; url: string; page: string }[] };
 export const showSection = (h: { menu?: PublicMenu } | null | undefined, k: keyof PublicMenu['sections']) => h?.menu?.sections?.[k] !== false;
@@ -23,8 +23,8 @@ const go = (to: string) => (e: React.MouseEvent) => linkClick(e as any, to);
 /** Header and frame for everything outside the workspace: the public site, forms, events and the applicant portal. */
 export function PublicFrame({ me, children, narrow }: { me: Me | null; children: ReactNode; narrow?: boolean }) {
   const [repos, setRepos] = useState<PublicHome['repositories']>([]);
-  const [site, setSite] = useState<Pick<PublicHome, 'site' | 'calendar' | 'menu'>>({});
-  useEffect(() => { loadPublicHome().then(h => { setRepos(showSection(h, 'repositories') ? h.repositories : []); setSite({ site: h.site, calendar: h.calendar && showSection(h, 'calendar'), menu: h.menu }); }).catch(() => {}); }, []);
+  const [site, setSite] = useState<Pick<PublicHome, 'site' | 'calendar' | 'menu' | 'legal'>>({});
+  useEffect(() => { loadPublicHome().then(h => { setRepos(showSection(h, 'repositories') ? h.repositories : []); setSite({ site: h.site, calendar: h.calendar && showSection(h, 'calendar'), menu: h.menu, legal: h.legal }); }).catch(() => {}); }, []);
   const items = site.menu?.items ?? [];
   const itemLink = (i: PublicMenu['items'][number]) => i.kind === 'page'
     ? <a href={`/p/${i.page}`} onClick={go(`/p/${i.page}`)}>{i.title}</a> : <a href={i.url} target="_blank" rel="noopener noreferrer">{i.title}</a>;
@@ -67,6 +67,7 @@ export function PublicFrame({ me, children, narrow }: { me: Me | null; children:
           {showSection(site, 'calls') && <a className="hover:text-foreground hover:underline" href="/explore#calls" onClick={go('/explore#calls')}>Open calls</a>}
           {items.map(i => <span key={i.id} className="hover:text-foreground [&>a]:hover:underline">{itemLink(i)}</span>)}
           <a className="hover:text-foreground hover:underline" href="/status" onClick={go('/status')}>Status</a>
+          {(site.legal ?? []).filter(p => !items.some(i => i.kind === 'page' && i.page === p.slug)).map(p => <a key={p.slug} className="hover:text-foreground hover:underline" href={`/p/${p.slug}`} onClick={go(`/p/${p.slug}`)}>{p.title}</a>)}
           {site.calendar && <a className="hover:text-foreground hover:underline" href="/calendar" onClick={go('/calendar')}>Calendar</a>}
           {([['Website', site.site?.website], ['LinkedIn', site.site?.linkedin], ['X', site.site?.x_url]] as [string, string | undefined][]).filter(([, u]) => u).map(([l, u]) => (
             <a key={l} className="hover:text-foreground hover:underline" href={u} target="_blank" rel="noopener noreferrer">{l}</a>

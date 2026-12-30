@@ -1,3 +1,4 @@
+import { INLINE_SAFE } from './filecheck';
 import { requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { eventTeam, loadEvent, logActivity, nowIn, requireEventAdmin, requireEventAdminOf } from './events';
@@ -422,7 +423,7 @@ export async function publicPersonPhoto(env: Env, eventId: string, personId: str
   const p = await env.DB.prepare("SELECT p.photo_file FROM event_people p JOIN events e ON e.id = p.event_id WHERE p.id = ? AND p.event_id = ? AND p.public = 1 AND e.status != 'draft'").bind(personId, eventId).first<any>();
   const obj = p?.photo_file && env.FILES && await env.FILES.get(p.photo_file);
   if (!obj) throw new HttpError(404, 'Not found');
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': INLINE_SAFE.test(obj.httpMetadata?.contentType || '') ? obj.httpMetadata!.contentType! : 'application/octet-stream', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
 }
 
 // iCalendar feeds (RFC 5545): the whole published agenda, or one person's own places through a signed link.
