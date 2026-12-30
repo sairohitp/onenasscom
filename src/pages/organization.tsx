@@ -140,7 +140,7 @@ export default function Organization({ id }: { id: string }) {
         <TabsContent value="details" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
             <Card>
-              <CardHeader><CardTitle className="text-lg">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Details</CardTitle></CardHeader>
               <CardContent>
                 <FieldGroup className="grid gap-4 sm:grid-cols-2">
                   <Prop label="Name" value={o.name} onSave={set('name')} />
@@ -214,7 +214,7 @@ export default function Organization({ id }: { id: string }) {
           <div className="flex min-w-0 flex-col gap-6">
             {intel && <RelationshipCard intel={intel} />}
             <Card>
-              <CardHeader><CardTitle className="text-lg">Background</CardTitle><CardDescription>Standing context on the record, visible to Nasscom staff. Dated notes go under My activity.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Background</CardTitle></CardHeader>
               <CardContent><Prop label="Notes" value={o.notes} onSave={set('notes')} long /></CardContent>
             </Card>
           </div>
@@ -298,7 +298,7 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle className="text-lg">Part of a group</CardTitle><CardDescription>Link this entity to its parent, for example a GCC to its global company.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Part of a group</CardTitle></CardHeader>
         <CardContent>
           <FieldGroup>
             <Field><FieldLabel htmlFor="g-parent">Group entity</FieldLabel>
@@ -315,7 +315,7 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="text-lg">Entities in this group</CardTitle><CardDescription>Organisations that name {o.name} as their group.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Entities in this group</CardTitle></CardHeader>
         <CardContent>
           {!d.entities.length ? <p className="text-sm text-muted-foreground">None. Open an entity's profile and link it to {o.name}.</p> : (
             <ItemGroup>{d.entities.map(e => <Item key={e.id} size="sm" className="px-0"><ItemMedia variant="icon"><Building2 /></ItemMedia><ItemContent><ItemTitle><EntityLink id={e.id} type="organization">{e.name}</EntityLink></ItemTitle><ItemDescription>{RELATION[e.relation] ?? 'Entity'}</ItemDescription></ItemContent></Item>)}</ItemGroup>

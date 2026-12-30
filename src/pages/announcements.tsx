@@ -61,7 +61,7 @@ function List() {
   const resend = async (a: Ann) => { try { const r = await post(`/api/announcements/${a.id}/resend`); navigate(`/announcements/${r.id}?edit=1`); } catch (e) { fail(e); } };
   return (
     <Page>
-      <PageHeader title="Announcements" description="Mail sent to a role, a group, a pipeline or a list, with delivery, open and click rates."
+      <PageHeader title="Announcements"
         actions={<Button onClick={() => navigate('/announcements/new')}><Plus /> Send new</Button>} />
       <DataTable id="announcements" columns={columns} source={source} noun={['announcement', 'announcements']}
         search={{ value: q, onChange: setQ, placeholder: 'Search announcements' }}

@@ -10,7 +10,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
@@ -54,14 +53,14 @@ function MentoringSpace({ id }: { id: string }) {
   const can = space.level !== 'view';
   return (
     <Page>
-      <PageHeader title={`${space.name} mentoring`} description="Mentors, the startups they work with, and their sessions. Mentors and founders take part from their portal."
+      <PageHeader title={`${space.name} mentoring`}
         actions={<Button variant="outline" asChild><a href={`/startups/${space.id}`} onClick={e => linkClick(e, `/startups/${space.id}`)}>Startups</a></Button>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'relationships' ? null : v })} className="gap-4">
-        <ScrollArea className="w-full"><TabsList>
+        <div className="overflow-x-auto overflow-y-hidden"><TabsList className="w-max">
           <TabsTrigger value="relationships">Relationships</TabsTrigger><TabsTrigger value="meetings">Meetings</TabsTrigger>
           <TabsTrigger value="requests">{tabLabel('Requests', requests)}</TabsTrigger><TabsTrigger value="mentors">Mentors</TabsTrigger>
           <TabsTrigger value="mentees">Mentees</TabsTrigger><TabsTrigger value="feedback">Feedbacks</TabsTrigger><TabsTrigger value="analytics">Analytics</TabsTrigger>
-        </TabsList><ScrollBar orientation="horizontal" /></ScrollArea>
+        </TabsList></div>
         <TabsContent value="relationships"><Relationships space={space} can={can} /></TabsContent>
         <TabsContent value="meetings"><Meetings space={space} can={can} /></TabsContent>
         <TabsContent value="requests"><Meetings space={space} can={can} only="requested" onChange={reloadRequests} /></TabsContent>

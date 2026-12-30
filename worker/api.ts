@@ -1,7 +1,7 @@
 import { readSettings } from './setup';
 import { isAdmin, Level, levelFor, requireAdmin, requireOwner, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
-import { mailConfigured, render, sendTest, unsubscribeLink } from './mail';
+import { mailConfigured, outboundMail, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
 import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
@@ -10,7 +10,7 @@ import { changePassword } from './auth';
 import { nameKey } from './dirmove';
 import { ROLES } from './comms';
 import { createOrganization, searchDirectory } from './directory';
-import { autoPromote, entryStage, onSubmitted, pipelineBulk, roundMail, STATUSES } from './pipeline';
+import { admission, autoPromote, entryStage, onSubmitted, pipelineBulk, roundMail, STATUSES } from './pipeline';
 import { publicEvents } from './events';
 
 export { handleApi } from './router';
@@ -78,7 +78,7 @@ on('GET', '/api/me', async ({ env, user }) => {
   let prefs = {}; try { prefs = JSON.parse(u?.prefs || '{}'); } catch { /* keep defaults */ }
   return json({
     user: { id: user.id, email: user.email, name: user.name, role: user.role, time_zone: u?.time_zone || 'Asia/Kolkata', prefs, totp_on: !!u?.totp_on }, csrf: user.csrf,
-    mail: mailConfigured(env), appName: env.APP_NAME, hasPassword: !!u?.password_hash,
+    mail: mailConfigured(env) && outboundMail(env), appName: env.APP_NAME, hasPassword: !!u?.password_hash,
   });
 });
 on('POST', '/api/me/password', async ({ env, req, user }) => changePassword(env, req, user, await body(req)));
@@ -161,23 +161,40 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
   const limit = Math.min(Math.max(Number(p.get('limit')) || 100, 1), 200);
   const fields = await loadFields(env, id);
   const where = ['i.space_id = ?', 'i.archived = ?'], args: unknown[] = [id, p.get('archived') === '1' ? 1 : 0];
-  const stage = p.get('stage');
-  if (stage) { where.push('i.stage_id = ?'); args.push(stage); }
+  // Filters (docs/DESIGN.md 4.3): any combination of fields. A repeated parameter means any of those values;
+  // fo.<key> picks the operator for field f.<key>: is, not, contains, empty, notempty, gte, lte.
+  const many = (k: string, max = 50) => [...new Set(p.getAll(k).map(v => str(v, 200)).filter(Boolean))].slice(0, max);
+  const marks = (n: number) => Array(n).fill('?').join(',');
+  const stages = many('stage');
+  if (stages.length) { where.push(`i.stage_id IN (${marks(stages.length)})`); args.push(...stages); }
   if (p.get('mine') === '1') { where.push('i.owner_id = ?'); args.push(user.id); }
-  const status = p.get('status');
-  if (status && (STATUSES as readonly string[]).includes(status)) { where.push('i.status = ?'); args.push(status); }
-  const tag = str(p.get('tag'), 40);
-  if (tag) { where.push('EXISTS (SELECT 1 FROM json_each(i.tags) j WHERE j.value = ?)'); args.push(tag); }
+  const statuses = many('status').filter(v => (STATUSES as readonly string[]).includes(v));
+  if (statuses.length) { where.push(`i.status IN (${marks(statuses.length)})`); args.push(...statuses); }
+  const tags = many('tag').map(t => t.slice(0, 40));
+  if (tags.length) { where.push(`EXISTS (SELECT 1 FROM json_each(i.tags) j WHERE j.value IN (${marks(tags.length)}))`); args.push(...tags); }
   if (p.get('evaluator') === 'me') { where.push('EXISTS (SELECT 1 FROM evaluators v WHERE v.item_id = i.id AND v.stage_id = i.stage_id AND v.user_id = ?)'); args.push(user.id); }
   const term = str(p.get('q'), 100).toLowerCase();
   if (term) for (const w of term.split(/\s+/).slice(0, 5)) { const pat = `%${w.replace(/[%_\\]/g, '\\$&')}%`; where.push("(LOWER(i.title) LIKE ? ESCAPE '\\' OR LOWER(i.data) LIKE ? ESCAPE '\\')"); args.push(pat, pat); }
-  for (const [k, v] of p.entries()) {
-    const m = k.match(/^f\.([a-z0-9_]{1,60})$/);
-    const f = m && fields.find(x => x.key === m[1]);
-    if (f && v) {
-      if (f.type === 'link' || f.type === 'multiselect') { where.push(`EXISTS (SELECT 1 FROM json_each(i.data, '$.${f.key}') j WHERE j.value = ?)`); args.push(v); }
-      else { where.push(`json_extract(i.data, '$.${f.key}') = ?`); args.push(f.type === 'checkbox' ? (v === '1' ? 1 : 0) : v); }
+  for (const f of fields) {
+    // Keys come from the space's own fields (validated: S3), never from the address.
+    const op = p.get(`fo.${f.key}`) || 'is', vals = many(`f.${f.key}`, 20);
+    const col = `json_extract(i.data, '$.${f.key}')`, list = f.type === 'link' || f.type === 'multiselect';
+    const blank = `(${col} IS NULL OR ${col} = '' OR ${col} = '[]' OR ${col} = 0 AND '${f.type}' = 'checkbox')`;
+    if (op === 'empty') { where.push(blank); continue; }
+    if (op === 'notempty') { where.push(`NOT ${blank}`); continue; }
+    if (!vals.length) continue;
+    if (op === 'contains') { where.push(`LOWER(CAST(${col} AS TEXT)) LIKE ? ESCAPE '\\'`); args.push(`%${vals[0].toLowerCase().replace(/[%_\\]/g, '\\$&')}%`); continue; }
+    if (op === 'gte' || op === 'lte') {
+      const cmp = op === 'gte' ? '>=' : '<=';
+      if (f.type === 'number' && Number.isFinite(Number(vals[0]))) { where.push(`CAST(${col} AS REAL) ${cmp} ?`); args.push(Number(vals[0])); }
+      else if (f.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(vals[0])) { where.push(`${col} ${cmp} ?`); args.push(vals[0]); }
+      continue;
     }
+    // An unticked checkbox is usually stored as nothing at all, so "is No" means blank.
+    if (f.type === 'checkbox' && vals.length === 1) { where.push(vals[0] === '1' ? `${col} = 1` : blank); continue; }
+    const v = vals;
+    const hit = list ? `EXISTS (SELECT 1 FROM json_each(i.data, '$.${f.key}') j WHERE j.value IN (${marks(v.length)}))` : `${col} IN (${marks(v.length)})`;
+    where.push(op === 'not' ? (list ? `NOT ${hit}` : `(${col} IS NULL OR NOT ${hit})`) : hit); args.push(...v);
   }
   const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM items i WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;
   // Sort key: a column, or a field (validated against the space's own field keys: S3).
@@ -249,7 +266,11 @@ on('POST', '/api/spaces/:id/duplicate', async ({ env, req, user, params: [id] })
     settings: { ...parse(space.settings), open: false, publish: false, evalForm: undefined },
   } as any;
   const name = str(b.name, 80) || `${space.name} (copy)`, year = name.match(/20(\d\d)/)?.[1];
-  const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key), programId: space.program_id, role: space.role });
+  // A copy may go to another program (a new campaign that reuses this one's rounds).
+  const programId = b.program_id && b.program_id !== space.program_id
+    ? (await env.DB.prepare('SELECT id FROM programs WHERE id = ? AND archived = 0').bind(str(b.program_id, 40)).first<any>())?.id ?? (() => { throw new HttpError(404, 'Program not found'); })()
+    : space.program_id;
+  const newId = await createFromTemplate(env, t, { name, key: str(b.key, 6) || (year ? space.key.replace(/\d+$/, '') + year : space.key), programId, role: space.role });
   await env.DB.batch(fields.map((f: any) => env.DB.prepare('INSERT INTO fields (id,space_id,key,label,type,options,position,on_card,required,public) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(uid(), newId, f.key, f.label, f.type, JSON.stringify(f.options), f.position, f.on_card, f.required, f.public))
     .concat(stages.map((g: any, i: number) => env.DB.prepare('UPDATE stages SET settings = ? WHERE space_id = ? AND position = ?').bind(JSON.stringify(g.settings || {}), newId, i))));
@@ -805,11 +826,10 @@ export async function publicProgram(env: Env, key: string) {
 on('POST', '/api/portal/:key/apply', async ({ env, req, user, params: [key] }) => {
   const { space, settings } = await openProgram(env, key);
   if (!settings.open) throw new HttpError(403, 'Applications for this program are closed');
-  if (await env.DB.prepare('SELECT 1 FROM items WHERE space_id = ? AND applicant_id = ?').bind(space.id, user.id).first()) throw new HttpError(409, 'You have already applied to this program');
+  const stage = await admission(env, space, user.id);
   const fields = await loadFields(env, space.id);
   const data = cleanData(fields, (await body(req)).data || {}, { publicOnly: true, requireAll: true });
   const title = composeTitle(space, fields, data, {}) || user.email;
-  const stage = await entryStage(env, space.id);
   const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(space.id).first<any>())!.seq;
   const itemId = uid(), t = now();
   await env.DB.batch([

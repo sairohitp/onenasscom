@@ -94,7 +94,7 @@ export function EventOverview({ id, go }: { id: string; go: (tab: string) => voi
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Ticket sales</CardTitle><CardDescription>Seats taken include unpaid checkouts held for 30 minutes and offline orders awaiting confirmation.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Ticket sales</CardTitle></CardHeader>
           <CardContent className="px-0">
             <Table>
               <TableHeader><TableRow><TableHead className="ps-6">Ticket</TableHead><TableHead>State</TableHead><TableHead className="text-end">Taken</TableHead><TableHead className="pe-6 text-end">Left</TableHead></TableRow></TableHeader>
@@ -107,7 +107,7 @@ export function EventOverview({ id, go }: { id: string; go: (tab: string) => voi
           </CardContent>
         </Card>
         <Card>
-          <CardHeader><CardTitle>Registrations by day</CardTitle><CardDescription>Confirmed tickets, India time.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Registrations by day</CardTitle></CardHeader>
           <CardContent>
             {!o.daily.length ? <p className="text-sm text-muted-foreground">No registrations yet.</p> : <>
               <ChartContainer config={daily} className="aspect-auto h-48 w-full" aria-hidden="true">
@@ -125,7 +125,7 @@ export function EventOverview({ id, go }: { id: string; go: (tab: string) => voi
         </Card>
       </div>
       {o.sources.length > 0 && <Card>
-        <CardHeader><CardTitle>Where orders came from</CardTitle><CardDescription>From the utm_source on the event link; Direct when there is none.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Where orders came from</CardTitle></CardHeader>
         <CardContent className="px-0"><Table>
           <TableHeader><TableRow><TableHead className="ps-6">Source</TableHead><TableHead className="text-end">Orders</TableHead><TableHead className="pe-6 text-end">Sales</TableHead></TableRow></TableHeader>
           <TableBody>{o.sources.map(s => <TableRow key={s.source}><TableCell className="ps-6">{s.source}</TableCell><TableCell className="text-end tabular-nums">{num(s.orders)}</TableCell><TableCell className="pe-6 text-end tabular-nums">{rupees(s.revenue)}</TableCell></TableRow>)}</TableBody>

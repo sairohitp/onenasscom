@@ -79,7 +79,7 @@ function Hub() {
   ] : [];
   return (
     <Page>
-      <PageHeader title="Learning" description="Sessions, courses and reference material for participants and the team. Users find what is shared with them in their portal." />
+      <PageHeader title="Learning" />
       {!d ? <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div> : <>
         <section aria-labelledby="pin-h" className="flex flex-col gap-2">
           <h2 id="pin-h" className="text-sm font-medium text-muted-foreground">Pinned</h2>
@@ -131,7 +131,7 @@ function Sessions() {
     .sort((a, b) => (f === 'upcoming' || f === 'ongoing' ? a.starts_at.localeCompare(b.starts_at) : b.starts_at.localeCompare(a.starts_at)));
   return (
     <Page>
-      <PageHeader title="Sessions" description="Workshops, masterclasses and clinics held at a fixed time. Register people, then mark who attended."
+      <PageHeader title="Sessions"
         actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> Add session</Button>} />
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" value={f} onValueChange={v => v && setQuery({ phase: v === 'all' ? null : v })} aria-label="Status">
@@ -330,7 +330,7 @@ function Courses() {
   const list = all.filter(c => (f === 'current' ? c.status !== 'archived' : c.status === f) && (!dq || c.title.toLowerCase().includes(dq)));
   return (
     <Page>
-      <PageHeader title="Courses" description="Self-paced lessons with notes, links and files. Learners mark lessons done in their portal; progress shows here."
+      <PageHeader title="Courses"
         actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> Add course</Button>} />
       <div className="flex flex-wrap items-center gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" value={f} onValueChange={v => v && setQuery({ status: v === 'current' ? null : v })} aria-label="Status">
@@ -536,7 +536,7 @@ function Library() {
   const open = (i: LibItem) => i.kind === 'link' ? i.url : fileHref(i.file_id!);
   return (
     <Page>
-      <PageHeader title="Library" description="Reference material in folders: files and links, each shared with everyone, staff only or portal users only."
+      <PageHeader title="Library"
         actions={admin && <>
           <Button variant="outline" onClick={() => setDialog({ folder: true })}><FolderPlus /> New folder</Button>
           <DropdownMenu><DropdownMenuTrigger asChild><Button><Plus /> Add</Button></DropdownMenuTrigger>

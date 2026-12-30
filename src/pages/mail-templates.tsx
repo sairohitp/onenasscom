@@ -45,7 +45,7 @@ function List() {
   const shown = (rows || []).filter(t => (!q || t.title.toLowerCase().includes(q.toLowerCase())) && (!cat || t.category === cat));
   return (
     <Page>
-      <PageHeader title="Mail templates" description="Reusable messages for announcements, round mails and event mails." actions={<Button onClick={create}><Plus /> New template</Button>} />
+      <PageHeader title="Mail templates" actions={<Button onClick={create}><Plus /> New template</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Mail /></EmptyMedia><EmptyTitle>No templates yet</EmptyTitle><EmptyDescription>Write a message once and start announcements from it.</EmptyDescription></EmptyHeader>
           <EmptyContent><Button onClick={create}><Plus /> New template</Button></EmptyContent></Empty>

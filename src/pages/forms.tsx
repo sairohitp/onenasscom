@@ -71,7 +71,7 @@ function FormList() {
 
   return (
     <Page>
-      <PageHeader title="Forms" description="Applications, jury evaluations, surveys, registrations and feedback. Application forms add a record to their campaign."
+      <PageHeader title="Forms"
         actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> New form</Button>} />
       <div className="flex flex-wrap items-center gap-2">
         <InputGroup className="h-8 w-full sm:w-72">
@@ -319,7 +319,7 @@ function Settings({ f, admin, set, setS, save, dirty }: { f: Form; admin: boolea
   const s = f.settings;
   return (
     <Card className="max-w-2xl">
-      <CardHeader><CardTitle>Settings</CardTitle><CardDescription>Who can respond, and when.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Settings</CardTitle></CardHeader>
       <CardContent>
         <FieldGroup>
           <div className="grid gap-4 sm:grid-cols-2">

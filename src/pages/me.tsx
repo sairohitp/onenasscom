@@ -163,7 +163,7 @@ export function Tasks() {
   const [scope, setScope] = useState('all');
   return (
     <Page>
-      <PageHeader title="Tasks" description="Tasks assigned to you or by you." />
+      <PageHeader title="Tasks" />
       <ToggleGroup type="single" variant="outline" size="sm" className="self-start" value={scope} onValueChange={v => v && setScope(v)}>
         <ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="assigned">Assigned to me</ToggleGroupItem><ToggleGroupItem value="created">Assigned by me</ToggleGroupItem>
       </ToggleGroup>
@@ -196,7 +196,7 @@ export function Inbox({ path }: { path: string }) {
   );
   return (
     <Page>
-      <PageHeader title="Inbox" description="Announcements and mail sent to you from here." />
+      <PageHeader title="Inbox" />
       <Input className="sm:w-72" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search inbox" />
       {src.error ? <LoadError message={src.error} retry={src.reload} /> : src.loading && !src.rows.length ? <Skeleton className="h-40 w-full" /> : !src.rows.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><InboxIcon /></EmptyMedia><EmptyTitle>No mail yet</EmptyTitle><EmptyDescription>Mail delivered to you from here is listed here.</EmptyDescription></EmptyHeader></Empty>

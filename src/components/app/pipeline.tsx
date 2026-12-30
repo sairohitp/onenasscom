@@ -47,8 +47,10 @@ const MAIL_KINDS = [
   ['rejection', 'Rejection', 'When an application in this round is rejected.'],
   ['withdraw', 'Withdrawal', 'When an application in this round is withdrawn.'],
   ['edit_access', 'Edit access', 'When an applicant in this round is allowed to edit.'],
+  ['onboarding', 'Onboarding', 'When an application in this round is onboarded.'],
 ] as const;
-type MailKind = typeof MAIL_KINDS[number][0];
+export type MailKind = typeof MAIL_KINDS[number][0];
+export { MAIL_KINDS };
 const MERGE = ['name', 'title', 'email'];
 
 // ------------------------------------------------------------------------------------------- bulk actions
@@ -237,7 +239,7 @@ export function RoundSettings({ space, stages, onSaved }: { space: Space; stages
           <Card key={s.id}>
             <CardHeader className="gap-1">
               <CardTitle className="flex items-center gap-2">{s.name}<span className="text-sm font-normal tabular-nums text-muted-foreground">{plural(s.count ?? 0, 'application')}</span></CardTitle>
-              {s.kind === 'closed' && <CardDescription>A closed round: applications here did not go further.</CardDescription>}
+              {s.kind === 'closed' && <CardDescription>Closed round</CardDescription>}
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
               <div className="flex flex-wrap gap-6">
@@ -267,6 +269,7 @@ export function RoundSettings({ space, stages, onSaved }: { space: Space; stages
 }
 
 const DEFAULTS: Record<MailKind, [string, string]> = {
+  onboarding: ['Welcome to {{title}}', 'Dear {{name}},\n\nCongratulations. You have been selected and onboarded. We will share the next steps shortly.'],
   submission: ['We received your application to {{title}}', 'Dear {{name}},\n\nThank you for applying. We will write to you once the review moves on.'],
   promotion: ['You have moved to the next round', 'Dear {{name}},\n\nCongratulations. Your application has moved to the next round. We will share the next steps shortly.'],
   rejection: ['An update on your application', 'Dear {{name}},\n\nThank you for your interest. After careful review, we are unable to take your application further this time.'],
@@ -274,7 +277,7 @@ const DEFAULTS: Record<MailKind, [string, string]> = {
   edit_access: ['You can now edit your application', 'Dear {{name}},\n\nYou can now change your answers. Sign in and open My applications.'],
 };
 
-function RoundMailDialog({ stage, kind, onClose, onSave }: { stage: Stage; kind: MailKind; onClose: () => void; onSave: (m: RoundMail) => Promise<void> }) {
+export function RoundMailDialog({ stage, kind, onClose, onSave }: { stage: Stage; kind: MailKind; onClose: () => void; onSave: (m: RoundMail) => Promise<void> }) {
   const cur = stage.settings?.mails?.[kind];
   const [subject, setSubject] = useState(cur?.subject || DEFAULTS[kind][0]);
   const [design, setDesign] = useState<Design>(() => isDesign(cur?.design) ? cur!.design as Design
@@ -314,11 +317,11 @@ export function PipelineAnalytics({ space, stages }: { space: Space; stages: Sta
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHeader><CardTitle>Active applications by round</CardTitle></CardHeader><CardContent><StageChart stages={active} label="Active applications by round" /></CardContent></Card>
-        <Card><CardHeader><CardTitle>Applications in the last 90 days</CardTitle><CardDescription>By the day they were submitted.</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle>Applications in the last 90 days</CardTitle></CardHeader>
           <CardContent>{!a.daily.length ? <p className="text-sm text-muted-foreground">None in this period.</p> : <StageChart stages={a.daily.slice(-14).map(d => ({ name: d.day, count: d.n }))} label="Applications per day, last 14 days with any" />}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Visits by source</CardTitle><CardDescription>From application links with a source. "direct" has none.</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle>Visits by source</CardTitle></CardHeader>
           <CardContent>{!a.visits.length ? <p className="text-sm text-muted-foreground">No visits recorded yet.</p> : <StageChart stages={a.visits.map(v => ({ name: v.source, count: v.n }))} label="Visits by source" />}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Evaluation progress</CardTitle><CardDescription>Scores given against evaluators assigned, current rounds.</CardDescription></CardHeader>
+        <Card><CardHeader><CardTitle>Evaluation progress</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
             <p className="text-2xl font-semibold tabular-nums">{num(ev.done ?? 0)} <span className="text-base font-normal text-muted-foreground">of {num(ev.assigned)}</span></p>
             {a.tags.length > 0 && <div className="flex flex-wrap gap-1.5">{a.tags.map(t => <Badge key={t.tag} variant="outline" className="font-normal">{t.tag} <span className="tabular-nums text-muted-foreground">{t.n}</span></Badge>)}</div>}

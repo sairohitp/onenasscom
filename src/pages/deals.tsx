@@ -50,7 +50,7 @@ function Board() {
 
   return (
     <Page>
-      <PageHeader title="Deal room" description="Fundraises listed by startups or by the team. Review each before investors see it; interest reaches the person who listed it in the app, never by email."
+      <PageHeader title="Deal room"
         actions={<>{admin && <Button variant="outline" onClick={() => setEditingGroups(true)}><Settings2 /> Groups and stages</Button>}<Button onClick={() => setAdding(true)}><Plus /> Add deal</Button></>} />
       {err ? <LoadError message={err} retry={load} /> : !d ? <Skeleton className="h-64" /> : <>
         <div className="flex flex-wrap items-center gap-2">

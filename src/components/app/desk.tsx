@@ -6,7 +6,7 @@ import { ago, num } from '@/lib/format';
 import { linkClick } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Label } from '@/components/ui/label';
@@ -34,55 +34,53 @@ export function Desk() {
   const load = () => api<Dash>('/api/me/dashboard').then(setD).catch(() => setD(null));
   useEffect(() => { load(); }, []);
   const entries = useMemo(() => navGroups(isAdmin(me)).flatMap(g => g.items).filter(i => !i.external), [me]);
-  if (!d) return <div className="grid gap-4 lg:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>;
+  if (!d) return <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))]">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>;
   const quick = (d.quick ?? DEFAULT_QUICK).map(p => entries.find(e => e.to === p)).filter(Boolean) as typeof entries;
   const done = d.onboarding?.filter(o => o.done).length ?? 0;
   const hideSetup = async () => { setD({ ...d, onboarding: null }); try { await put('/api/me/prefs', { onboarding_hidden: true }); } catch (e) { fail(e); } };
   return (
     <>
-      {d.onboarding && done < d.onboarding.length && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Set up your workspace</CardTitle>
-            <CardDescription>{done} of {d.onboarding.length} done</CardDescription>
-            <CardAction><Button variant="ghost" size="icon" aria-label="Hide the checklist" onClick={hideSetup}><X /></Button></CardAction>
+      {/* One grid for every widget: columns are added as the screen widens, so nothing leaves gaps on a large monitor. */}
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))]">
+        {d.onboarding && done < d.onboarding.length && (
+          <Card className="gap-3 py-4">
+            <CardHeader className="px-4">
+              <CardTitle>Setup <span className="font-normal tabular-nums text-muted-foreground">{done} of {d.onboarding.length}</span></CardTitle>
+              <CardAction><Button variant="ghost" size="icon" className="size-7" aria-label="Hide setup" onClick={hideSetup}><X /></Button></CardAction>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2 px-4">
+              <Progress value={(done / d.onboarding.length) * 100} aria-label="Setup progress" className="h-1" />
+              <ul className="flex flex-col gap-1">
+                {d.onboarding.map(o => (
+                  <li key={o.key} className="flex items-center gap-2 text-sm">
+                    {o.done ? <CircleCheck className="size-4 shrink-0" aria-label="Done" /> : <span className="size-4 shrink-0 rounded-full border" aria-label="Not done" />}
+                    {o.done ? <span className="text-muted-foreground line-through">{o.label}</span> : a(o.to, o.label, 'hover:underline')}
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        )}
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4">
+            <CardTitle>Quick access</CardTitle>
+            <CardAction><Button variant="ghost" size="icon" className="size-7" aria-label="Choose shortcuts" onClick={() => setEditQuick(true)}><Pencil /></Button></CardAction>
           </CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <Progress value={(done / d.onboarding.length) * 100} aria-label="Setup progress" />
-            <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
-              {d.onboarding.map(o => (
-                <li key={o.key} className="flex items-center gap-2 text-sm">
-                  {o.done ? <CircleCheck className="size-4 shrink-0" aria-label="Done" /> : <span className="size-4 shrink-0 rounded-full border" aria-label="Not done" />}
-                  {o.done ? <span className="text-muted-foreground line-through">{o.label}</span> : a(o.to, o.label, 'hover:underline')}
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      )}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Quick access</CardTitle>
-            <CardDescription>The functions you use most.</CardDescription>
-            <CardAction><Button variant="ghost" size="icon" aria-label="Choose shortcuts" onClick={() => setEditQuick(true)}><Pencil /></Button></CardAction>
-          </CardHeader>
-          <CardContent>
-            {!quick.length ? <p className="text-sm text-muted-foreground">No shortcuts. Choose some with the pencil.</p> : (
+          <CardContent className="px-4">
+            {!quick.length ? <p className="text-sm text-muted-foreground">No shortcuts</p> : (
               <div className="grid grid-cols-2 gap-2">
                 {quick.map(q => a(q.to, <><q.icon className="size-4 shrink-0" />{q.label}</>, 'flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted'))}
               </div>
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Saved searches and lists</CardTitle>
-            <CardDescription>Open where you left off.</CardDescription>
-            <CardAction><Button variant="ghost" size="icon" aria-label="New list" asChild>{a('/directory/lists?new=1', <Plus />)}</Button></CardAction>
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4">
+            <CardTitle>Saved searches and lists</CardTitle>
+            <CardAction><Button variant="ghost" size="icon" className="size-7" aria-label="New list" asChild>{a('/directory/lists?new=1', <Plus />)}</Button></CardAction>
           </CardHeader>
-          <CardContent>
-            {!d.views.length && !d.lists.length ? <p className="text-sm text-muted-foreground">Save a search from Organizations or People with Saved, or make a list under Lists.</p> : (
+          <CardContent className="px-4">
+            {!d.views.length && !d.lists.length ? <p className="text-sm text-muted-foreground">None saved</p> : (
               <ItemGroup className="gap-0">
                 {d.views.map(v => (
                   <Item key={v.id} size="sm" className="px-0" asChild>
@@ -105,10 +103,10 @@ export function Desk() {
             )}
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-lg">Organisations you follow</CardTitle><CardDescription>Changes by colleagues in the last two weeks.</CardDescription></CardHeader>
-          <CardContent>
-            {!d.feed.length ? <p className="text-sm text-muted-foreground">Nothing new. Follow an organisation from its profile to see its changes here.</p> : (
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4"><CardTitle>Organisations you follow</CardTitle></CardHeader>
+          <CardContent className="px-4">
+            {!d.feed.length ? <p className="text-sm text-muted-foreground">No changes in the last two weeks</p> : (
               <ul className="flex flex-col gap-2">
                 {d.feed.map((f, i) => (
                   <li key={i} className="text-sm">

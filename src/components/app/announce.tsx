@@ -173,7 +173,7 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
 
       {step === 0 && (
         <Card>
-          <CardHeader><CardTitle>Who receives it</CardTitle><CardDescription>Each address receives one message, even when it appears more than once.</CardDescription></CardHeader>
+          <CardHeader><CardTitle>Who receives it</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-5">
             {preset?.kind === 'space' ? (
               <RadioGroup value={aud.scope} onValueChange={v => setAud({ kind: 'space', id: preset.id, scope: v, ...(v === 'selected' ? { ids: preset.ids } : v === 'filter' ? preset.filter : {}) })}>
@@ -239,7 +239,7 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
       {step === 1 && preview && (
         <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
           <Card>
-            <CardHeader><CardTitle>Recipients ({num(kept.length)})</CardTitle><CardDescription>Untick anyone who should not receive it. Unsubscribed addresses are skipped when sending.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Recipients ({num(kept.length)})</CardTitle></CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-wrap items-center gap-3">
                 <Label className="font-normal"><Checkbox checked={!exclude.size ? true : exclude.size === preview.recipients.length ? false : 'indeterminate'} onCheckedChange={v => setExclude(v ? new Set() : new Set(preview.recipients.map(r => r.email)))} /> Select all</Label>

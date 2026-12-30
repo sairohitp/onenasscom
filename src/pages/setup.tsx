@@ -120,7 +120,7 @@ function Hub() {
 
   return (
     <Page>
-      <PageHeader title="Setup" description="Configuration for this site, organised by the stage of the programme lifecycle it applies to." />
+      <PageHeader title="Setup" />
       {!d ? <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-40" />)}</div> : <>
         <div className="grid gap-4 md:grid-cols-2">
           <section aria-labelledby="pin-h" className="flex flex-col gap-2">
@@ -337,7 +337,7 @@ function CalendarPage() {
 
   return (
     <Page>
-      <PageHeader title="Calendar" description="Working days and holidays, with events, learning sessions and fund deadlines for the month."
+      <PageHeader title="Calendar"
         actions={<Button onClick={() => setEditing('new')}><Plus /> Add holidays</Button>} />
       {err ? <LoadError message={err} retry={load} /> : <>
         <div className="flex flex-wrap items-center gap-2">
@@ -441,7 +441,7 @@ function Usage() {
   useCrumbs([{ label: 'Setup', to: '/setup' }, { label: 'Site usage' }]);
   return (
     <Page>
-      <PageHeader title="Site usage" description="What the site holds, how much storage it uses, how mail is delivering and who signed in." />
+      <PageHeader title="Site usage" />
       <Tabs value={tab} onValueChange={t => setQuery({ tab: t === 'resources' ? null : t, q: null, limit: null })}>
         <TabsList><TabsTrigger value="resources">Resources</TabsTrigger><TabsTrigger value="logins">Login history</TabsTrigger><TabsTrigger value="exports">Exports</TabsTrigger><TabsTrigger value="feedback">Product feedback</TabsTrigger></TabsList>
         <TabsContent value="resources"><Resources /></TabsContent>

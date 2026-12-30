@@ -21,6 +21,7 @@ import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSe
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
@@ -90,7 +91,7 @@ type Props<T extends { id: string }> = {
   source: ReturnType<typeof useCursor<T>>;
   noun: [string, string];                     // ['organization', 'organizations']
   search?: { value: string; onChange: (v: string) => void; placeholder?: string };
-  sort?: { value: SortingState; onChange: (s: SortingState) => void };
+  sort?: { value: SortingState; onChange: (s: SortingState) => void; extra?: { id: string; label: string }[] }; // extra: sort keys that are not columns
   filters?: ReactNode;                        // filter chips
   actions?: ReactNode;                        // right side of the toolbar (view switch, primary button)
   onOpen?: (row: T) => void;
@@ -105,11 +106,14 @@ type Props<T extends { id: string }> = {
   saved?: boolean;                            // offer saved searches (the page keeps its whole state in the address)
   applied?: { key: string; label: string; onRemove: () => void }[];   // applied filters, shown as chips with Clear all
   onClearAll?: () => void;
+  filterCount?: number;                       // filters applied by the page's own filter builder (counted in the status bar)
   knownParams?: string[];                     // address parameters this page understands; others are flagged as not applying here
   preview?: { title: (row: T) => string; body: (row: T) => ReactNode; href: (row: T) => string };  // side panel over the list
   guide?: { title: string; body: ReactNode }; // short how-to below the list, which the reader can hide
   views?: boolean;                            // offer cards and grid beside the table (default on)
+  extraLayouts?: ExtraLayout[];               // further layouts the page renders itself, such as a board
 };
+export type ExtraLayout = { value: string; label: string; icon: ReactNode; onSelect: () => void };
 // Parameters every list page may carry; they never count as filters.
 const GLOBAL_PARAMS = ['q', 'sort', 'tab', 'new', 'export', 'view', 'layout', 'id', 'open', 'next', 'ref', 'utm_source', 'utm_medium', 'utm_campaign'];
 
@@ -123,7 +127,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   });
   const [sizes, setSizes] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem(store + ':w') || '{}'); } catch { return {}; } });
   const [order, setOrder] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(store + ':order') || '[]'); } catch { return []; } });
-  const [density, setDensity] = useState<Density>(() => (localStorage.getItem(store + ':density') as Density) || 'comfortable');
+  const [density, setDensity] = useState<Density>(() => (localStorage.getItem(store + ':density') as Density) || defaultDensity());
   useEffect(() => { localStorage.setItem(store + ':order', JSON.stringify(order)); }, [order, store]);
   useEffect(() => { localStorage.setItem(store + ':density', density); }, [density, store]);
   // The layout is kept in the address (?layout=cards) so a shared link opens the same way; otherwise the person's last choice.
@@ -170,6 +174,16 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
 
   const frame = useRef<HTMLDivElement>(null);
   const scroller = () => frame.current?.querySelector<HTMLDivElement>('[data-slot=table-container]') ?? null;
+  // The table ends at the bottom of the window, so its status bar is always in view without scrolling the page.
+  const [fit, setFit] = useState<number | null>(null);
+  useEffect(() => {
+    if (p.height || view !== 'table') return;
+    const measure = () => { const el = frame.current; if (el) setFit(Math.max(320, Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 12))); };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(document.body);
+    addEventListener('resize', measure);
+    return () => { ro.disconnect(); removeEventListener('resize', measure); };
+  }, [p.height, view]);
   const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => ROW_H[density] + 1, overscan: 12 });
   useEffect(() => { virt.measure(); }, [density, virt]);
   const items = virt.getVirtualItems();
@@ -241,6 +255,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const exportFields = useMemo(() => p.exportRow && source.rows[0] ? Object.keys(p.exportRow(source.rows[0])) : [], [p.exportRow, source.rows[0]]);
 
   const selected = Object.keys(selection).filter(k => selection[k]);
+  const status = source.loading && !source.rows.length ? `Loading ${p.noun[1]}` : summary(source.rows.length, source.total, p.noun, p.sort?.value, table, (p.applied?.length || p.filterCount) ?? 0, p.search?.value);
   const pad = (i: number) => (items[i]?.start ?? 0);
   const padTop = items.length ? pad(0) : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
@@ -264,18 +279,16 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         {p.filters}
         <div className="ms-auto flex flex-wrap items-center gap-2">
           {p.saved && <SavedSearches />}
-          {p.views !== false && (
-            <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && chooseView(v as ListView)} aria-label="View">
-              <ToggleGroupItem value="table" aria-label="Table view"><Rows3 /></ToggleGroupItem>
-              <ToggleGroupItem value="cards" aria-label="Card view"><LayoutList /></ToggleGroupItem>
-              <ToggleGroupItem value="grid" aria-label="Grid view"><LayoutGrid /></ToggleGroupItem>
-            </ToggleGroup>
-          )}
           <ButtonGroup>
-            <ViewMenu columns={hidable.map(c => ({ id: c.id, label: String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id)), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
-              order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder} density={density} setDensity={setDensity} table={p.id} fixed={firstId}
+            <ViewOptions table={p.id}
+              layouts={[...(p.views !== false ? BASE_LAYOUTS.map(l => ({ ...l, onSelect: () => chooseView(l.value as ListView) })) : []), ...(p.extraLayouts ?? [])]}
+              layout={view} density={view === 'table' ? density : undefined} setDensity={setDensity}
+              sort={p.sort && { value: p.sort.value, onChange: p.sort.onChange, columns: [...(p.sort.extra ?? []), ...table.getAllLeafColumns().filter(c => c.getCanSort()).map(c => ({ id: c.id, label: colLabel(c) }))] }}
+              columns={hidable.map(c => ({ id: c.id, label: colLabel(c), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
+              order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder}
               applyPreset={cols => { setVisibility(Object.fromEntries(hidable.map(c => [c.id, cols.includes(c.id)]))); setOrder([firstId, ...cols.filter(c => c !== firstId)]); }}
-              reset={() => { setOrder([]); setVisibility(Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]))); setSizes({}); setDensity('comfortable'); }} />
+              useAsDefault={() => { setDefaultDensity(density); if (view === 'table' || view === 'cards' || view === 'grid') setListView(view); ok('Used as the default for every list'); }}
+              reset={() => { setOrder([]); setVisibility(Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]))); setSizes({}); setDensity(defaultDensity()); }} />
             {p.exportRow && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={exporting || !source.total}>{exporting ? <Spinner /> : <Download />} Export</Button></DropdownMenuTrigger>
@@ -298,7 +311,6 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
           {(p.applied?.length ?? 0) > 1 && p.onClearAll && <Button variant="ghost" size="xs" onClick={p.onClearAll}>Clear all</Button>}
         </div>
       )}
-      {source.total > 0 && <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{summary(source.rows.length, source.total, p.noun, p.sort?.value, table, p.applied?.length ?? 0, p.search?.value)}</p>}
 
       {selected.length > 0 && p.bulk && (
         <div role="region" aria-label="Selected rows" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
@@ -324,10 +336,10 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         <Empty className="border">
           <EmptyHeader>
             {p.empty?.icon && <EmptyMedia variant="icon">{p.empty.icon}</EmptyMedia>}
-            <EmptyTitle>{p.search?.value ? `No ${p.noun[1]} match “${p.search.value}”` : p.applied?.length ? `No ${p.noun[1]} match these filters` : p.empty?.title ?? `No ${p.noun[1]} yet`}</EmptyTitle>
-            <EmptyDescription>{p.search?.value ? 'Check the spelling, or clear the search and filters.' : p.applied?.length ? `${p.applied.map(a => a.label).join(', ')} leaves nothing to show. Remove a filter to widen the list.` : p.empty?.description}</EmptyDescription>
+            <EmptyTitle>{p.search?.value ? `No ${p.noun[1]} match “${p.search.value}”` : p.applied?.length || p.filterCount ? `No ${p.noun[1]} match these filters` : p.empty?.title ?? `No ${p.noun[1]} yet`}</EmptyTitle>
+            <EmptyDescription>{p.search?.value ? 'Check the spelling, or clear the search and filters.' : p.applied?.length ? `${p.applied.map(a => a.label).join(', ')} leaves nothing to show. Remove a filter to widen the list.` : p.filterCount ? 'Remove a filter to widen the list.' : p.empty?.description}</EmptyDescription>
           </EmptyHeader>
-          {(p.search?.value || p.applied?.length || p.empty?.action) && <EmptyContent>{p.search?.value ? <Button variant="outline" size="sm" onClick={() => p.search!.onChange('')}>Clear search</Button> : p.applied?.length && p.onClearAll ? <Button variant="outline" size="sm" onClick={p.onClearAll}>Clear filters</Button> : p.empty?.action}</EmptyContent>}
+          {(p.search?.value || p.applied?.length || p.filterCount || p.empty?.action) && <EmptyContent>{p.search?.value ? <Button variant="outline" size="sm" onClick={() => p.search!.onChange('')}>Clear search</Button> : (p.applied?.length || p.filterCount) && p.onClearAll ? <Button variant="outline" size="sm" onClick={p.onClearAll}>Clear filters</Button> : p.empty?.action}</EmptyContent>}
         </Empty>
       ) : view !== 'table' ? (
         <div className="flex flex-col gap-3">
@@ -358,10 +370,11 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
             {source.loading && Array.from({ length: source.rows.length ? 3 : 9 }, (_, i) => <li key={`sk${i}`}><Skeleton className={view === 'cards' ? 'h-36' : 'h-24'} /></li>)}
           </ul>
           <LoadMore source={source} />
-          <p className="text-xs text-muted-foreground tabular-nums" aria-live="polite">Showing {num(source.rows.length)} of {num(source.total)} {source.total === 1 ? p.noun[0] : p.noun[1]}</p>
+          <div className="sticky bottom-0 z-10 -mx-px rounded-md border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground tabular-nums backdrop-blur" aria-live="polite">{status}</div>
         </div>
       ) : (
-        <div ref={frame} className={cn('overflow-hidden rounded-lg border', '[&>[data-slot=table-container]]:overflow-auto', p.height ?? '[&>[data-slot=table-container]]:max-h-[calc(100dvh-15rem)]')}>
+        <div ref={frame} style={!p.height && fit ? { maxHeight: fit } : undefined}
+          className={cn('flex flex-col overflow-hidden rounded-lg border', '[&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-1 [&>[data-slot=table-container]]:overflow-auto', p.height)}>
           <Table className="table-fixed" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
             <TableHeader className="sticky top-0 z-10 bg-muted [&_tr]:border-b">
               {table.getHeaderGroups().map(hg => (
@@ -422,8 +435,8 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
               ))}
             </TableBody>
           </Table>
-          <div className="flex items-center justify-between gap-2 border-t bg-muted/40 px-3 py-2 text-xs text-muted-foreground" aria-live="polite">
-            <span className="tabular-nums">Showing {num(source.rows.length)} of {num(source.total)} {source.total === 1 ? p.noun[0] : p.noun[1]}</span>
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" aria-live="polite">
+            <span className="min-w-0 truncate tabular-nums">{status}</span>
             {source.loading && source.rows.length > 0 && <span className="inline-flex items-center gap-1.5"><Spinner className="size-3" /> Loading more</span>}
             {source.error && source.rows.length > 0 && <Button variant="ghost" size="xs" onClick={source.loadMore}><RotateCw /> Retry</Button>}
           </div>
@@ -468,14 +481,30 @@ export function useUrlSort(def: SortingState): [SortingState, (s: SortingState) 
 // ------------------------------------------------------------------------------------------- view, export and saved searches
 
 type Density = 'compact' | 'comfortable' | 'relaxed';
-const ROW_H: Record<Density, number> = { compact: 32, comfortable: 40, relaxed: 52 };
-const DENSITY_ROW: Record<Density, string> = { compact: 'h-8', comfortable: 'h-10', relaxed: 'h-13' };
-const DENSITY_CELL: Record<Density, string> = { compact: 'py-0.5', comfortable: 'py-1.5', relaxed: 'py-3' };
+const ROW_H: Record<Density, number> = { compact: 28, comfortable: 36, relaxed: 48 };
+const DENSITY_ROW: Record<Density, string> = { compact: 'h-7', comfortable: 'h-9', relaxed: 'h-12' };
+const DENSITY_CELL: Record<Density, string> = { compact: 'py-0', comfortable: 'py-1', relaxed: 'py-2.5' };
+const DENSITY_LABEL: Record<Density, string> = { compact: 'Compact', comfortable: 'Standard', relaxed: 'Spacious' };
+// Dense by default: the team reads lists the way it reads spreadsheets. "Use as defaults" changes it for every list.
+const defaultDensity = (): Density => (localStorage.getItem('onenasscom.density') as Density) || 'compact';
+const setDefaultDensity = (d: Density) => { try { localStorage.setItem('onenasscom.density', d); } catch { /* storage blocked */ } };
+const BASE_LAYOUTS = [
+  { value: 'table', label: 'Table', icon: <Rows3 /> },
+  { value: 'cards', label: 'Cards', icon: <LayoutList /> },
+  { value: 'grid', label: 'Grid', icon: <LayoutGrid /> },
+];
+const colLabel = (c: any) => String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id));
 
-/** Columns to show and their order, row density, and a reset; kept per table in this browser. */
-function ViewMenu({ columns, order, setOrder, density, setDensity, reset, table, applyPreset }: {
-  columns: { id: string; label: string; visible: boolean; toggle: (v: boolean) => void }[]; order: string[]; setOrder: (o: string[]) => void;
-  density: Density; setDensity: (d: Density) => void; reset: () => void; table: string; fixed: string; applyPreset: (cols: string[]) => void;
+/**
+ * Every view choice in one panel, as in a Finder window's view options: layout, sort, row height, columns and their
+ * order, saved column sets, and "Use as defaults". Kept per table in this browser; presets follow the account.
+ */
+export function ViewOptions({ table, layouts, layout, density, setDensity, sort, columns = [], order = [], setOrder, applyPreset, useAsDefault, reset }: {
+  table: string; layouts: ExtraLayout[]; layout: string;
+  density?: Density; setDensity?: (d: Density) => void;
+  sort?: { value: SortingState; onChange: (s: SortingState) => void; columns: { id: string; label: string }[] };
+  columns?: { id: string; label: string; visible: boolean; toggle: (v: boolean) => void }[]; order?: string[]; setOrder?: (o: string[]) => void;
+  applyPreset?: (cols: string[]) => void; useAsDefault?: () => void; reset?: () => void;
 }) {
   const ids = columns.map(c => c.id);
   const [presets, setPresets] = useState<Preset[]>(() => presetsFor(table));
@@ -489,65 +518,84 @@ function ViewMenu({ columns, order, setOrder, density, setDensity, reset, table,
     let j = i + by;
     while (j >= 0 && j < o.length && !ids.includes(o[j])) j += by;
     if (j < 0 || j >= o.length) return;
-    [o[i], o[j]] = [o[j], o[i]]; setOrder(o);
+    [o[i], o[j]] = [o[j], o[i]]; setOrder?.(o);
   };
   const sorted = [...columns].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const s = sort?.value[0];
+  const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-1.5 border-b px-3 py-2.5 last:border-b-0"><h3 className="text-xs font-medium text-muted-foreground">{title}</h3>{children}</section>;
   return (
     <Popover>
       <PopoverTrigger asChild><Button variant="outline" size="sm"><SlidersHorizontal /> View</Button></PopoverTrigger>
-      <PopoverContent align="end" className="w-72 p-0">
-        <div className="flex flex-col gap-3 p-3">
-          <FieldSet>
-            <FieldLegend variant="label">Density</FieldLegend>
-            <RadioGroup value={density} onValueChange={v => setDensity(v as Density)} className="flex gap-3">
-              {(['compact', 'comfortable', 'relaxed'] as Density[]).map(d => (
-                <div key={d} className="flex items-center gap-1.5"><RadioGroupItem value={d} id={`dn-${d}`} /><Label htmlFor={`dn-${d}`} className="font-normal capitalize">{d}</Label></div>
-              ))}
-            </RadioGroup>
-          </FieldSet>
-          {sorted.length > 0 && <FieldSet>
-            <FieldLegend variant="label">Columns</FieldLegend>
-            <ul className="max-h-72 overflow-auto rounded-md border">
-              {sorted.map((c, i) => (
-                <li key={c.id} className="flex items-center gap-2 border-b px-2 py-1 last:border-b-0">
-                  <Checkbox id={`col-${c.id}`} checked={c.visible} onCheckedChange={v => c.toggle(!!v)} />
-                  <Label htmlFor={`col-${c.id}`} className="min-w-0 flex-1 truncate font-normal">{c.label}</Label>
-                  <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => move(c.id, -1)}><ArrowUp /></Button>
-                  <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} right`} disabled={i === sorted.length - 1} onClick={() => move(c.id, 1)}><ArrowDown /></Button>
-                </li>
-              ))}
-            </ul>
-          </FieldSet>}
-          <FieldSet>
-            <FieldLegend variant="label">Column presets</FieldLegend>
-            {presets.length > 0 && <ul className="rounded-md border">{presets.map(x => (
-              <li key={x.name} className="flex items-center gap-1 border-b px-2 py-1 last:border-b-0">
-                <button type="button" className="min-w-0 flex-1 truncate text-start text-sm hover:underline" onClick={() => { applyPreset(x.columns); ok(`Columns set to ${x.name}`); }}>{x.name}</button>
-                <span className="text-xs text-muted-foreground tabular-nums">{x.columns.length}</span>
-                <Button variant="ghost" size="icon-xs" aria-label={`Delete preset ${x.name}`} onClick={() => store(presets.filter(y => y.name !== x.name), `Preset ${x.name} deleted`)}><X /></Button>
+      <PopoverContent align="end" className="max-h-[min(80dvh,680px)] w-80 overflow-y-auto p-0">
+        {layouts.length > 1 && <Section title="Layout">
+          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${layouts.length}, minmax(0, 1fr))` }} role="group" aria-label="Layout">
+            {layouts.map(l => (
+              <button key={l.value} type="button" aria-pressed={layout === l.value} onClick={l.onSelect}
+                className={cn('flex min-w-0 flex-col items-center gap-1 rounded-md border px-1 py-1.5 text-xs outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 [&_svg]:size-4', layout === l.value && 'border-foreground/40 bg-muted font-medium')}>
+                {l.icon}<span className="w-full truncate text-center">{l.label}</span>
+              </button>
+            ))}
+          </div>
+        </Section>}
+        {sort && sort.columns.length > 0 && <Section title="Sort by">
+          <div className="flex gap-1.5">
+            <Select value={s?.id ?? ''} onValueChange={id => sort.onChange([{ id, desc: s?.desc ?? false }])}>
+              <SelectTrigger size="sm" className="min-w-0 flex-1" aria-label="Sort by"><SelectValue placeholder="Choose" /></SelectTrigger>
+              <SelectContent>{sort.columns.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <ToggleGroup type="single" variant="outline" size="sm" value={s ? (s.desc ? 'desc' : 'asc') : ''} onValueChange={v => v && s && sort.onChange([{ id: s.id, desc: v === 'desc' }])} aria-label="Direction">
+              <ToggleGroupItem value="asc" aria-label="Ascending"><ArrowUp /></ToggleGroupItem>
+              <ToggleGroupItem value="desc" aria-label="Descending"><ArrowDown /></ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        </Section>}
+        {density && setDensity && <Section title="Row height">
+          <ToggleGroup type="single" variant="outline" size="sm" value={density} onValueChange={v => v && setDensity(v as Density)} aria-label="Row height" className="grid w-full grid-cols-3">
+            {(['compact', 'comfortable', 'relaxed'] as Density[]).map(d => <ToggleGroupItem key={d} value={d} className="min-w-0 text-xs">{DENSITY_LABEL[d]}</ToggleGroupItem>)}
+          </ToggleGroup>
+        </Section>}
+        {sorted.length > 0 && <Section title="Show columns">
+          <ul className="max-h-64 overflow-auto rounded-md border">
+            {sorted.map((c, i) => (
+              <li key={c.id} className="flex items-center gap-2 border-b px-2 py-0.5 last:border-b-0">
+                <Checkbox id={`col-${c.id}`} checked={c.visible} onCheckedChange={v => c.toggle(!!v)} />
+                <Label htmlFor={`col-${c.id}`} className="min-w-0 flex-1 truncate py-1 text-xs font-normal">{c.label}</Label>
+                <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} left`} disabled={i === 0} onClick={() => move(c.id, -1)}><ArrowUp /></Button>
+                <Button variant="ghost" size="icon-xs" aria-label={`Move ${c.label} right`} disabled={i === sorted.length - 1} onClick={() => move(c.id, 1)}><ArrowDown /></Button>
               </li>
-            ))}</ul>}
-            <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); saveCurrent(); }}>
-              <Input aria-label="Preset name" placeholder="Name these columns" maxLength={40} value={name} onChange={e => setName(e.target.value)} className="h-8" />
-              <Button type="submit" variant="outline" size="sm" disabled={!name.trim()}>Save</Button>
-            </form>
-            <FieldDescription>Saved to your account, so they follow you to other devices.</FieldDescription>
-          </FieldSet>
-          <Button variant="ghost" size="sm" onClick={reset}>Reset to default</Button>
-        </div>
+            ))}
+          </ul>
+        </Section>}
+        {applyPreset && sorted.length > 0 && <Section title="Column sets">
+          {presets.length > 0 && <ul className="rounded-md border">{presets.map(x => (
+            <li key={x.name} className="flex items-center gap-1 border-b px-2 py-0.5 last:border-b-0">
+              <button type="button" className="min-w-0 flex-1 truncate py-1 text-start text-xs hover:underline" onClick={() => { applyPreset(x.columns); ok(`Columns set to ${x.name}`); }}>{x.name}</button>
+              <span className="text-xs text-muted-foreground tabular-nums">{x.columns.length}</span>
+              <Button variant="ghost" size="icon-xs" aria-label={`Delete preset ${x.name}`} onClick={() => store(presets.filter(y => y.name !== x.name), `Preset ${x.name} deleted`)}><X /></Button>
+            </li>
+          ))}</ul>}
+          <form className="flex gap-1.5" onSubmit={e => { e.preventDefault(); saveCurrent(); }}>
+            <Input aria-label="Name for these columns" placeholder="Name these columns" maxLength={40} value={name} onChange={e => setName(e.target.value)} className="h-8" />
+            <Button type="submit" variant="outline" size="sm" disabled={!name.trim()}>Save</Button>
+          </form>
+        </Section>}
+        {(useAsDefault || reset) && <div className="flex gap-2 px-3 py-2.5">
+          {useAsDefault && <Button variant="outline" size="sm" className="flex-1" onClick={useAsDefault}>Use as defaults</Button>}
+          {reset && <Button variant="ghost" size="sm" className="flex-1" onClick={reset}>Reset</Button>}
+        </div>}
       </PopoverContent>
     </Popover>
   );
 }
 
-/** One line above the list: how much is shown, how it is sorted, and what narrows it. */
+/** The status bar: how many there are, how many are loaded, the sort, and what narrows the list. */
 function summary(shown: number, total: number, noun: [string, string], sort: SortingState | undefined, table: any, filters: number, search?: string) {
-  const parts = [`${num(total)} ${total === 1 ? noun[0] : noun[1]}${shown < total ? `, ${num(shown)} loaded` : ''}`];
+  const parts = [`${num(total)} ${total === 1 ? noun[0] : noun[1]}${shown < total ? ` · ${num(shown)} loaded` : ''}`];
   const s = sort?.[0];
-  if (s) { const c = table.getColumn(s.id); const label = c ? String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : s.id)) : s.id; parts.push(`sorted by ${label.toLowerCase()} (${s.desc ? 'descending' : 'ascending'})`); }
-  if (search) parts.push(`matching “${search}”`);
-  if (filters) parts.push(`${filters} ${filters === 1 ? 'filter' : 'filters'} applied`);
-  return parts.join(', ');
+  if (s) { const c = table.getColumn(s.id); parts.push(`Sorted by ${(c ? colLabel(c) : s.id).toLowerCase()}, ${s.desc ? 'descending' : 'ascending'}`); }
+  if (search) parts.push(`Matching “${search}”`);
+  if (filters) parts.push(`${filters} ${filters === 1 ? 'filter' : 'filters'}`);
+  return parts.join(' · ');
 }
 
 /** Choose the rows and fields, the format, and confirm internal use; the export is logged with its filters (Account, Exports). */
@@ -664,7 +712,7 @@ export function Clamp({ children, className, lines = 2 }: { children: ReactNode;
   const body = <span ref={ref} onMouseEnter={() => { const el = ref.current; if (el) setCut(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); }}
     className={cn(lines === 1 ? 'line-clamp-1' : 'line-clamp-2', 'break-words', className)}>{children}</span>;
   if (!cut) return body;
-  return <Tooltip><TooltipTrigger asChild>{body}</TooltipTrigger><TooltipContent className="max-w-sm whitespace-pre-line">{children}</TooltipContent></Tooltip>;
+  return <Tooltip><TooltipTrigger asChild>{body}</TooltipTrigger><TooltipContent arrow={false} sideOffset={4} collisionPadding={8} className="max-w-sm border bg-popover text-sm break-words whitespace-pre-line text-popover-foreground shadow-md [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:rounded-none [&_[data-slot=badge]]:border-0 [&_[data-slot=badge]]:bg-transparent [&_[data-slot=badge]]:p-0 [&_[data-slot=badge]]:text-sm [&_[data-slot=badge]]:whitespace-normal">{children}</TooltipContent></Tooltip>;
 }
 
 /** Endless lists outside a table: loads the next page as this marker scrolls into view. */

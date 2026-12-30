@@ -74,7 +74,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
   const visible = tabs.filter(t => !t.hidden && (t.key !== 'people' || v.directory_on) && (t.key !== 'chat' || v.chat_on));
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle>Look</CardTitle><CardDescription>How the public event page looks. Preview shows the result before you share it.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Look</CardTitle></CardHeader>
         <CardContent><FieldGroup>
           <FieldSet><FieldLegend variant="label">Theme</FieldLegend>
             <RadioGroup value={v.theme} onValueChange={t => set({ theme: t })} disabled={off} className="grid gap-2 sm:grid-cols-3">
@@ -88,7 +88,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
             <FieldContent><FieldLabel htmlFor="ap-spk">Show the Speakers tab</FieldLabel><FieldDescription>Switch off while the line-up is not final.</FieldDescription></FieldContent></Field>
         </FieldGroup></CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Attendee features</CardTitle><CardDescription>For registered attendees only. Both are off until you switch them on.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Attendee features</CardTitle></CardHeader>
         <CardContent><FieldGroup>
           <Field orientation="horizontal"><Switch id="ap-dir" disabled={off} checked={!!v.directory_on} onCheckedChange={c => set({ directory_on: c ? 1 : 0 })} />
             <FieldContent><FieldLabel htmlFor="ap-dir">Attendee list</FieldLabel><FieldDescription>Attendees can add a profile and choose to be listed. Nobody is listed unless they opt in, and emails are never shown.</FieldDescription></FieldContent></Field>
@@ -96,7 +96,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
             <FieldContent><FieldLabel htmlFor="ap-chat">Attendee chat</FieldLabel><FieldDescription>One shared conversation for attendees and the event's team. The team can remove messages.</FieldDescription></FieldContent></Field>
         </FieldGroup></CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Tabs</CardTitle><CardDescription>Order the tabs and hide the ones you do not need. A tab with nothing in it stays hidden on the public page.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Tabs</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ul className="flex flex-col divide-y rounded-md border">{tabs.map((t, i) => (
             <li key={t.key} className="flex items-center gap-2 px-3 py-1.5">
@@ -112,7 +112,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
               <SelectContent>{visible.map(t => <SelectItem key={t.key} value={t.key}>{label(t.key)}</SelectItem>)}</SelectContent></Select></Field>
         </CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Custom pages</CardTitle><CardDescription>Up to three extra tabs, such as Travel, FAQ or Code of conduct.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Custom pages</CardTitle></CardHeader>
         <CardContent>{pages.length ? <ul className="flex flex-col divide-y rounded-md border">{pages.map(p => (
           <li key={p.id} className="flex items-center gap-2 px-3 py-1.5"><span className="me-auto">{p.title}</span>
             <Button variant="ghost" size="sm" disabled={off} onClick={() => setEditing(p)}><Pencil /> Edit</Button>
@@ -120,7 +120,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
         ))}</ul> : <p className="text-muted-foreground">No custom pages yet.</p>}</CardContent>
         <CardFooter><Button variant="outline" disabled={off || pages.length >= 3} onClick={() => setEditing({})}><Plus /> Add page</Button></CardFooter></Card>
 
-      <Card><CardHeader><CardTitle>Custom CSS</CardTitle><CardDescription>Applies to this event's page only. Imports, external links and scripts are removed when you save.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Custom CSS</CardTitle></CardHeader>
         <CardContent><Textarea aria-label="Custom CSS" rows={8} spellCheck={false} className="font-mono text-xs" disabled={off} maxLength={20000} value={v.custom_css} onChange={x => set({ custom_css: x.target.value })}
           placeholder={'h1 { letter-spacing: -0.02em; }\n[role="tablist"] { background: transparent; }'} /></CardContent></Card>
 
@@ -177,7 +177,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
   return (
     <div className="flex flex-col gap-6">
       {e.status === 'draft' && <p className="text-muted-foreground">The widget and links work once registrations open. You can prepare them now.</p>}
-      <Card><CardHeader><CardTitle>Embed on another site</CardTitle><CardDescription>Paste this into any web page. Sales through it are recorded under the source "widget".</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Embed on another site</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ToggleGroup type="single" variant="outline" value={style} onValueChange={x => x && setStyle(x as 'card' | 'button')} aria-label="Widget style">
             <ToggleGroupItem value="card">Event card</ToggleGroupItem><ToggleGroupItem value="button">Register button</ToggleGroupItem></ToggleGroup>
@@ -186,7 +186,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
             <iframe src={src} title="Widget preview" width={style === 'button' ? 180 : 360} height={style === 'button' ? 60 : 150} className="max-w-full border-0" /></div>
         </CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Affiliates</CardTitle><CardDescription>Give each partner their own link. Orders placed through it are credited to them.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Affiliates</CardTitle></CardHeader>
         <CardContent>{!d ? null : !d.affiliates.length ? <p className="text-muted-foreground">No affiliates yet.</p> : (
           <Table><TableHeader><TableRow><TableHead>Affiliate</TableHead><TableHead>Link</TableHead><TableHead className="text-right">Visits</TableHead><TableHead className="text-right">Orders</TableHead>
             <TableHead className="text-right">Tickets</TableHead><TableHead className="text-right">Sales</TableHead><TableHead /></TableRow></TableHeader>
@@ -200,7 +200,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
         <CardFooter className="gap-2">{admin && <Button variant="outline" onClick={() => setAdding(true)}><Plus /> Add affiliate</Button>}
           {!!d?.affiliates.length && <Button variant="ghost" onClick={exportCsv}><Download /> Export</Button>}</CardFooter></Card>
 
-      <Card><CardHeader><CardTitle>Where sales came from</CardTitle><CardDescription>Completed orders by source, from utm_source on the link. Complimentary tickets are left out.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Where sales came from</CardTitle></CardHeader>
         <CardContent>{!d ? null : !d.sources.length ? <p className="text-muted-foreground">No completed orders yet.</p> : (
           <Table><TableHeader><TableRow><TableHead>Source</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Sales</TableHead></TableRow></TableHeader>
             <TableBody>{d.sources.map(s => <TableRow key={s.source}><TableCell>{s.source}</TableCell><TableCell className="text-right tabular-nums">{num(s.orders)}</TableCell><TableCell className="text-right tabular-nums">{inr(s.sales)}</TableCell></TableRow>)}</TableBody></Table>)}</CardContent>
@@ -275,7 +275,7 @@ export function EventTeam({ e, onSaved }: { e: StudioEvent; onSaved: () => void 
   const manage = !!d?.can_manage;
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle>Event admins</CardTitle><CardDescription>They can change this event, sell tickets and run the day. Site admins can always manage every event.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Event admins</CardTitle></CardHeader>
         <CardContent>{d && <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Last sign-in</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{d.admins.map(a => (
             <TableRow key={a.id}><TableCell>{a.name}{a.creator && <Badge variant="outline" className="ms-2 font-normal">Creator</Badge>}</TableCell><TableCell>{a.email}</TableCell>
@@ -286,7 +286,7 @@ export function EventTeam({ e, onSaved }: { e: StudioEvent; onSaved: () => void 
           <Input type="email" aria-label="Colleague's email" placeholder="Colleague's work email" value={email} onChange={x => setEmail(x.target.value)} required />
           <Button type="submit" variant="outline"><Plus /> Add admin</Button></form></CardFooter>}</Card>
 
-      {manage && <Card><CardHeader><CardTitle>Team tags</CardTitle><CardDescription>Private labels for the team, such as flagship or Q3 budget. Only admins of this event and site admins see them.</CardDescription></CardHeader>
+      {manage && <Card><CardHeader><CardTitle>Team tags</CardTitle></CardHeader>
         <CardContent><Input aria-label="Tags" maxLength={800} value={tags} onChange={x => setTags(x.target.value)} placeholder="flagship, partner-led" /></CardContent>
         <CardFooter><Button variant="outline" onClick={() => patch(`/api/events/${e.id}`, { tags }).then(onSaved).then(() => ok('Tags saved')).catch(fail)}>Save tags</Button></CardFooter></Card>}
       {confirmDialog}
@@ -308,7 +308,7 @@ export function EventCredits({ e, admin, onSaved }: { e: StudioEvent; admin: boo
   const off = !admin;
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle>Credit rule</CardTitle><CardDescription>Credits come from check-in, so they need no manual entry. Leave the name empty to switch credits off.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Credit rule</CardTitle></CardHeader>
         <CardContent><FieldGroup>
           <Field className="max-w-xs"><FieldLabel htmlFor="cr-l">Name of the credit</FieldLabel><Input id="cr-l" maxLength={40} disabled={off} value={v.credit_label} onChange={x => setV({ ...v, credit_label: x.target.value })} placeholder="CPD hours" /></Field>
           <FieldSet><FieldLegend variant="label">How credits are earned</FieldLegend>

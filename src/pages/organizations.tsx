@@ -125,7 +125,7 @@ export default function Organizations() {
   return (
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
-      <PageHeader title="Organizations" description="Startups, corporates and other organisations Nasscom works with. Each appears once; its people and engagements hang off it."
+      <PageHeader title="Organizations"
         actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></div>} />
       <AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>

@@ -2,7 +2,7 @@ import { isAdmin, isStaff, requireSpace, requireStaff, User, visibleSpaceIds } f
 import { itemWithSpace, linkStatements, loadFields, loadStages, notify } from './api';
 import { fill, notifyUsers } from './comms';
 import { cleanData } from './fields';
-import { mailConfigured } from './mail';
+import { mailConfigured, outboundMail } from './mail';
 import { decCursor, encCursor, like, on, pageSize, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, randomToken, uid } from './util';
 
@@ -15,7 +15,7 @@ import { audit, body, EMAIL_RE, Env, HttpError, json, now, randomToken, uid } fr
 export const STATUSES = ['active', 'rejected', 'withdrawn', 'onboarded', 'graduated', 'dropped', 'closed'] as const;
 /** Startup pipelines (role cohort) use these instead of the application statuses. */
 export const STARTUP_STATUSES = ['active', 'graduated', 'dropped', 'closed'] as const;
-export const MAIL_KINDS = ['promotion', 'rejection', 'withdraw', 'edit_access', 'submission'] as const;
+export const MAIL_KINDS = ['promotion', 'rejection', 'withdraw', 'edit_access', 'submission', 'onboarding'] as const;
 type MailKind = typeof MAIL_KINDS[number];
 const DAY = 86_400_000;
 
@@ -42,7 +42,8 @@ export async function roundMail(env: Env, user: User | null, space: any, stageId
   const people = await applicants(env, space, ids);
   await notifyUsers(env, people.map(p => p.applicant_id), { kind: 'application', title: fill(m.subject, { title: space.name }, false), body: `${space.name}, ${stage.name}`, link: '/portal' });
   const list = people.filter((p, i, a) => EMAIL_RE.test(p.email) && a.findIndex(x => x.email === p.email) === i);
-  if (!mailConfigured(env) || !list.length) return 0;
+  // Email leaves only when the sender is connected and outgoing email is switched on; the in-app notice above always goes.
+  if (!mailConfigured(env) || !outboundMail(env) || !list.length) return 0;
   const id = uid(), t = now();
   const rows = list.map(p => ({ email: p.email, name: p.name, vars: JSON.stringify(p.vars), token: randomToken(18) }));
   await env.DB.batch([
@@ -54,7 +55,7 @@ export async function roundMail(env: Env, user: User | null, space: any, stageId
   ]);
   return rows.length;
 }
-export const KIND_LABEL: Record<MailKind, string> = { promotion: 'Promotion', rejection: 'Rejection', withdraw: 'Withdrawal', edit_access: 'Edit access', submission: 'Submission' };
+export const KIND_LABEL: Record<MailKind, string> = { promotion: 'Promotion', rejection: 'Rejection', withdraw: 'Withdrawal', edit_access: 'Edit access', submission: 'Submission', onboarding: 'Onboarding' };
 
 /** The round an application form drops new submissions into: the first round with "Add application" on, else the first round. */
 export async function entryStage(env: Env, spaceId: string) {
@@ -62,10 +63,46 @@ export async function entryStage(env: Env, spaceId: string) {
   return stages.find(s => s.settings?.add) ?? stages[0];
 }
 
-/** After a submission: the entry round's submission mail. */
+/**
+ * Whether this person may apply now (SRS 5.2, quick settings), checked before an application is created. The campaign
+ * must be accepting applications and the entry round's dates must be open. Without "Allow multiple applications" a
+ * person applies once; with a reapplication waiting period they may apply again that many days after a rejection or
+ * withdrawal (or, with multiple applications, after their last application). Returns the entry round.
+ */
+export async function admission(env: Env, space: any, applicantId: string) {
+  if (space.role === 'campaign' && !parse(space.settings).open) throw new HttpError(403, 'Applications for this campaign are closed');
+  const stage = await entryStage(env, space.id), st = stage?.settings ?? {};
+  const today = new Date().toISOString().slice(0, 10);
+  if (st.opens && today < st.opens) throw new HttpError(403, `Applications open on ${st.opens}`);
+  if (st.closes && !st.noEnd && today > st.closes) throw new HttpError(403, 'Applications have closed');
+  const prev = await env.DB.prepare('SELECT status, created_at, updated_at FROM items WHERE space_id = ? AND applicant_id = ? ORDER BY created_at DESC LIMIT 1').bind(space.id, applicantId).first<any>();
+  if (prev) {
+    const wait = Math.max(0, Math.floor(Number(st.reapplyDays) || 0));
+    if (st.multiApply) {
+      if (wait && now() - prev.created_at < wait * DAY) throw new HttpError(409, `You can apply again ${wait} days after your last application`);
+    } else {
+      const ended = prev.status === 'rejected' || prev.status === 'withdrawn';
+      if (!wait || !ended) throw new HttpError(409, 'You have already applied');
+      if (now() - prev.updated_at < wait * DAY) throw new HttpError(409, `You can apply again ${wait} days after your last application closed`);
+    }
+  }
+  return stage;
+}
+
+/** After a submission: the entry round's submission mail, then Auto move on to the next round if the round asks for it. */
 export async function onSubmitted(env: Env, user: User | null, spaceId: string, itemId: string, stageId: string | null) {
   const space = await env.DB.prepare('SELECT * FROM spaces WHERE id = ?').bind(spaceId).first<any>();
-  if (space) await roundMail(env, user, space, stageId, 'submission', [itemId]);
+  if (!space) return;
+  await roundMail(env, user, space, stageId, 'submission', [itemId]);
+  const stages = ordered(await loadStages(env, spaceId)), i = stages.findIndex(s => s.id === stageId);
+  const next = i >= 0 && stages[i].settings?.autoMove ? stages[i + 1] : null;
+  if (next) {
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE items SET stage_id = ?, updated_at = ? WHERE id = ?').bind(next.id, t, itemId),
+      env.DB.prepare('INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)').bind(itemId, null, t, 'stage', JSON.stringify(stages[i].name), JSON.stringify(next.name)),
+    ]);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- round quick settings
@@ -80,6 +117,16 @@ on('PATCH', '/api/stages/:id/settings', async ({ env, req, user, params: [id] })
   const next = { ...cur };
   if ('add' in b) next.add = !!b.add;
   if ('autoPromote' in b) next.autoPromote = !!b.autoPromote;
+  if ('autoMove' in b) next.autoMove = !!b.autoMove;
+  if ('multiApply' in b) next.multiApply = !!b.multiApply;
+  if ('noEnd' in b) next.noEnd = !!b.noEnd;
+  if ('reapplyDays' in b) next.reapplyDays = Math.min(3650, Math.max(0, Math.floor(Number(b.reapplyDays) || 0)));
+  for (const k of ['opens', 'closes'] as const) if (k in b) {
+    const v = str(b[k], 10);
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) throw new HttpError(400, 'Use a date such as 2027-01-31');
+    next[k] = v || undefined;
+  }
+  if (next.opens && next.closes && next.closes < next.opens) throw new HttpError(400, 'The end date is before the start date');
   if (b.mails && typeof b.mails === 'object') {
     next.mails = { ...(cur.mails || {}) };
     for (const k of MAIL_KINDS) if (k in b.mails) next.mails[k] = cleanMail(b.mails[k]);
@@ -196,6 +243,8 @@ async function onboard(env: Env, user: User, from: any, items: any[], targetId: 
     );
   }
   if (stmts.length) await env.DB.batch(stmts);
+  // The onboarding mail of each application's round, where switched on.
+  for (const sid of [...new Set(list.map(i => i.stage_id as string | null))]) await roundMail(env, user, from, sid, 'onboarding', list.filter(i => i.stage_id === sid).map(i => i.id));
   await notify(env, to.id, { t: 'space' });
   return { changed: list.length, skipped: items.length - list.length, target: to.name };
 }
@@ -418,21 +467,28 @@ on('PATCH', '/api/portal/items/:id', async ({ env, req, user, params: [id] }) =>
 
 // ---------------------------------------------------------------------------------------------- pipelines list, favourites, analytics
 
-/** Change pipeline (SRS 5.2): search, open or closed, favourites first. */
+/** Pipeline picker (SRS 5.2): every pipeline the person can see, campaigns, startup pipelines and program trackers,
+ *  searchable, by kind and by status, favourites first. A campaign is active while it accepts applications;
+ *  any other pipeline is active unless marked inactive in its settings. */
 on('GET', '/api/pipelines', async ({ env, req, user }) => {
   requireStaff(user);
-  const p = new URL(req.url).searchParams, q = str(p.get('q'), 80), status = p.get('status');
+  const p = new URL(req.url).searchParams, q = str(p.get('q'), 80), kind = p.get('kind') ?? 'campaign';
+  const status = ({ open: 'active', closed: 'inactive' } as Record<string, string>)[p.get('status') ?? ''] ?? p.get('status');
   const ids = await visibleSpaceIds(env, user);
-  const where = ["s.role = 'campaign'", 's.archived = 0', 's.id IN (SELECT value FROM json_each(?))'], args: unknown[] = [JSON.stringify(ids)];
-  if (q) { where.push("(s.name LIKE ? ESCAPE '\\' OR pr.short LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
-  if (status === 'open') where.push("json_extract(s.settings,'$.open') = 1");
-  if (status === 'closed') where.push("COALESCE(json_extract(s.settings,'$.open'),0) != 1");
+  const active = "CASE WHEN s.role = 'campaign' THEN COALESCE(json_extract(s.settings,'$.open'),0) = 1 ELSE COALESCE(json_extract(s.settings,'$.inactive'),0) != 1 END";
+  const where = ['s.archived = 0', 's.id IN (SELECT value FROM json_each(?))'], args: unknown[] = [JSON.stringify(ids)];
+  if (kind === 'campaign') where.push("s.role = 'campaign'");
+  else if (kind === 'cohort') where.push("s.role = 'cohort'");
+  else if (kind === 'tracker') where.push("s.role NOT IN ('campaign','cohort') AND s.program_id IS NOT NULL");
+  else where.push("(s.role IN ('campaign','cohort') OR s.program_id IS NOT NULL)");
+  if (q) { where.push("(s.name LIKE ? ESCAPE '\\' OR pr.short LIKE ? ESCAPE '\\' OR pr.name LIKE ? ESCAPE '\\')"); args.push(like(q), like(q), like(q)); }
+  if (status === 'active') where.push(`(${active})`);
+  if (status === 'inactive') where.push(`NOT (${active})`);
   if (p.get('fav') === '1') where.push('f.user_id IS NOT NULL');
-  const { results } = await env.DB.prepare(`SELECT s.id, s.name, s.program_id, pr.short AS program, COALESCE(json_extract(s.settings,'$.open'),0) AS open, f.user_id IS NOT NULL AS favourite,
-    (SELECT COUNT(*) FROM items i WHERE i.space_id = s.id AND i.archived = 0) AS total,
-    (SELECT COUNT(*) FROM items i WHERE i.space_id = s.id AND i.archived = 0 AND i.status = 'active') AS active
+  const { results } = await env.DB.prepare(`SELECT s.id, s.name, s.role, s.program_id, pr.short AS program, (${active}) AS active, COALESCE(json_extract(s.settings,'$.open'),0) AS open,
+    f.user_id IS NOT NULL AS favourite, (SELECT COUNT(*) FROM items i WHERE i.space_id = s.id AND i.archived = 0) AS total
     FROM spaces s LEFT JOIN programs pr ON pr.id = s.program_id LEFT JOIN favourites f ON f.space_id = s.id AND f.user_id = ?
-    WHERE ${where.join(' AND ')} ORDER BY favourite DESC, s.created_at DESC LIMIT 200`).bind(user.id, ...args).all();
+    WHERE ${where.join(' AND ')} ORDER BY favourite DESC, s.created_at DESC LIMIT 500`).bind(user.id, ...args).all();
   return json({ rows: results });
 });
 

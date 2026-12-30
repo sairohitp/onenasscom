@@ -61,21 +61,15 @@ export default function Home() {
   };
 
   const overdue = (d?.tasks ?? []).filter(t => isOverdue(t.due_date)).length + (d?.due ?? []).filter(t => isOverdue(t.due_date)).length;
-  const stats: [string, string, string][] = d ? [
-    ['Open tasks', num(d.tasks.length), 'Assigned to you'],
-    ['Overdue', num(overdue), overdue ? 'Tasks and follow-ups past their date' : 'Nothing late'],
-    ['Follow-ups', num(d.due.length), 'Due within a week'],
-    ['Events', num(d.events.length), 'Coming up'],
+  const stats: [string, string][] = d ? [
+    ['Open tasks', num(d.tasks.length)], ['Overdue', num(overdue)], ['Follow-ups this week', num(d.due.length)], ['Upcoming events', num(d.events.length)],
   ] : [];
   const Due = ({ v }: { v: string | null }) => v ? <Badge variant={isOverdue(v) ? 'destructive' : 'outline'} className="font-normal tabular-nums">{isOverdue(v) ? 'Overdue, ' : ''}{date(v, true)}</Badge> : null;
 
   return (
     <Page>
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, {me.name.split(' ')[0]}</h1>
-          <p className="text-sm text-muted-foreground">Your tasks and follow-ups, then what the team is doing.</p>
-        </div>
+        <h1 className="text-lg font-semibold tracking-tight">{h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'}, {me.name.split(' ')[0]}</h1>
 
       </div>
 
@@ -90,16 +84,15 @@ export default function Home() {
       <PinnedReports />
 
       {err ? <LoadError message={err} retry={load} /> : <>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {!d ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24" />) : stats.map(([k, v, sub]) => (
-            <Card key={k} className="gap-1 py-4"><CardHeader className="px-4"><CardDescription>{k}</CardDescription><CardTitle className="text-2xl tabular-nums">{v}</CardTitle></CardHeader>
-              <CardContent className="px-4 text-xs text-muted-foreground">{sub}</CardContent></Card>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {!d ? Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-16" />) : stats.map(([k, v]) => (
+            <Card key={k} className="gap-0.5 py-3"><CardHeader className="px-4"><CardDescription>{k}</CardDescription><CardTitle className="text-2xl tabular-nums">{v}</CardTitle></CardHeader></Card>
           ))}
         </div>
 
         {acts && actionCount > 0 && (
           <Card>
-            <CardHeader><CardTitle>Actions required</CardTitle><CardDescription>Scores you owe, requests waiting, tasks assigned to you and meetings this week.</CardDescription></CardHeader>
+            <CardHeader><CardTitle>Actions required</CardTitle></CardHeader>
             <CardContent className="grid gap-6 md:grid-cols-2">
               {acts.evaluations.length > 0 && <section aria-labelledby="ar-ev" className="flex flex-col gap-1">
                 <h3 id="ar-ev" className="text-sm font-medium">Pending evaluations <span className="tabular-nums text-muted-foreground">{acts.evaluations.length}</span></h3>
@@ -116,15 +109,15 @@ export default function Home() {
                 <ul className="flex flex-col">{acts.meetings.map(m => <li key={m.id}><a href={appLink(m)} onClick={x => linkClick(x as any, appLink(m))} className="flex gap-2 rounded px-1 py-1 text-sm hover:bg-muted/50">
                   <span className="min-w-0 flex-1 truncate">{m.title} with {m.item_title}</span><span className="shrink-0 text-xs tabular-nums text-muted-foreground">{dateTime(m.starts_at)}</span></a></li>)}</ul>
               </section>}
-              {acts.requests > 0 && <p className="text-sm"><span className="font-medium tabular-nums">{plural(acts.requests, 'edit request')}</span> from applicants waiting. Open a pipeline's Edit requests tab to decide.</p>}
+              {acts.requests > 0 && <p className="text-sm"><span className="font-medium tabular-nums">{plural(acts.requests, 'edit request')}</span> from applicants waiting</p>}
             </CardContent>
           </Card>
         )}
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
-            <CardHeader><CardTitle>My tasks</CardTitle><CardDescription>Tick a task to mark it done.</CardDescription></CardHeader>
-            <CardContent>{!d ? <Skeleton className="h-32" /> : !d.tasks.length ? <p className="text-sm text-muted-foreground">No open tasks assigned to you. Add one above.</p> : (
+            <CardHeader><CardTitle>My tasks</CardTitle></CardHeader>
+            <CardContent>{!d ? <Skeleton className="h-32" /> : !d.tasks.length ? <p className="text-sm text-muted-foreground">No open tasks</p> : (
               <ItemGroup className="gap-1">{d.tasks.map(r => (
                 <Item key={r.id} size="sm" className="px-2">
                   <Checkbox aria-label={`Mark ${r.title} done`} onCheckedChange={v => v && done(r)} />
@@ -136,8 +129,8 @@ export default function Home() {
             )}</CardContent>
           </Card>
           <Card>
-            <CardHeader><CardTitle>My follow-ups this week</CardTitle><CardDescription>Records you own with a follow-up date.</CardDescription></CardHeader>
-            <CardContent>{!d ? <Skeleton className="h-32" /> : !d.due.length ? <p className="text-sm text-muted-foreground">Nothing due. Set a follow-up date on a record you own and it shows here.</p> : (
+            <CardHeader><CardTitle>My follow-ups this week</CardTitle></CardHeader>
+            <CardContent>{!d ? <Skeleton className="h-32" /> : !d.due.length ? <p className="text-sm text-muted-foreground">Nothing due</p> : (
               <ItemGroup className="gap-1">{d.due.map(r => (
                 <Item key={r.id} size="sm" className="px-2" asChild><a href={link(r)} onClick={e => linkClick(e as any, link(r))}>
                   <ItemContent className="min-w-0"><ItemTitle className="w-full truncate">{r.title}</ItemTitle><ItemDescription>{[space(r.space_id)?.name, program(r.space_id)?.short].filter(Boolean).join(', ')}</ItemDescription></ItemContent>
@@ -169,7 +162,7 @@ export default function Home() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Team activity</CardTitle><CardDescription>Changes in the last two weeks.</CardDescription>
+          <CardHeader><CardTitle>Team activity</CardTitle>
             <CardAction><ToggleGroup type="single" variant="outline" size="sm" value={chip} onValueChange={v => v && setChip(v)} aria-label="Show" className="flex-wrap">
               {CHIPS.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}</ToggleGroup></CardAction></CardHeader>
           <CardContent>{!d ? <Skeleton className="h-32" /> : !d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).length ? <p className="text-sm text-muted-foreground">Nothing of this kind in the last two weeks.</p> : (

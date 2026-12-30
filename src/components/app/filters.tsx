@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Check, CirclePlus, ListFilter, Search, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { setQuery } from '@/lib/router';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
@@ -160,5 +162,129 @@ export function FilterPanel({ groups, values, match, onApply, count, noun }: {
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  );
+}
+
+// ------------------------------------------------------------------------------------------- filter builder
+
+/**
+ * A field the reader can filter on. `param` is the address parameter (f.<key> for record fields, which also take an
+ * operator in fo.<key>); `on` is the value an on/off filter sets, such as archived=1.
+ */
+export type FilterField = { param: string; label: string; kind: 'choice' | 'text' | 'number' | 'date' | 'bool'; options?: Option[]; on?: string; group?: string };
+type Op = 'is' | 'not' | 'contains' | 'gte' | 'lte' | 'empty' | 'notempty';
+const OPS: Record<FilterField['kind'], Op[]> = { choice: ['is', 'not', 'empty', 'notempty'], text: ['contains', 'empty', 'notempty'], number: ['gte', 'lte', 'empty', 'notempty'], date: ['gte', 'lte', 'empty', 'notempty'], bool: [] };
+const OP_LABEL: Record<Op, string> = { is: 'is any of', not: 'is none of', contains: 'contains', gte: 'at least', lte: 'at most', empty: 'is empty', notempty: 'is not empty' };
+const opParam = (f: FilterField) => f.param.startsWith('f.') ? `fo.${f.param.slice(2)}` : null;
+const readOp = (f: FilterField, q: URLSearchParams): Op => { const o = opParam(f); return ((o && q.get(o)) as Op) || (f.kind === 'text' ? 'contains' : f.kind === 'number' || f.kind === 'date' ? 'gte' : 'is'); };
+const isOn = (f: FilterField, q: URLSearchParams) => f.kind === 'bool' ? q.get(f.param) === (f.on ?? '1') : q.getAll(f.param).length > 0 || ['empty', 'notempty'].includes(readOp(f, q));
+
+function chipText(f: FilterField, q: URLSearchParams) {
+  if (f.kind === 'bool') return f.label;
+  const op = readOp(f, q), vals = q.getAll(f.param);
+  if (op === 'empty' || op === 'notempty') return `${f.label} ${OP_LABEL[op]}`;
+  const names = vals.map(v => f.options?.find(o => o.value === v)?.label ?? v);
+  const shown = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+  return op === 'is' ? `${f.label}: ${shown}` : op === 'not' ? `${f.label} not ${shown}` : op === 'contains' ? `${f.label} contains “${shown}”` : `${f.label} ${op === 'gte' ? '≥' : '≤'} ${shown}`;
+}
+
+/** Edits one field's filter: an operator, then the values that operator needs. */
+function FilterEditor({ f, q, onDone }: { f: FilterField; q: URLSearchParams; onDone: () => void }) {
+  const [op, setOp] = useState<Op>(readOp(f, q));
+  const [vals, setVals] = useState<string[]>(q.getAll(f.param));
+  const [find, setFind] = useState('');
+  const apply = (o = op, v = vals) => {
+    const p = opParam(f), needs = o !== 'empty' && o !== 'notempty';
+    setQuery({ [f.param]: needs ? v.filter(Boolean) : null, ...(p ? { [p]: o === 'is' || (!needs ? false : !v.length) ? null : o } : {}) });
+    onDone();
+  };
+  const ops = OPS[f.kind];
+  const lf = find.trim().toLowerCase();
+  const opts = (f.options ?? []).filter(o => !lf || o.label.toLowerCase().includes(lf));
+  const needs = op !== 'empty' && op !== 'notempty';
+  return (
+    <div className="flex w-72 flex-col gap-2 p-2">
+      <p className="px-1 text-sm font-medium">{f.label}</p>
+      {ops.length > 1 && opParam(f) && (
+        <div className="grid grid-cols-2 gap-1">
+          {ops.map(o => <Button key={o} type="button" size="xs" variant={op === o ? 'secondary' : 'ghost'} className="justify-start" aria-pressed={op === o} onClick={() => setOp(o)}>{OP_LABEL[o]}</Button>)}
+        </div>
+      )}
+      {needs && f.kind === 'choice' && <>
+        {(f.options?.length ?? 0) > 8 && <InputGroup className="h-8"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput autoFocus aria-label={`Find ${f.label}`} placeholder="Find" value={find} onChange={e => setFind(e.target.value)} /></InputGroup>}
+        <ul className="max-h-60 overflow-y-auto rounded-md border">
+          {opts.map(o => {
+            const id = `fb-${f.param}-${o.value}`;
+            return (
+              <li key={o.value}><label htmlFor={id} className="flex cursor-pointer items-center gap-2 px-2 py-1 text-sm hover:bg-muted">
+                <Checkbox id={id} checked={vals.includes(o.value)} onCheckedChange={v => setVals(s => v ? [...s, o.value] : s.filter(x => x !== o.value))} />
+                <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                {o.count != null && <span className="text-xs tabular-nums text-muted-foreground">{o.count.toLocaleString('en-IN')}</span>}
+              </label></li>
+            );
+          })}
+          {!opts.length && <li className="px-2 py-1.5 text-sm text-muted-foreground">No match</li>}
+        </ul>
+      </>}
+      {needs && f.kind !== 'choice' && f.kind !== 'bool' && (
+        <Input autoFocus aria-label={f.label} type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'} className="h-8"
+          value={vals[0] ?? ''} onChange={e => setVals([e.target.value])} onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
+      )}
+      <div className="flex justify-end gap-1">
+        {isOn(f, q) && <Button type="button" size="sm" variant="ghost" onClick={() => { setQuery({ [f.param]: null, ...(opParam(f) ? { [opParam(f)!]: null } : {}) }); onDone(); }}>Remove</Button>}
+        <Button type="button" size="sm" disabled={needs && !vals.filter(Boolean).length} onClick={() => apply()}>Apply</Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Filters over any combination of fields (docs/DESIGN.md 4.3): applied filters as chips that reopen their editor,
+ * and one "Add filter" button listing every field, searchable. Nothing is shown inline until it is chosen.
+ */
+export function FilterBuilder({ fields, query }: { fields: FilterField[]; query: URLSearchParams }) {
+  const [adding, setAdding] = useState(false);
+  const [picked, setPicked] = useState<FilterField | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const active = fields.filter(f => isOn(f, query));
+  const groups = [...new Set(fields.map(f => f.group ?? ''))];
+  const clearAll = () => setQuery(Object.fromEntries(active.flatMap(f => [[f.param, null], ...(opParam(f) ? [[opParam(f)!, null]] : [])])));
+  return (
+    <>
+      {active.map(f => f.kind === 'bool' ? (
+        <Badge key={f.param} variant="secondary" className="h-7 gap-1 rounded-md pe-1 font-normal">{f.label}
+          <button type="button" className="rounded-sm p-0.5 hover:bg-background" aria-label={`Remove filter ${f.label}`} onClick={() => setQuery({ [f.param]: null })}><X className="size-3" /></button></Badge>
+      ) : (
+        <Popover key={f.param} open={editing === f.param} onOpenChange={o => setEditing(o ? f.param : null)}>
+          <PopoverTrigger asChild>
+            <Button variant="secondary" size="sm" className="max-w-72 font-normal"><span className="truncate">{chipText(f, query)}</span></Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-auto p-0"><FilterEditor f={f} q={query} onDone={() => setEditing(null)} /></PopoverContent>
+        </Popover>
+      ))}
+      <Popover open={adding} onOpenChange={o => { setAdding(o); if (!o) setPicked(null); }}>
+        <PopoverTrigger asChild><Button variant="outline" size="sm" className="border-dashed"><ListFilter /> Add filter</Button></PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-0">
+          {picked ? <FilterEditor f={picked} q={query} onDone={() => { setAdding(false); setPicked(null); }} /> : (
+            <Command className="w-72">
+              <CommandInput placeholder="Filter by" />
+              <CommandList className="max-h-80">
+                <CommandEmpty>No field matches</CommandEmpty>
+                {groups.map((g, i) => (
+                  <CommandGroup key={g || i} heading={g || undefined}>
+                    {fields.filter(f => (f.group ?? '') === g && !isOn(f, query)).map(f => (
+                      <CommandItem key={f.param} value={`${f.label} ${f.param}`} onSelect={() => { if (f.kind === 'bool') { setQuery({ [f.param]: f.on ?? '1' }); setAdding(false); } else setPicked(f); }}>
+                        <span className="truncate">{f.label}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                ))}
+              </CommandList>
+            </Command>
+          )}
+        </PopoverContent>
+      </Popover>
+      {active.length > 1 && <Button variant="ghost" size="sm" onClick={clearAll}>Clear all</Button>}
+    </>
   );
 }

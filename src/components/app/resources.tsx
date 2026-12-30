@@ -37,7 +37,7 @@ export function Resources() {
   const remove = async (r: Resource) => { if (await confirm({ title: `Delete ${r.title}?`, action: 'Delete', destructive: true })) del(`/api/resources/${r.id}`).then(load).catch(fail); };
   return (
     <Page>
-      <PageHeader title="Resources" description="Guides, templates and links for the team and for founders. Founders see theirs in the portal."
+      <PageHeader title="Resources"
         actions={<Button onClick={() => setEditing({ audience: 'staff' })}><Plus /> Add resource</Button>} />
       <InputGroup className="max-w-sm"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label="Search resources" placeholder="Search resources" value={q} onChange={x => setQ(x.target.value)} /></InputGroup>
       {rows && !rows.length ? <Empty><EmptyHeader><EmptyTitle>No resources yet</EmptyTitle><EmptyDescription>Add a guide, template or useful link.</EmptyDescription></EmptyHeader></Empty> : rows && (

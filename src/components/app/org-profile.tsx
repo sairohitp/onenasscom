@@ -1151,7 +1151,7 @@ export function LandscapeTab(p: Omit<Ctx, 'staff'>) {
   const total = d.rows.length;
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle className="text-lg">Standing</CardTitle><CardDescription>Ranks within the competitor set. Competitors marked not relevant are left out.</CardDescription><CardAction><AddCompetitors ctx={ctx} onDone={done} /></CardAction></CardHeader><CardContent><Ranks standing={d.standing} /></CardContent></Card>
+      <Card><CardHeader><CardTitle className="text-lg">Standing</CardTitle><CardAction><AddCompetitors ctx={ctx} onDone={done} /></CardAction></CardHeader><CardContent><Ranks standing={d.standing} /></CardContent></Card>
       {total > 0 && <div className="grid gap-6 lg:grid-cols-2">
         <Card><CardHeader><CardTitle className="text-lg">Competitors by status</CardTitle></CardHeader><CardContent>
           <ul className="flex flex-col gap-2 text-sm">{Object.entries(d.distribution).map(([k, n]: any) => <li key={k} className="grid grid-cols-[7rem_1fr_3rem] items-center gap-2"><span>{STATUS[k]}</span><span className="h-2 rounded-sm bg-foreground" style={{ width: `${Math.max(4, 100 * n / total)}%` }} /><span className="text-right tabular-nums">{num(n)}</span></li>)}</ul>
@@ -1179,7 +1179,7 @@ export function ShareTab(p: Omit<Ctx, 'staff'>) {
   const series = d.points.filter((x: any) => x.metric === metric).map((x: any) => ({ at: x.as_of, v: x.value }));
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle className="text-lg">Engagement and retention</CardTitle><CardDescription>Latest figures with their date and source. Staff enter these from app analytics, surveys or filings.</CardDescription><CardAction><Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add figure</Button></CardAction></CardHeader>
+      <Card><CardHeader><CardTitle className="text-lg">Engagement and retention</CardTitle><CardAction><Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add figure</Button></CardAction></CardHeader>
         <CardContent><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{SHARE.map(k => <Stat key={k} label={cat[k].label} note={l[k] ? `${date(l[k].as_of)}, ${SOURCES[l[k].source]}` : undefined}>{l[k] ? <span className="tabular-nums">{fmt(k, l[k].value)}{l[k].estimated ? <span className="text-xs font-normal text-muted-foreground"> est.</span> : null}</span> : <span className="font-normal text-muted-foreground">Not recorded</span>}</Stat>)}</div></CardContent></Card>
       <Card><CardHeader><CardTitle className="text-lg">Over time</CardTitle>
         <CardAction className="flex gap-2"><Select value={metric} onValueChange={setMetric}><SelectTrigger size="sm" className="w-48" aria-label="Measure"><SelectValue /></SelectTrigger><SelectContent>{SHARE.map(k => <SelectItem key={k} value={k}>{cat[k].label}</SelectItem>)}</SelectContent></Select>
@@ -1195,7 +1195,7 @@ export function ShareTab(p: Omit<Ctx, 'staff'>) {
 
 export function ReportsTab(p: Omit<Ctx, 'staff'>) {
   const ctx = { ...p, staff: true };
-  return <Card><CardHeader><CardTitle className="text-lg">All reports</CardTitle><CardDescription>Shared Insights reports that mention {ctx.name} or cover its sector.</CardDescription></CardHeader><CardContent><Reports ctx={ctx} /></CardContent></Card>;
+  return <Card><CardHeader><CardTitle className="text-lg">All reports</CardTitle></CardHeader><CardContent><Reports ctx={ctx} /></CardContent></Card>;
 }
 
 export function MetricsTab(p: Omit<Ctx, 'staff'>) {
@@ -1217,7 +1217,7 @@ export function MetricsTab(p: Omit<Ctx, 'staff'>) {
   const marks = span ? d.milestones.filter((m: any) => m.on_date >= span[0] && m.on_date <= span[1]) : [];
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle className="text-lg">Metrics with milestones</CardTitle><CardDescription>One measure over time, with milestones marked on the same timeline.</CardDescription>
+      <Card><CardHeader><CardTitle className="text-lg">Metrics with milestones</CardTitle>
         <CardAction className="flex gap-2"><Select value={measure} onValueChange={setMeasure}><SelectTrigger size="sm" className="w-52" aria-label="Measure"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(options).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select><Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add figure</Button></CardAction></CardHeader>
         <CardContent>{series.filter((x: any) => x.v != null).length < 1 ? <Empty>No figures for this measure yet.</Empty> : (
           <ResponsiveContainer width="100%" height={260}>
@@ -1235,7 +1235,7 @@ export function MetricsTab(p: Omit<Ctx, 'staff'>) {
               <RowMenu label={m.title} onEdit={() => setMile(m)} onDelete={() => run(m.title, () => items(ctx.id, 'milestones').remove(m.id))} /></div>
           </li>)}</ol>
         )}</CardContent></Card>
-      <Card><CardHeader><CardTitle className="text-lg">All figures</CardTitle><CardDescription>Every dated figure on the profile, with its source.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle className="text-lg">All figures</CardTitle></CardHeader>
         <CardContent>{!d.metrics.length ? <Empty>No figures yet.</Empty> : <div className="overflow-x-auto rounded-lg border"><Table><TableHeader className="bg-muted"><TableRow><TableHead>Measure</TableHead><TableHead>As of</TableHead><TableHead className="text-right">Value</TableHead><TableHead>Source</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
           <TableBody>{[...d.metrics].reverse().map((x: any) => <TableRow key={x.id}><TableCell>{cat[x.metric]?.label ?? x.metric}</TableCell><TableCell className="tabular-nums">{date(x.as_of)}</TableCell>
             <TableCell className="text-right">{x.currency ? <Amount v={x.value} currency={x.currency} est={x.estimated} /> : <span className="tabular-nums">{cat[x.metric]?.pct ? pct(x.value) : num(x.value)}{x.estimated ? ' est.' : ''}</span>}</TableCell>
@@ -1258,7 +1258,7 @@ export function ProfileActivity({ id, version }: { id: string; version: number }
   const review = async (c: any, status: string, review_note = '') => { try { await patch(`/api/org-claims/${c.id}`, { status, review_note }); ok(status === 'approved' ? 'Claim approved' : 'Claim rejected'); setRejecting(null); setNote(''); reload(); } catch (e) { fail(e); } };
   return (
     <>
-      <Card><CardHeader><CardTitle className="text-lg">Profile claims</CardTitle><CardDescription>Founders who asked to manage this profile. An approved claimant can suggest corrections, which join Directory requests.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle className="text-lg">Profile claims</CardTitle></CardHeader>
         <CardContent>{!d.claims.length ? <Empty>No claims.</Empty> : <ul className="divide-y text-sm">{d.claims.map((c: any) => <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <div><p className="font-medium">{c.user_name} <span className="font-normal text-muted-foreground">{c.role_title}</span></p><p className="text-xs text-muted-foreground">{c.work_email}, {ago(c.created_at)}{c.evidence ? `. ${c.evidence}` : ''}</p>{c.review_note && <p className="text-xs">Note: {c.review_note}</p>}</div>
           {c.status === 'pending' ? <span className="flex gap-2"><Button size="sm" onClick={() => review(c, 'approved')}>Approve</Button><Button size="sm" variant="outline" onClick={() => setRejecting(c)}>Reject</Button></span> : <Badge variant="outline" className="font-normal capitalize">{c.status}{c.reviewed_by_name ? ` by ${c.reviewed_by_name}` : ''}</Badge>}

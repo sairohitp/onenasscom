@@ -54,7 +54,7 @@ export default function Teams() {
 
   return (
     <Page>
-      <PageHeader title="Teams" description="The whole Nasscom team sees the directory. A team and a SPOC say who looks after an organisation or contact."
+      <PageHeader title="Teams"
         actions={isAdmin(me) && <Button onClick={() => setEdit({ name: '', description: '' })}><Plus /> New team</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !teams ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44" />)}</div>
         : !teams.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><UsersRound /></EmptyMedia><EmptyTitle>No teams yet</EmptyTitle><EmptyDescription>Add NIPP, Membership, GTM and the others.</EmptyDescription></EmptyHeader></Empty>

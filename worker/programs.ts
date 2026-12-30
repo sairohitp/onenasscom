@@ -18,6 +18,32 @@ on('GET', '/api/programs/:id', async ({ env, user, params: [id] }) => {
   return json({ program, members: members.results, forms: forms.results, events: events.results });
 });
 
+/** Program picker: search, active or archived, favourites first, with the pipelines each holds. */
+on('GET', '/api/programs', async ({ env, req, user }) => {
+  requireStaff(user);
+  const p = new URL(req.url).searchParams, q = str(p.get('q'), 80), status = p.get('status');
+  const where: string[] = [], args: unknown[] = [user.id];
+  if (q) { const t = `%${q.replace(/[\\%_]/g, m => '\\' + m)}%`; where.push("(pr.name LIKE ? ESCAPE '\\' OR pr.short LIKE ? ESCAPE '\\')"); args.push(t, t); }
+  if (status === 'active') where.push('pr.archived = 0');
+  if (status === 'inactive') where.push('pr.archived = 1');
+  if (p.get('fav') === '1') where.push('f.user_id IS NOT NULL');
+  const { results } = await env.DB.prepare(`SELECT pr.id, pr.name, pr.short, pr.archived, f.user_id IS NOT NULL AS favourite,
+    (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role = 'campaign') AS campaigns,
+    (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role = 'cohort') AS cohorts,
+    (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role NOT IN ('campaign','cohort')) AS trackers
+    FROM programs pr LEFT JOIN program_favourites f ON f.program_id = pr.id AND f.user_id = ?
+    ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY favourite DESC, pr.archived, pr.position, pr.name LIMIT 500`).bind(...args).all();
+  return json({ rows: results });
+});
+
+on('PUT', '/api/programs/:id/favourite', async ({ env, req, user, params: [id] }) => {
+  requireStaff(user);
+  if (!(await env.DB.prepare('SELECT 1 FROM programs WHERE id = ?').bind(id).first())) throw new HttpError(404, 'Program not found');
+  if ((await body(req)).on) await env.DB.prepare('INSERT OR IGNORE INTO program_favourites (user_id,program_id,at) VALUES (?,?,?)').bind(user.id, id, now()).run();
+  else await env.DB.prepare('DELETE FROM program_favourites WHERE user_id = ? AND program_id = ?').bind(user.id, id).run();
+  return json({ ok: true });
+});
+
 on('POST', '/api/programs', async ({ env, req, user }) => {
   requireAdmin(user);
   const b = await body(req);

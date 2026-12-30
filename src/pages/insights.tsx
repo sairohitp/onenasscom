@@ -72,7 +72,7 @@ function Reports() {
   const { d, err, load } = useGet<{ rows: ReportRow[] }>('/api/insights/reports');
   return (
     <Page>
-      <PageHeader title="Insights Studio" description="Reports on live records across modules. Group by up to two fields, chart the result, save it for colleagues and pin it to Home."
+      <PageHeader title="Insights Studio"
         actions={<Button onClick={() => navigate('/insights/new')}><Plus /> New report</Button>} />
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium">Start from a question</h2>
@@ -160,7 +160,7 @@ function Builder({ id }: { id?: string }) {
 
   return (
     <Page>
-      <PageHeader title={title} description={report?.description || 'Choose a source, then group, measure and filter. The preview updates as you go.'}
+      <PageHeader title={title} description={report?.description || undefined}
         actions={<>
           <Button variant="outline" onClick={() => navigate('/insights')}><ArrowLeft /> Reports</Button>
           {report && <Button variant="outline" onClick={togglePin}>{report.pinned ? <><PinOff /> Unpin</> : <><Pin /> Pin to Home</>}</Button>}

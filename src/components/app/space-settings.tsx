@@ -27,10 +27,10 @@ const targetKey = (o: any) => `${o?.target ?? 'organizations'}:${o?.target === '
 /** Space settings (managers only): general details, stages (the board's columns) and fields (the table's columns). */
 export function SpaceSettings({ space, meta, onClose }: { space: Space; meta: Meta; onClose: () => void }) {
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onClose}><ArrowLeft /> {space.name}</Button>
-        <h1 className="text-xl font-semibold">Settings</h1>
+    <div className="flex flex-col gap-3">
+      <div className="flex min-w-0 items-center gap-1">
+        <Button variant="ghost" size="icon-sm" aria-label={`Back to ${space.name}`} onClick={onClose}><ArrowLeft /></Button>
+        <h1 className="min-w-0 truncate text-lg font-semibold">{space.name}<span className="font-normal text-muted-foreground"> · Advanced settings</span></h1>
       </div>
       <Tabs defaultValue="fields" className="w-full">
         <TabsList><TabsTrigger value="fields">Fields</TabsTrigger>{!space.settings.hideStages && <TabsTrigger value="stages">Stages</TabsTrigger>}<TabsTrigger value="general">General</TabsTrigger></TabsList>

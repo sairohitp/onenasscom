@@ -121,7 +121,7 @@ function EventList() {
 
   return (
     <Page>
-      <PageHeader title="Events" description="Roundtables, pitch days and conferences: registrations, tickets and check-in."
+      <PageHeader title="Events"
         actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> New event</Button>} />
       <div className="flex flex-wrap items-center gap-2">
         <InputGroup className="h-8 w-full sm:w-72">
@@ -410,7 +410,7 @@ function CheckIn({ id, onChanged }: { id: string; onChanged: () => void }) {
   };
   return (
     <Card className="max-w-lg">
-      <CardHeader><CardTitle>Check people in</CardTitle><CardDescription>Type the code on their ticket, or use a barcode scanner that types into this box.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Check people in</CardTitle></CardHeader>
       <CardContent className="flex flex-col gap-4">
         <form onSubmit={go} className="flex gap-2">
           <Input autoFocus aria-label="Ticket code" value={code} maxLength={12} autoComplete="off" placeholder="For example K7M2Q9XA" className="font-mono uppercase" onChange={e => setCode(e.target.value.toUpperCase())} />
@@ -492,7 +492,7 @@ function Details({ e, admin, onSaved }: { e: Ev; admin: boolean; onSaved: () => 
   };
   return (
     <Card className="max-w-2xl">
-      <CardHeader><CardTitle>Details</CardTitle><CardDescription>What the public event page shows.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Details</CardTitle></CardHeader>
       <CardContent><EventFields v={v} set={p => setV({ ...v, ...p })} disabled={!admin} full /></CardContent>
       {admin && <CardFooter className="justify-between gap-2"><Button variant="ghost" className="text-destructive" onClick={remove}><Trash2 /> Delete event</Button><Button onClick={save}>Save</Button></CardFooter>}
       {confirmDialog}

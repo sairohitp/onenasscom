@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { CalendarDays, FileText, Layers, Plus, Settings, Trash2, Trophy, UserPlus } from 'lucide-react';
+import { Archive, CalendarDays, FileText, Layers, Plus, Settings, Trash2, UserPlus } from 'lucide-react';
 import { api, patch, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, ROLE_TAB, useApp, type Program, type Space } from '@/lib/app';
 import { date, initials, num, plural } from '@/lib/format';
@@ -17,7 +17,7 @@ import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, For
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
+import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
@@ -30,9 +30,12 @@ import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { SpaceView } from '@/components/app/space-view';
 import { StageChart } from '@/components/app/stage-chart';
 import { NotFound, useConfirm } from '@/components/app/states';
+import { PickerTitle, ProgramPicker } from '@/components/app/picker';
+import { EntityIcon } from '@/components/app/entity-icon';
+import { NewCampaign } from '@/pages/campaigns';
 
 type Member = { user_id: string; role: 'lead' | 'member'; name: string; email: string };
-type Detail = { program: Program; members: Member[]; forms: { id: string; title: string; type: string; status: string; responses: number }[]; events: { id: string; title: string; starts_at: string | null; status: string }[] };
+type Detail = { program: Program & { archived?: number }; members: Member[]; forms: { id: string; title: string; type: string; status: string; responses: number }[]; events: { id: string; title: string; starts_at: string | null; status: string }[] };
 const ROLE_ORDER = ['engagements', 'deliverables', 'partnerships', 'tracker', 'tasks'];
 const tabName = (s: Space) => ROLE_TAB[s.role] || s.name;
 
@@ -54,7 +57,7 @@ function ProgramList() {
 
   return (
     <Page>
-      <PageHeader title="Programs" description="Each program is a Nasscom team that runs its own trackers and campaigns. Everyone on the team can see every program's records."
+      <PageHeader title="Programs"
         actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> New program</Button>} />
       {!boot.programs.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Layers /></EmptyMedia><EmptyTitle>No programs yet</EmptyTitle><EmptyDescription>Create the first program to give its team trackers and campaigns.</EmptyDescription></EmptyHeader></Empty>
@@ -64,7 +67,7 @@ function ProgramList() {
             const sp = spacesOf(p), campaigns = sp.filter(s => s.role === 'campaign'), trackers = sp.filter(s => s.role !== 'campaign' && s.role !== 'cohort');
             const team = members[p.id], lead = team?.find(m => m.role === 'lead') ?? boot.users.find(u => u.id === p.lead_id);
             return (
-              <Card key={p.id} className="gap-4 transition-colors hover:bg-muted/30">
+              <Card key={p.id} className="relative gap-4 transition-colors hover:bg-muted/30">
                 <CardHeader>
                   <CardTitle><a href={`/programs/${p.id}`} onClick={e => linkClick(e, `/programs/${p.id}`)} className="after:absolute after:inset-0 hover:underline">{p.short}</a></CardTitle>
                   <CardDescription className="line-clamp-2">{p.name !== p.short ? p.name : p.description}</CardDescription>
@@ -108,7 +111,7 @@ function NewProgram({ onClose, onCreated }: { onClose: () => void; onCreated: (i
     try { const r = await post<{ id: string }>('/api/programs', v); ok('Program created'); onCreated(r.id); } catch (e) { fail(e); }
   });
   return (
-    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title="New program" description="A team task board is created with it. Add trackers and campaigns from the program page." className="sm:max-w-lg">
+    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title="New program" className="sm:max-w-lg">
       <Form {...form}>
         <form onSubmit={submit} className="space-y-5 pb-4 sm:pb-0">
           <FormField control={form.control} name="name" render={({ field }) => (
@@ -138,7 +141,8 @@ function ProgramPage({ id }: { id: string }) {
   const program = boot.programs.find(p => p.id === id);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [adding, setAdding] = useState<'tracker' | 'campaign' | 'cohort' | null>(null);
-  const load = () => api<Detail>(`/api/programs/${id}`).then(setDetail).catch(fail);
+  const [missing, setMissing] = useState(false);
+  const load = () => api<Detail>(`/api/programs/${id}`).then(setDetail).catch(e => { if (e?.status === 404) setMissing(true); else fail(e); });
   useEffect(() => { load(); }, [id]);
 
   const spaces = boot.spaces.filter(s => s.program_id === id);
@@ -148,24 +152,16 @@ function ProgramPage({ id }: { id: string }) {
   const tabs: [string, string][] = [['overview', 'Overview'], ...trackers.map(s => [s.id, tabName(s)] as [string, string]), ['campaigns', 'Campaigns'], ['people', 'People'], ...(admin ? [['settings', 'Settings'] as [string, string]] : [])];
   const tab = tabs.some(([k]) => k === query.get('tab')) ? query.get('tab')! : 'overview';
   const space = trackers.find(s => s.id === tab);
-  useCrumbs(program ? [{ label: 'Programs', to: '/programs' }, { label: program.short, to: `/programs/${id}` }, ...(tab !== 'overview' ? [{ label: tabs.find(t => t[0] === tab)![1] }] : [])] : [{ label: 'Not found' }]);
-  if (!program) return <NotFound what="program" />;
-
-  // Switching program keeps the section (overview, campaigns, people, settings); trackers differ per program.
-  const switchTo = (pid: string) => navigate(`/programs/${pid}${['campaigns', 'people', 'settings'].includes(tab) ? `?tab=${tab}` : ''}`);
+  const [picking, setPicking] = useState(false);
+  const archived = !program && detail?.program?.archived ? detail.program : null;
+  useCrumbs(program ? [{ label: 'Programs', to: '/programs' }, { label: program.short, to: `/programs/${id}` }, ...(tab !== 'overview' ? [{ label: tabs.find(t => t[0] === tab)![1] }] : [])] : [{ label: 'Programs', to: '/programs' }, { label: archived?.short ?? 'Not found' }]);
+  if (archived) return <ArchivedProgram program={archived} canRestore={me.role === 'owner'} onRestored={reload} />;
+  if (!program) return missing || detail ? <NotFound what="program" /> : <Page><Skeleton className="h-8 w-48" /></Page>;
 
   return (
     <Page>
       <PageHeader
-        title={
-          <Select value={id} onValueChange={switchTo}>
-            <SelectTrigger aria-label="Switch program" className="-ms-3 h-auto border-transparent px-3 py-1 text-xl font-semibold shadow-none hover:bg-muted data-[size=default]:h-auto">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>{boot.programs.map(p => <SelectItem key={p.id} value={p.id}>{p.short}</SelectItem>)}</SelectContent>
-          </Select>
-        }
-        description={program.name !== program.short ? program.name : program.description}
+        title={<PickerTitle label="Change program" onClick={() => setPicking(true)}>{program.short}</PickerTitle>}
         actions={admin && <div className="flex gap-2">
           <Button variant="outline" onClick={() => setAdding('tracker')}><Plus /> Tracker</Button>
           <Button variant="outline" onClick={() => setAdding('cohort')}><Plus /> Startup pipeline</Button>
@@ -173,11 +169,8 @@ function ProgramPage({ id }: { id: string }) {
         </div>}
       />
 
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'overview' ? null : v, item: null, view: null, q: null, stage: null, panel: null })} className="gap-4">
-        <ScrollArea className="w-full">
-          <TabsList>{tabs.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList>
-          <ScrollBar orientation="horizontal" className="h-1.5" />
-        </ScrollArea>
+      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'overview' ? null : v, item: null, view: null, q: null, stage: null, panel: null })} className="gap-3">
+        <div className="overflow-x-auto overflow-y-hidden"><TabsList className="w-max">{tabs.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList></div>
         <TabsContent value={tab} className="min-w-0">
           {space ? <SpaceView key={space.id} space={space} embedded />
             : tab === 'campaigns' ? <CampaignTable list={campaigns} showProgram={false} />
@@ -187,8 +180,23 @@ function ProgramPage({ id }: { id: string }) {
         </TabsContent>
       </Tabs>
 
-      {adding && <NewSpace programId={id} role={adding} onClose={() => setAdding(null)}
-        onCreated={async sid => { await reload(); setAdding(null); navigate(adding === 'campaign' ? `/campaigns/${sid}` : adding === 'cohort' ? `/startups/${sid}` : `/programs/${id}?tab=${sid}`); }} />}
+      {/* Switching program keeps the section (campaigns, people, settings); trackers differ per program. */}
+      <ProgramPicker open={picking} onOpenChange={setPicking} currentId={id} keepTab={['campaigns', 'people', 'settings'].includes(tab) ? tab : undefined} />
+      {adding === 'campaign' && <NewCampaign programId={id} onClose={() => setAdding(null)} onCreated={async sid => { await reload(); setAdding(null); navigate(`/campaigns/${sid}?settings=1`); }} />}
+      {adding && adding !== 'campaign' && <NewSpace programId={id} role={adding} onClose={() => setAdding(null)}
+        onCreated={async sid => { await reload(); setAdding(null); navigate(adding === 'cohort' ? `/startups/${sid}` : `/programs/${id}?tab=${sid}`); }} />}
+    </Page>
+  );
+}
+
+/** An archived program: kept with its records, out of menus and lists. The superadmin can restore it. */
+function ArchivedProgram({ program, canRestore, onRestored }: { program: Program; canRestore: boolean; onRestored: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const restore = async () => { setBusy(true); try { await patch(`/api/programs/${program.id}`, { archived: false }); await onRestored(); ok('Program restored'); } catch (e) { fail(e); setBusy(false); } };
+  return (
+    <Page>
+      <PageHeader title={program.short} actions={canRestore && <Button onClick={restore} disabled={busy}>{busy && <Spinner />} Restore</Button>} />
+      <Alert><Archive /><AlertTitle>Archived</AlertTitle></Alert>
     </Page>
   );
 }
@@ -220,7 +228,7 @@ function Overview({ program, trackers, campaigns, detail }: { program: Program; 
           <CardContent>{!campaigns.length ? <p className="text-sm text-muted-foreground">No campaigns yet.</p> : (
             <ItemGroup className="gap-1">{campaigns.slice(0, 6).map(c => (
               <Item key={c.id} size="sm" asChild><a href={`/campaigns/${c.id}`} onClick={e => linkClick(e, `/campaigns/${c.id}`)}>
-                <ItemMedia variant="icon"><Trophy /></ItemMedia>
+                {c.settings.icon && <ItemMedia variant="icon"><EntityIcon name={c.settings.icon} /></ItemMedia>}
                 <ItemContent><ItemTitle className="line-clamp-1">{c.name}</ItemTitle><ItemDescription>{plural(c.total ?? 0, 'application')}</ItemDescription></ItemContent>
                 <ItemActions><Badge variant={c.settings.open ? 'secondary' : 'outline'} className="font-normal">{c.settings.open ? 'Open' : 'Closed'}</Badge></ItemActions>
               </a></Item>
@@ -267,11 +275,10 @@ const TRACKER_KINDS: [string, string, string][] = [
 ];
 
 const NEW_SPACE = {
-  campaign: { title: 'New campaign', done: 'Campaign created', hint: 'Mobility Innovation Challenge 2027', description: 'Starts with rounds, application fields and scoring criteria. Change any of them in its settings.' },
   cohort: { title: 'New startup pipeline', done: 'Startup pipeline created', hint: 'NIPP cohort 2027', description: 'Holds startups onboarded from a campaign, with their profile, documents, milestones, fundings and mentoring.' },
   tracker: { title: 'New tracker', done: 'Tracker created', hint: 'Startup engagements', description: undefined },
 };
-function NewSpace({ programId, role, onClose, onCreated }: { programId: string; role: 'tracker' | 'campaign' | 'cohort'; onClose: () => void; onCreated: (id: string) => void }) {
+function NewSpace({ programId, role, onClose, onCreated }: { programId: string; role: 'tracker' | 'cohort'; onClose: () => void; onCreated: (id: string) => void }) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState(role === 'tracker' ? 'engagements' : role);
   const t = NEW_SPACE[role];
@@ -282,7 +289,7 @@ function NewSpace({ programId, role, onClose, onCreated }: { programId: string; 
     catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={t.title} className="sm:max-w-lg" description={t.description}>
+    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={t.title} className="sm:max-w-lg">
       <form onSubmit={submit} className="pb-4 sm:pb-0">
         <FieldGroup>
           <Field>
@@ -397,7 +404,7 @@ function ProgramSettings({ program, spaces, onSaved }: { program: Program; space
         </CardContent>
       </Card>
       <Card className="xl:col-span-3">
-        <CardHeader><CardTitle>Trackers and campaigns</CardTitle><CardDescription>Fields and stages are set per tracker.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Trackers and campaigns</CardTitle></CardHeader>
         <CardContent>
           <div className="overflow-x-auto rounded-lg border">
             <Table>

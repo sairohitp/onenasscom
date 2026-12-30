@@ -14,7 +14,6 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item as Row, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
@@ -24,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { PickerTitle, PipelinePicker } from '@/components/app/picker';
 import { SpaceView } from '@/components/app/space-view';
 import { StageChart } from '@/components/app/stage-chart';
 import { NotFound, useConfirm } from '@/components/app/states';
@@ -47,9 +47,7 @@ export function PipelineList({ kind }: { kind: 'startups' | 'mentoring' }) {
   const base = kind === 'startups' ? '/startups' : '/mentoring';
   return (
     <Page>
-      <PageHeader title={kind === 'startups' ? 'Startups' : 'Mentoring'} description={kind === 'startups'
-        ? 'Startup pipelines: startups onboarded into a program, with their milestones, documents, fundings and meetings. Create one from its program.'
-        : 'Mentors and the startups they work with, per startup pipeline.'} />
+      <PageHeader title={kind === 'startups' ? 'Startups' : 'Mentoring'} />
       <InputGroup className="h-8 w-full sm:w-80">
         <InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'startup pipeline')}`} aria-label="Search startup pipelines" />
@@ -81,6 +79,7 @@ function StartupPipeline({ id }: { id: string }) {
   const space = boot.spaces.find(s => s.id === id && s.role === 'cohort');
   const program = boot.programs.find(p => p.id === space?.program_id);
   const [pendingConnects] = useCount(space ? `/api/spaces/${id}/connects?status=pending` : null);
+  const [picking, setPicking] = useState(false);
   const tab = (TABS as readonly string[]).includes(query.get('tab') ?? '') ? query.get('tab')! : 'startups';
   useCrumbs(space ? [{ label: 'Startups', to: '/startups' }, ...(program ? [{ label: program.short, to: `/programs/${program.id}` }] : []), { label: space.name }] : [{ label: 'Not found' }]);
   if (!space) return <NotFound what="startup pipeline" />;
@@ -88,14 +87,15 @@ function StartupPipeline({ id }: { id: string }) {
   const openItem = (item: string) => setQuery({ tab: null, item });
   return (
     <Page>
-      <PageHeader title={space.name} description={program ? `${program.short} startup pipeline` : 'Startup pipeline'}
-        actions={<Button variant="outline" asChild><a href={`/mentoring/${space.id}`} onClick={e => linkClick(e, `/mentoring/${space.id}`)}>Mentoring</a></Button>} />
+      <PipelinePicker open={picking} onOpenChange={setPicking} currentId={space.id} scope="cohort" />
+      <PageHeader title={<PickerTitle label="Change startup pipeline" onClick={() => setPicking(true)}>{space.name}</PickerTitle>}
+        actions={<Button variant="outline" size="sm" asChild><a href={`/mentoring/${space.id}`} onClick={e => linkClick(e, `/mentoring/${space.id}`)}>Mentoring</a></Button>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, item: null, panel: null, status: null })} className="gap-4">
-        <ScrollArea className="w-full"><TabsList>
+        <div className="overflow-x-auto overflow-y-hidden"><TabsList className="w-max">
           <TabsTrigger value="startups">Startups</TabsTrigger><TabsTrigger value="tasks">Tasks</TabsTrigger><TabsTrigger value="milestones">Milestones</TabsTrigger>
           <TabsTrigger value="evaluations">Evaluations</TabsTrigger><TabsTrigger value="fundings">Fundings</TabsTrigger><TabsTrigger value="meetings">Meetings</TabsTrigger>
           <TabsTrigger value="connects">{tabLabel('Connects', pendingConnects)}</TabsTrigger><TabsTrigger value="analytics">Analytics</TabsTrigger><TabsTrigger value="mails">Announcement log</TabsTrigger>
-        </TabsList><ScrollBar orientation="horizontal" /></ScrollArea>
+        </TabsList></div>
         <TabsContent value="startups" className="min-w-0">
           <SpaceView space={space} embedded intro={<StatusChips value={query.get('status')} onChange={v => setQuery({ status: v })} />} />
         </TabsContent>
@@ -354,7 +354,7 @@ function Analytics({ space }: { space: Space }) {
         ['Funding (INR)', num(d.funding.amount)], ['Milestones done', `${count(d.milestones, 'done')} of ${msTotal}`], ['Open help tickets', count(d.tickets, 'open')], ['Pending connects', d.connects.filter(c => c.status === 'pending').reduce((a, c) => a + c.n, 0)]]} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card><CardHeader><CardTitle>Startups by status</CardTitle></CardHeader><CardContent><StageChart label="Startups by status" stages={Object.entries(STARTUP_STATUS).map(([k, l]) => ({ name: l, count: count(d.status, k) }))} /></CardContent></Card>
-        <Card><CardHeader><CardTitle>Onboarded each month</CardTitle><CardDescription>Last 12 months with onboarding</CardDescription></CardHeader><CardContent>{d.months.length ? <StageChart label="Onboarded each month" stages={d.months.map(m => ({ name: m.month, count: m.n }))} /> : <p className="text-muted-foreground">No data</p>}</CardContent></Card>
+        <Card><CardHeader><CardTitle>Onboarded each month</CardTitle></CardHeader><CardContent>{d.months.length ? <StageChart label="Onboarded each month" stages={d.months.map(m => ({ name: m.month, count: m.n }))} /> : <p className="text-muted-foreground">No data</p>}</CardContent></Card>
         <Card><CardHeader><CardTitle>Milestones</CardTitle></CardHeader><CardContent><StageChart label="Milestones by status" stages={Object.entries(MS_LABEL).map(([k, l]) => ({ name: l, count: count(d.milestones, k) }))} /></CardContent></Card>
         <Card><CardHeader><CardTitle>Connect requests</CardTitle></CardHeader><CardContent><StageChart label="Connect requests by type" stages={Object.entries(CONNECT_KINDS).map(([k, l]) => ({ name: l, count: d.connects.filter(c => c.kind === k).reduce((a, c) => a + c.n, 0) }))} /></CardContent></Card>
       </div>

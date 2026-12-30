@@ -52,7 +52,7 @@ export function SetupDomains() {
   const verify = (d: Domain) => post<{ verified: boolean }>(`/api/settings/domains/${d.id}/verify`).then(r => { r.verified ? ok(`${d.hostname} is verified`) : fail(new Error('The TXT record was not found yet. DNS changes can take up to an hour.')); load(); }).catch(fail);
   return (
     <Page>
-      <PageHeader title="Domains" description="Prove you own a domain before it is used for the public site. Only the superadmin can add or remove domains." />
+      <PageHeader title="Domains" />
       <Alert><AlertTitle>Serving the site on a domain needs one step in Cloudflare</AlertTitle>
         <AlertDescription>Verification here proves ownership. To serve onenasscom on the domain, it is added as a custom domain of the Worker in Cloudflare (or through Cloudflare for SaaS when the domain is on another provider), which issues its certificate.</AlertDescription></Alert>
       <Card><CardHeader><CardTitle>Domains</CardTitle><CardDescription>Add a CNAME from the domain to {rows?.[0]?.target ?? location.host}, and the TXT record shown, at your DNS provider.</CardDescription></CardHeader>
@@ -103,13 +103,13 @@ export function SetupPublicSite() {
   const save = () => patch('/api/settings', { public_menu: menu }).then(r => { setMenu(r.settings.public_menu); ok('Menu saved'); }).catch(fail);
   return (
     <Page>
-      <PageHeader title="Public site" description="What visitors see on the public pages: the home sections, the menu, and your own content pages." />
-      <Card><CardHeader><CardTitle>Home sections</CardTitle><CardDescription>Switch off a section to hide it from the home page and menu.</CardDescription></CardHeader>
+      <PageHeader title="Public site" />
+      <Card><CardHeader><CardTitle>Home sections</CardTitle></CardHeader>
         <CardContent><FieldGroup>{SECTIONS.map(([k, l]) => (
           <Field key={k} orientation="horizontal"><Switch id={`sec-${k}`} checked={menu.sections[k] !== false} onCheckedChange={c => setMenu({ ...menu, sections: { ...menu.sections, [k]: c } })} />
             <FieldContent><FieldLabel htmlFor={`sec-${k}`}>{l}</FieldLabel></FieldContent></Field>
         ))}</FieldGroup></CardContent></Card>
-      <Card><CardHeader><CardTitle>Menu items</CardTitle><CardDescription>Up to eight, shown in the header and footer. Each opens a content page or a link.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Menu items</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-2">
           {!menu.items.length && <p className="text-muted-foreground">No extra items.</p>}
           {menu.items.map((it, i) => (
@@ -183,7 +183,7 @@ export function SetupDevelopers() {
   const removeApp = async (a: App) => { if (await confirm({ title: `Remove ${a.name}?`, action: 'Remove', destructive: true })) del(`/api/settings/apps/${a.id}`).then(load).catch(fail); };
   return (
     <Page>
-      <PageHeader title="Developers" description="Connect other systems: registered apps, webhooks for new registrations, and personal API tokens under Account, API access." />
+      <PageHeader title="Developers" />
       {secret && <Alert><AlertTitle>Copy the signing secret now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown once. The receiving system checks the x-onenasscom-signature header: sha256= followed by the HMAC-SHA256 of the request body with this secret.
         <div className="flex gap-2"><Input readOnly value={secret} className="font-mono text-xs" onFocus={x => x.currentTarget.select()} /><Button variant="outline" size="icon" aria-label="Copy secret" onClick={() => copy(secret)}><Copy /></Button></div></AlertDescription></Alert>}
       <Card><CardHeader><CardTitle>Webhooks</CardTitle><CardDescription>onenasscom posts JSON to these addresses when a registration is created (topic registration.created). A webhook switches off after 20 failed deliveries in a row.</CardDescription></CardHeader>
@@ -208,7 +208,7 @@ export function SetupDevelopers() {
         <CardContent><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Topic</TableHead><TableHead>Answer</TableHead><TableHead>Address</TableHead></TableRow></TableHeader>
           <TableBody>{hooks.deliveries.map((d, i) => <TableRow key={i}><TableCell>{ago(d.at)}</TableCell><TableCell>{d.topic}</TableCell><TableCell>{d.status ?? d.error ?? 'No answer'}</TableCell>
             <TableCell className="max-w-64 truncate font-mono text-xs">{hooks.webhooks.find(h => h.id === d.webhook_id)?.url ?? 'Removed'}</TableCell></TableRow>)}</TableBody></Table></CardContent></Card>}
-      <Card><CardHeader><CardTitle>Registered apps</CardTitle><CardDescription>Systems that use the API on behalf of staff, listed so everyone knows what is connected and where it sends people back to.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Registered apps</CardTitle></CardHeader>
         <CardContent>{apps.length ? <ul className="flex flex-col divide-y rounded-md border">{apps.map(a => (
           <li key={a.id} className="flex items-center gap-2 px-3 py-2"><div className="me-auto min-w-0"><p className="font-medium">{a.name}</p><p className="truncate text-xs text-muted-foreground">{a.callback_url}{a.creator ? `. Added by ${a.creator}` : ''}</p></div>
             <Button variant="ghost" size="sm" onClick={() => setEditing(a)}><Pencil /> Edit</Button>
@@ -251,7 +251,7 @@ export function SetupPrivacy() {
   const saveRet = () => patch('/api/settings', { retention: ret }).then(r => { setRet(r.settings.retention); ok('Retention saved. It applies from tonight\'s run at 03:00 IST.'); }).catch(fail);
   return (
     <Page>
-      <PageHeader title="Privacy" description="Account deletion requests, and how long records are kept. People download their own data from Account, My data." />
+      <PageHeader title="Privacy" />
       <Card><CardHeader><CardTitle>Deletion requests</CardTitle><CardDescription>Carrying out a request signs the person out, removes their personal details and switches the account off. Paid orders keep the buyer's name and email for tax records.</CardDescription></CardHeader>
         <CardContent>{rows && !rows.length ? <p className="text-muted-foreground">No requests.</p> : rows && <Table><TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Reason</TableHead><TableHead>Asked</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{rows.map(r => (

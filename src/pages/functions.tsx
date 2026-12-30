@@ -25,7 +25,7 @@ export default function Functions() {
   }, [me, q]);
   return (
     <Page>
-      <PageHeader title="All functions" description="Every part of onenasscom in one place. Press Ctrl or Cmd and K anywhere to search records too." />
+      <PageHeader title="All functions" />
       <InputGroup className="max-w-md">
         <InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput autoFocus placeholder="Find a function" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a function" />

@@ -64,7 +64,7 @@ function Grievances() {
 
   return (
     <Page>
-      <PageHeader title="Grievances" description="Help requests, grievances and support-form requests from every pipeline, in one list."
+      <PageHeader title="Grievances"
         actions={<div className="flex gap-2">
           <Button variant="outline" onClick={exportCsv} disabled={!list.length}><Download /> Export</Button>
           <Button onClick={() => setRaising(true)}><Plus /> Raise a ticket</Button>
@@ -149,7 +149,7 @@ function NoticeboardPage() {
 
   return (
     <Page>
-      <PageHeader title="Noticeboard" description="Notices pinned on Home for staff and in the portal for users. Switch one off to hide it without deleting it."
+      <PageHeader title="Noticeboard"
         actions={admin && <Button onClick={() => setEditing('new')}><Plus /> New notice</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !d ? <Skeleton className="h-64 w-full" /> : !d.notices.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Pin /></EmptyMedia><EmptyTitle>No notices yet</EmptyTitle>

@@ -377,16 +377,16 @@ const AdvancedSearch = lazy(() => import('./advanced-search').then(m => ({ defau
 
 // ------------------------------------------------------------------------------------------- page layout
 
-/** Inset page body: 16 / 24 / 32 px by width, sections 24 px apart (docs/DESIGN.md 2.3). */
+/** Page body: the full width of the working area with a 12 px gutter, sections 16 px apart. */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-4 py-6 md:px-6 lg:px-8 ${className}`}>{children}</div>;
+  return <div className={`flex w-full min-w-0 flex-col gap-4 px-3 py-3 ${className}`}>{children}</div>;
 }
-/** Title, one-line description, then actions (one primary at most). */
+/** Title and actions (one primary at most). A description is for data only, such as an event's date; never hint text. */
 export function PageHeader({ title, description, actions, children }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 space-y-1">
-        <h1 className="text-xl leading-7 font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-lg leading-7 font-semibold tracking-tight">{title}</h1>
         {description && <p className="max-w-[70ch] text-sm text-muted-foreground">{description}</p>}
         {children}
       </div>

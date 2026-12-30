@@ -79,7 +79,7 @@ function Lists() {
   const [create, setCreate] = useState<'list' | 'board' | null>(() => new URLSearchParams(location.search).get('new') === '1' ? 'list' : null);
   return (
     <Page>
-      <PageHeader title="Lists" description="Collect organisations for a purpose. Sourcing boards carry a mandate and tell you when a new organisation matches."
+      <PageHeader title="Lists"
         actions={<><Button variant="outline" onClick={() => setCreate('board')}><Bell /> New sourcing board</Button><Button onClick={() => setCreate('list')}><Plus /> New list</Button></>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'lists' ? null : v })}>
         <TabsList><TabsTrigger value="lists">Lists and boards</TabsTrigger><TabsTrigger value="following">Following</TabsTrigger></TabsList>
@@ -305,7 +305,7 @@ function Pipeline() {
   const total = (s?: string) => rows.filter(d => !s || d.stage === s).reduce((a, d) => a + (d.value ?? 0), 0);
   return (
     <Page>
-      <PageHeader title="Pipeline" description="Partner, member and investor conversations, stage by stage. Add an organisation here or from its profile."
+      <PageHeader title="Pipeline"
         actions={<>
           {pipes.d && <Select value={pid ?? ''} onValueChange={v => setQuery({ p: v })}>
             <SelectTrigger className="w-56" aria-label="Pipeline"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
@@ -455,7 +455,7 @@ function Compare() {
   ];
   return (
     <Page>
-      <PageHeader title="Compare" description="Up to ten organisations side by side. Funding totals use the rounds on record, restated with the rates set by admins." actions={<MoneySwitch />} />
+      <PageHeader title="Compare" actions={<MoneySwitch />} />
       <Field className="max-w-2xl"><FieldLabel htmlFor="cmp-pick">Organizations</FieldLabel><DirectoryPicker id="cmp-pick" target="organizations" multiple value={ids} refs={Object.fromEntries(rows.map(r => [r.id, { title: r.name, type: 'organization' as const }]))} onChange={setIds} placeholder="Add an organization" />
         <FieldDescription>{ids.length}/10 chosen. Pick organisations in a list or the directory and choose Compare to start from there.</FieldDescription></Field>
       {err ? <LoadError message={err} retry={load} /> : !ids.length ? null : !d ? <Loading /> : (
@@ -489,7 +489,7 @@ function Sectors() {
   const top = Math.max(1, ...(d?.rows.map(r => r.funding_inr ?? 0) ?? [1]));
   return (
     <Page>
-      <PageHeader title="Sectors" description={`Sectors ranked by funding recorded in ${period}, with how many organisations the directory holds in each.`}
+      <PageHeader title="Sectors"
         actions={<>
           <Select value={months} onValueChange={setMonths}><SelectTrigger className="w-40" aria-label="Period"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="3">Last 3 months</SelectItem><SelectItem value="12">Last 12 months</SelectItem><SelectItem value="36">Last 3 years</SelectItem><SelectItem value="0">All time</SelectItem></SelectContent></Select>
@@ -520,7 +520,7 @@ function Sectors() {
         </div>
       )}
       <Card>
-        <CardHeader><CardTitle className="text-lg">One sector across places</CardTitle><CardDescription>Compare a sector in up to three cities, states or countries for {period}.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">One sector across places</CardTitle><CardDescription>{period}</CardDescription></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field><FieldLabel htmlFor="geo-sector">Sector</FieldLabel><Select value={geo.sector} onValueChange={sector => setGeo({ ...geo, sector })}><SelectTrigger id="geo-sector" className="w-full"><SelectValue placeholder="Choose a sector" /></SelectTrigger><SelectContent>{d?.rows.map(r => <SelectItem key={r.sector} value={r.sector}>{r.sector}</SelectItem>)}</SelectContent></Select></Field>
@@ -588,7 +588,7 @@ function Membership() {
   const r = members.d?.report;
   return (
     <Page>
-      <PageHeader title="Membership" description="Nasscom members, their plans and renewals. A membership runs for its plan's length; after it ends, the grace period applies before it counts as expired."
+      <PageHeader title="Membership"
         actions={<><Button variant="outline" onClick={exportCsv} disabled={!rows.length}>Export CSV</Button><Button onClick={() => setAdd({})} disabled={!plans.d?.rows.some(p => p.active)}><Plus /> Add member</Button></>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'members' ? null : v })}>
         <TabsList><TabsTrigger value="members">Members</TabsTrigger><TabsTrigger value="requests">Requests</TabsTrigger><TabsTrigger value="plans">Plans</TabsTrigger><TabsTrigger value="report">Report</TabsTrigger></TabsList>
@@ -723,7 +723,7 @@ function Requests() {
   const row = d?.rows.find(r => r.id === open);
   return (
     <Page>
-      <PageHeader title="Requests" description={`Data updates, suggested edits, questions, research and coverage requests.${d?.turnaround.days != null ? ` Research requests take ${d.turnaround.days < 1 ? 'under a day' : `${d.turnaround.days} days`} on average (last 6 months, ${plural(d.turnaround.count, 'request')}).` : ''}`}
+      <PageHeader title="Requests"
         actions={<Button onClick={() => setAsk(true)}><Plus /> Research request</Button>} />
       <div className="flex flex-wrap gap-2">
         <ToggleGroup type="single" variant="outline" size="sm" value={scope} onValueChange={v => v && setQuery({ scope: v === 'mine' ? null : v })}><ToggleGroupItem value="mine">Mine</ToggleGroupItem><ToggleGroupItem value="all">Everyone's</ToggleGroupItem></ToggleGroup>

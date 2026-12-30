@@ -1,6 +1,6 @@
 import { isStaff, requireAdmin, requireSpace, requireStaff, User } from './access';
 import { composeTitle, loadFields, notify } from './api';
-import { entryStage, onSubmitted } from './pipeline';
+import { admission, onSubmitted } from './pipeline';
 import { cleanData, coerce } from './fields';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
@@ -205,12 +205,11 @@ export async function submitForm(env: Env, req: Request, id: string, user: User 
   if (f.type === 'application' && f.space_id && user) {
     const space = await env.DB.prepare('SELECT * FROM spaces WHERE id = ? AND archived = 0').bind(f.space_id).first<any>();
     if (!space) throw new HttpError(404, 'This campaign is no longer running');
-    if (await env.DB.prepare('SELECT 1 FROM items WHERE space_id = ? AND applicant_id = ?').bind(space.id, user.id).first()) throw new HttpError(409, 'You have already applied');
+    const stage = await admission(env, space, user.id);
     const fields = await loadFields(env, space.id);
     const mapped: Record<string, unknown> = {};
     for (const q of f.questions as Q[]) if (q.map && answers[q.id] != null) mapped[q.map] = answers[q.id];
     const data = cleanData(fields.filter(x => x.type !== 'link' && x.type !== 'user'), mapped);
-    const stage = await entryStage(env, space.id);
     const title = (composeTitle(space, fields, data, {}) || user.name || user.email).slice(0, 300);
     const seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + 1 WHERE id = ? RETURNING seq').bind(space.id).first<any>())!.seq;
     itemId = uid();

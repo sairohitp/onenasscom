@@ -44,7 +44,7 @@ export default function Account({ me, framed = false }: { me: Me; framed?: boole
   useCrumbs([{ label: 'Account' }]);
   const body = (
     <>
-      <PageHeader title="Account" description="Your profile, sign-in and security, notifications and the things you keep for yourself."
+      <PageHeader title="Account"
         actions={!framed && <Button variant="outline" onClick={() => history.length > 1 ? history.back() : navigate('/')}>Close</Button>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'profile' ? null : v })}>
         <TabsList className="max-w-full justify-start overflow-x-auto">{tabs.map(t => <TabsTrigger key={t[0]} value={t[0]}>{t[1]}</TabsTrigger>)}</TabsList>
@@ -87,7 +87,7 @@ function Profile({ me }: { me: Me }) {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle className="text-lg">Profile</CardTitle><CardDescription>Your name shows on records you own and changes you make.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Profile</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={save}>
             <FieldGroup>
@@ -180,7 +180,6 @@ function Security({ me }: { me: Me }) {
       <Card className="lg:col-span-2">
         <CardHeader>
           <CardTitle className="text-lg">Where you are signed in</CardTitle>
-          <CardDescription>Sessions last 12 hours. End any you do not recognise, then change your password.</CardDescription>
           <CardAction><Button variant="outline" size="sm" disabled={!others} onClick={endOthers}><LogOut /> Sign out other devices</Button></CardAction>
         </CardHeader>
         <CardContent>
@@ -201,7 +200,7 @@ function Security({ me }: { me: Me }) {
         </CardContent>
       </Card>
       <Card className="lg:col-span-2">
-        <CardHeader><CardTitle className="text-lg">Recent sign-ins</CardTitle><CardDescription>Your last 50. A browser not seen in 90 days also sends you a notification.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Recent sign-ins</CardTitle></CardHeader>
         <CardContent>
           {!logins ? <Skeleton className="h-20" /> : !logins.length ? <p className="text-sm text-muted-foreground">No sign-ins recorded yet.</p> : (
             <div className="overflow-hidden rounded-lg border">
@@ -304,7 +303,7 @@ function Notifications({ me }: { me: Me }) {
   };
   return (
     <Card className="max-w-3xl">
-      <CardHeader><CardTitle className="text-lg">In-app notifications</CardTitle><CardDescription>Choose what reaches your bell. Changes save at once. Sign-in and security notices always arrive. onenasscom sends no email notifications.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-lg">In-app notifications</CardTitle></CardHeader>
       <CardContent>
         <ItemGroup className="divide-y rounded-lg border">
           {NOTE_CATEGORIES.map(([k, label, d]) => (
@@ -405,7 +404,6 @@ function Guests() {
       {edit && <GuestDialog guest={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       <CardHeader>
         <CardTitle className="text-lg">Saved guests</CardTitle>
-        <CardDescription>People you often book event tickets for. Pick them at checkout instead of typing their details again.</CardDescription>
         <CardAction><Button onClick={() => setEdit({})}><Plus /> Add guest</Button></CardAction>
       </CardHeader>
       <CardContent>
@@ -467,7 +465,7 @@ function Orders() {
   useEffect(() => { api('/api/portal/orders').then(r => setRows(r.orders.filter((o: any) => o.status !== 'incomplete'))).catch(() => setRows([])); }, []);
   return (
     <Card className="max-w-4xl">
-      <CardHeader><CardTitle className="text-lg">Orders and tickets</CardTitle><CardDescription>Event tickets you booked with this account. Open an order for its tickets and printable receipt.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-lg">Orders and tickets</CardTitle></CardHeader>
       <CardContent>
         {!rows ? <Skeleton className="h-20" /> : !rows.length ? <p className="text-sm text-muted-foreground">No orders yet.</p> : (
           <div className="overflow-hidden rounded-lg border">
@@ -501,7 +499,6 @@ function Exports({ admin }: { admin: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Exports</CardTitle>
-        <CardDescription>Every export is logged with its filters and fields. Open one again to repeat it with today's data.</CardDescription>
         {admin && <CardAction><Button variant="outline" size="sm" onClick={() => setAll(!all)}>{all ? 'Show only mine' : "Show everyone's"}</Button></CardAction>}
       </CardHeader>
       <CardContent>

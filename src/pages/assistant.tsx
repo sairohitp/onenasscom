@@ -102,7 +102,7 @@ function Workspace({ chatId }: { chatId?: string }) {
   const usage = info && `${plural(info.usage.questions, 'question')} this month${info.provider === 'claude' ? `, ${num(info.usage.tin + info.usage.tout)} Claude tokens` : ''}`;
   return (
     <Page>
-      <PageHeader title="Assistant" description="Ask about the records in onenasscom. Each answer shows how the question was read and the records it used."
+      <PageHeader title="Assistant"
         actions={<><Button variant="outline" onClick={() => navigate('/assistant/files')}><FileSpreadsheet /> Files</Button><Button onClick={() => navigate('/assistant')}><MessageSquarePlus /> New chat</Button></>} />
       {err && <LoadError message={err} />}
       <div className="grid min-h-[calc(100dvh-14rem)] gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
@@ -343,7 +343,7 @@ function Files() {
   const formats = useMemo(() => [['xlsx', 'Excel'], ['csv', 'CSV'], ['json', 'JSON'], ['rtf', 'Word'], ['pdf', 'PDF']], []);
   return (
     <Page>
-      <PageHeader title="Files" description="Tables you kept from answers. Download each in the format you need; Word files are .rtf, which Word opens, and PDF goes through the print dialog."
+      <PageHeader title="Files"
         actions={<Button variant="outline" onClick={() => navigate('/assistant')}>Back to the assistant</Button>} />
       <Tabs value={fmt} onValueChange={setFmt}><TabsList>{formats.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList></Tabs>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-24" /> : !rows.length ? (

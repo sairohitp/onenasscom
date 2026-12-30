@@ -85,7 +85,7 @@ function Access() {
     <Page>
       <PageHeader title="Access" description={<>Everyone who signs up starts as a User with front-facing access only. {superadmin ? 'Change a role here to give someone Admin access.' : 'Only the superadmin changes roles.'}</>} />
       {superadmin && <Card>
-        <CardHeader><CardTitle>Add a team member</CardTitle><CardDescription>They get access the first time they sign in with this email.</CardDescription></CardHeader>
+        <CardHeader><CardTitle>Add a team member</CardTitle></CardHeader>
         <CardContent>
           <form onSubmit={invite} className="grid items-end gap-4 md:grid-cols-[2fr_1.5fr_1fr_auto]">
             <Field><FieldLabel htmlFor="inv-email">Email</FieldLabel><Input id="inv-email" type="email" required value={inv.email} placeholder="name@nasscom.in" onChange={e => setInv({ ...inv, email: e.target.value })} /></Field>
@@ -165,7 +165,7 @@ function Duplicates() {
   useEffect(() => { load(); }, [target]);
   return (
     <Page>
-      <PageHeader title="Duplicates" description="Records that look like the same organisation or person: the same name apart from legal suffixes, the same website, or the same phone. Parent companies and their Indian entities or GCCs are separate organisations; link them instead of merging." />
+      <PageHeader title="Duplicates" />
       <ToggleGroup type="single" variant="outline" size="sm" className="w-fit" value={target} onValueChange={v => v && setQuery({ of: v === 'organizations' ? null : v })} aria-label="Which directory">
         <ToggleGroupItem value="organizations">Organizations</ToggleGroupItem><ToggleGroupItem value="people">People</ToggleGroupItem>
       </ToggleGroup>
@@ -195,7 +195,7 @@ function DupGroup({ g, target, onMerged }: { g: Group<DupOrg | DupPerson>; targe
   const path = (id: string) => `/${target}/${id}`;
   return (
     <Card className="gap-4">
-      <CardHeader><CardTitle className="text-sm font-medium">{g.reason}</CardTitle><CardDescription>Choose the record to keep.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-sm font-medium">{g.reason}</CardTitle></CardHeader>
       <CardContent>
         <RadioGroup value={keep} onValueChange={setKeep} className="gap-2">
           {g.rows.map(r => (
@@ -249,7 +249,7 @@ function Audit() {
   ], []);
   return (
     <Page>
-      <PageHeader title="Audit log" description="Sign-ins, access changes, imports, exports, merges, deletions and email sends. Entries cannot be changed from the app." />
+      <PageHeader title="Audit log" />
       <DataTable id="audit" columns={columns} source={source} noun={['entry', 'entries']} onOpen={setOpen} activeId={open?.id}
         search={{ value: q, onChange: setQ, placeholder: 'Search actions and targets' }}
         filters={<FacetFilter title="Kind" value={action} onChange={v => setQuery({ action: v })} options={ACTIONS.map(([value, label]) => ({ value, label }))} />}

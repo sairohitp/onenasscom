@@ -37,7 +37,7 @@ export function MyData({ me }: { me: Me }) {
   const r = d?.retention, open = d?.request?.status === 'requested';
   return (
     <div className="flex flex-col gap-6">
-      <Card><CardHeader><CardTitle>Download my data</CardTitle><CardDescription>One file with your account, preferences, sign-ins, applications, event tickets and orders, profiles, chat messages, notifications and assistant conversations.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Download my data</CardTitle></CardHeader>
         <CardFooter><Button variant="outline" asChild><a href="/api/me/export" download><Download /> Download (JSON)</a></Button></CardFooter></Card>
 
       <Card><CardHeader><CardTitle>How long we keep things</CardTitle><CardDescription>Older records are removed automatically once a day.</CardDescription></CardHeader>
@@ -103,7 +103,7 @@ export function ApiAccess() {
       {fresh && <Alert><KeyRound /><AlertTitle>Copy your token now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown only this once. Store it in your password manager or the other system's secret settings.
         <div className="flex gap-2"><Input readOnly value={fresh} className="font-mono text-xs" onFocus={x => x.currentTarget.select()} />
           <Button variant="outline" size="icon" aria-label="Copy token" onClick={() => navigator.clipboard.writeText(fresh).then(() => ok('Token copied'))}><Copy /></Button></div></AlertDescription></Alert>}
-      <Card><CardHeader><CardTitle>Personal access token</CardTitle><CardDescription>Lets another system act as you through the API, with your permissions. Up to 30 requests a minute.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Personal access token</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
           {tokens && tokens.length > 0 && <Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Access</TableHead><TableHead>Ends with</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{tokens.map(t => (
@@ -120,7 +120,7 @@ export function ApiAccess() {
           </FieldGroup>
         </CardContent>
         <CardFooter><Button onClick={create}><KeyRound /> {active ? 'Replace token' : 'Create token'}</Button></CardFooter></Card>
-      <Card><CardHeader><CardTitle>Methods</CardTitle><CardDescription>Send the token as: Authorization: Bearer onk_... Requests and answers are JSON.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Methods</CardTitle></CardHeader>
         <CardContent><Table><TableBody>{METHODS.map(([m, p, d]) => <TableRow key={m + p}><TableCell className="w-20 font-mono text-xs">{m}</TableCell><TableCell className="font-mono text-xs">{p}</TableCell><TableCell>{d}</TableCell></TableRow>)}</TableBody></Table></CardContent></Card>
       {confirmDialog}
     </div>

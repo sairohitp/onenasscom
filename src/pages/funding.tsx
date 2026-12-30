@@ -78,7 +78,7 @@ function FundList() {
 
   return (
     <Page>
-      <PageHeader title="Funding" description="Grant, equity and debt funds: nominations from startup pipelines, recipients, tranches and founders' requests."
+      <PageHeader title="Funding"
         actions={isAdmin(me) && tab === 'funds' && <Button onClick={() => setAdding(true)}><Plus /> New fund</Button>} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'funds' ? null : v })} className="gap-3">
         <TabsList><TabsTrigger value="funds">Funds</TabsTrigger><TabsTrigger value="requests">Requests</TabsTrigger></TabsList>

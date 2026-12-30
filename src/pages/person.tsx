@@ -97,7 +97,7 @@ export default function Person({ id }: { id: string }) {
 
         <TabsContent value="overview" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Card>
-            <CardHeader><CardTitle className="text-lg">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
+            <CardHeader><CardTitle className="text-lg">Details</CardTitle></CardHeader>
             <CardContent>
               <FieldGroup className="grid gap-4 sm:grid-cols-2">
                 <Prop label="Full name" value={p.full_name} onSave={set('full_name')} />

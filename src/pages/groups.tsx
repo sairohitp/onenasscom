@@ -50,7 +50,7 @@ function GroupList() {
   const shown = (rows || []).filter(g => !q || g.title.toLowerCase().includes(q.toLowerCase()));
   return (
     <Page>
-      <PageHeader title="Groups" description="Named sets of people, used to address announcements." actions={<Button onClick={() => setAdding(true)}><Plus /> New group</Button>} />
+      <PageHeader title="Groups" actions={<Button onClick={() => setAdding(true)}><Plus /> New group</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
         <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><UsersRound /></EmptyMedia><EmptyTitle>No groups yet</EmptyTitle>
           <EmptyDescription>Build one from people who already sign in here, or upload a spreadsheet.</EmptyDescription></EmptyHeader>

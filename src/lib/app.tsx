@@ -9,7 +9,10 @@ export type Space = {
 };
 export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number; count?: number; settings?: StageSettings };
 export type RoundMail = { on: boolean; subject: string; html: string; design?: unknown };
-export type StageSettings = { add?: boolean; autoPromote?: boolean; mails?: Partial<Record<'promotion' | 'rejection' | 'withdraw' | 'edit_access' | 'submission', RoundMail>> };
+export type StageSettings = {
+  add?: boolean; autoPromote?: boolean; autoMove?: boolean; multiApply?: boolean; reapplyDays?: number; opens?: string; closes?: string; noEnd?: boolean;
+  mails?: Partial<Record<'promotion' | 'rejection' | 'withdraw' | 'edit_access' | 'submission' | 'onboarding', RoundMail>>;
+};
 export type Field = { id: string; key: string; label: string; type: string; options: any; on_card: number; required: number; public: number; position: number };
 export type Item = {
   id: string; space_id: string; seq: number; title: string; stage_id: string | null; data: Record<string, any>; position: number; owner_id: string | null;

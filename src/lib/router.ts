@@ -16,9 +16,13 @@ export function useLocation() {
   useEffect(() => { const l = () => set(n => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);
   return { path: location.pathname, query: new URLSearchParams(location.search) };
 }
-export function setQuery(values: Record<string, string | null | undefined>) {
+/** Change parameters of the current address. An array repeats the parameter (any of these values). */
+export function setQuery(values: Record<string, string | string[] | null | undefined>) {
   const q = new URLSearchParams(location.search);
-  for (const [k, v] of Object.entries(values)) v == null || v === '' ? q.delete(k) : q.set(k, v);
+  for (const [k, v] of Object.entries(values)) {
+    q.delete(k);
+    if (Array.isArray(v)) v.filter(Boolean).forEach(x => q.append(k, x)); else if (v != null && v !== '') q.set(k, v);
+  }
   const s = q.toString();
   navigate(location.pathname + (s ? `?${s}` : ''), true);
 }

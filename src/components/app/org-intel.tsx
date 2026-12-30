@@ -340,7 +340,7 @@ export function NotesPanel({ orgId, notes, reload }: { orgId: string; notes: Int
         </CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle className="text-lg">Add a note</CardTitle><CardDescription>Shared notes are visible to Nasscom staff; private notes only to you.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Add a note</CardTitle></CardHeader>
         <CardContent>
           <FieldGroup>
             <Field><FieldLabel htmlFor="note-body" className="sr-only">Note</FieldLabel><Textarea id="note-body" rows={5} maxLength={8000} value={text} onChange={e => setText(e.target.value)} placeholder="Met their CFO at the summit; keen on the GCC programme." /></Field>
@@ -360,7 +360,7 @@ export function RelationshipCard({ intel }: { intel: Intel }) {
   const m = intel.memberships[0];
   return (
     <Card>
-      <CardHeader><CardTitle className="text-lg">Relationship</CardTitle><CardDescription>Membership, pipelines and lists this organisation is on.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-lg">Relationship</CardTitle></CardHeader>
       <CardContent className="flex flex-col gap-3 text-sm">
         <p><span className="text-muted-foreground">Membership </span>{m ? <><Badge variant={m.status === 'active' ? 'secondary' : 'outline'} className="font-normal">{MEMBER_STATUS[m.status]}</Badge> {m.plan_name}, to {date(m.ends_on)}</> : 'Not a member'}</p>
         {intel.deals.map(d => <p key={d.id}><span className="text-muted-foreground">{d.pipeline_name} </span><Badge variant="outline" className="font-normal">{d.stage}</Badge>{d.value != null && <span className="tabular-nums"> {fmt(d.value / 100, 'INR').text}</span>}{d.owner_name && <span className="text-muted-foreground"> · {d.owner_name}</span>}</p>)}
@@ -374,7 +374,7 @@ export function RelationshipCard({ intel }: { intel: Intel }) {
 export function ViewedBy({ intel }: { intel: Intel }) {
   return (
     <Card>
-      <CardHeader><CardTitle className="text-lg">Recently viewed by</CardTitle><CardDescription>Colleagues who opened this profile in the last 90 days. They see your visits too.</CardDescription></CardHeader>
+      <CardHeader><CardTitle className="text-lg">Recently viewed by</CardTitle></CardHeader>
       <CardContent>
         {!intel.visits.length ? <p className="text-sm text-muted-foreground">No other colleague has opened it lately.</p> : (
           <ItemGroup>{intel.visits.slice(0, 8).map(v => <Item key={v.user_id} size="sm" className="px-0"><ItemContent><ItemTitle>{v.name}</ItemTitle><ItemDescription>{ago(v.at)}{v.visits > 1 ? ` · ${plural(v.visits, 'visit')}` : ''}</ItemDescription></ItemContent></Item>)}</ItemGroup>

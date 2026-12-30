@@ -21,9 +21,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Clamp, DataTable, useCursor, useUrlSort } from '@/components/app/data-table';
+import { Clamp, DataTable, useCursor, useUrlSort, ViewOptions } from '@/components/app/data-table';
+import { setListView } from '@/lib/list-prefs';
 import { RefList, Value } from '@/components/app/fields';
-import { FacetFilter, ResetFilters, ToggleFilter } from '@/components/app/filters';
+import { FilterBuilder, type FilterField } from '@/components/app/filters';
 import { RecordSheet, tracksWork } from '@/components/app/record-sheet';
 import { RecycleBin } from '@/components/app/recycle-bin';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
@@ -78,7 +79,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const noun: [string, string] = [titleLabel.toLowerCase(), titleLabel.toLowerCase().endsWith('s') ? titleLabel.toLowerCase() : `${titleLabel.toLowerCase()}s`];
   const hideStages = !!s.hideStages, titleFrom: string[] = s.titleFrom || [];
   const cohort = space.role === 'cohort';
-  const view = cohort ? (query.get('view') === 'grid' ? 'grid' : 'table') : s.listOnly ? 'table' : query.get('view') ?? (s.defaultView === 'kanban' ? 'board' : 'table');
+  const view = cohort || s.listOnly ? 'table' : query.get('view') ?? (s.defaultView === 'kanban' ? 'board' : 'table');
   const openId = query.get('item');
 
   const [q, setQ] = useState(query.get('q') ?? '');
@@ -86,9 +87,6 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   useEffect(() => { setQuery({ q: dq || null }); }, [dq]);
   const stage = query.get('stage'), archived = query.get('archived') === '1';
   const pipeline = space.role === 'campaign';
-  // Pipelines filter on any single-choice answer (FR-APP-06); other spaces on the choices shown as columns.
-  const facets = meta.fields.filter(f => f.type === 'select' && (pipeline || f.on_card)).slice(0, pipeline ? 6 : 2);
-  const status = query.get('status'), tag = query.get('tag'), mineEval = query.get('evaluator') === 'me';
   const [tagOptions, setTagOptions] = useState<{ value: string; label: string; count: number }[]>([]);
   useEffect(() => { if (pipeline) api<{ tags: { tag: string; n: number }[] }>(`/api/spaces/${space.id}/analytics`).then(r => setTagOptions(r.tags.map(t => ({ value: t.tag, label: t.tag, count: t.n })))).catch(() => undefined); }, [space.id, pipeline]);
   const [sorting, setSorting] = useUrlSort(space.kind === 'directory' ? [{ id: 'title', desc: false }] : [{ id: 'updated', desc: true }]);
@@ -99,14 +97,32 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const [boardVersion, setBoardVersion] = useState(0);
   const [confirm, dialog] = useConfirm();
 
+  // Every field can be filtered, in any combination (FR-APP-06): nothing shows inline until it is added.
+  const filterFields = useMemo<FilterField[]>(() => {
+    const out: FilterField[] = [];
+    if (!hideStages) out.push({ param: 'stage', label: pipeline ? 'Round' : 'Stage', kind: 'choice', options: meta.stages.map(g => ({ value: g.id, label: g.name, count: g.count })) });
+    if (pipeline || cohort) out.push({ param: 'status', label: 'Status', kind: 'choice', options: Object.entries(cohort ? STARTUP_STATUS : STATUS_LABEL).map(([value, label]) => ({ value, label })) });
+    if (pipeline && tagOptions.length) out.push({ param: 'tag', label: 'Tag', kind: 'choice', options: tagOptions });
+    if (pipeline) out.push({ param: 'evaluator', label: 'Mine to evaluate', kind: 'bool', on: 'me' });
+    out.push({ param: 'archived', label: 'Archived', kind: 'bool', on: '1' });
+    for (const f of meta.fields) {
+      const base = { param: `f.${f.key}`, label: f.label, group: 'Fields' };
+      if (f.type === 'select' || f.type === 'multiselect') out.push({ ...base, kind: 'choice', options: (f.options?.choices || []).map((c: string) => ({ value: c, label: c })) });
+      else if (f.type === 'checkbox') out.push({ ...base, kind: 'choice', options: [{ value: '1', label: 'Yes' }, { value: '0', label: 'No' }] });
+      else if (f.type === 'user') out.push({ ...base, kind: 'choice', options: boot.users.map(u => ({ value: u.id, label: u.name })) });
+      else if (f.type === 'number' || f.type === 'date') out.push({ ...base, kind: f.type });
+      else if (f.type !== 'link') out.push({ ...base, kind: 'text' });
+    }
+    return out;
+  }, [meta, tagOptions, boot.users, pipeline, cohort, hideStages]);
+  const appliedFilters = filterFields.filter(f => query.getAll(f.param).length || (f.param.startsWith('f.') && query.get(`fo.${f.param.slice(2)}`)));
   const params = new URLSearchParams();
   if (dq) params.set('q', dq);
-  if (stage) params.set('stage', stage);
-  if (archived) params.set('archived', '1');
-  if ((pipeline || cohort) && status) params.set('status', status);
-  if (pipeline && tag) params.set('tag', tag);
-  if (pipeline && mineEval) params.set('evaluator', 'me');
-  for (const f of facets) { const v = query.get(`f.${f.key}`); if (v) params.set(`f.${f.key}`, v); }
+  for (const f of filterFields) {
+    query.getAll(f.param).forEach(v => params.append(f.param, v));
+    const op = f.param.startsWith('f.') && query.get(`fo.${f.param.slice(2)}`);
+    if (op) params.set(`fo.${f.param.slice(2)}`, op);
+  }
   const sortId = sorting[0]?.id ?? 'updated';
   params.set('sort', sortId); params.set('dir', sorting[0]?.desc ? 'desc' : 'asc');
   const source = useCursor<Item>(view === 'table' || view === 'grid' ? `/api/spaces/${space.id}/items?${params}` : null, { onPage: p => setRefs(r => ({ ...r, ...p.refs })) });
@@ -128,7 +144,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
   const columns = useMemo<ColumnDef<Item>[]>(() => {
     const [a, b] = titleFrom.map(k => meta.fields.find(f => f.key === k)).filter(Boolean) as F[];
     const cols: ColumnDef<Item>[] = [{
-      id: 'title', header: a && b ? `${a.label} and ${b.label}` : titleLabel, size: a && b ? 300 : 340, enableHiding: false, meta: { priority: true, label: titleLabel },
+      id: 'title', accessorFn: i => i.title, header: a && b ? `${a.label} and ${b.label}` : titleLabel, size: a && b ? 300 : 340, enableHiding: false, meta: { priority: true, label: titleLabel },
       cell: ({ row: { original: i } }) => a && b ? (
         <div className="min-w-0">
           <Clamp lines={1} className="font-medium">{i.data[a.key]?.length ? <RefList ids={i.data[a.key]} refs={refs} max={1} /> : i.title}</Clamp>
@@ -153,7 +169,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
     );
     // Pipelines offer every answer as a column (edit columns, FR-APP-07); those not on the card start hidden.
     for (const f of meta.fields.filter(x => (x.on_card || pipeline) && !(a && b && titleFrom.includes(x.key)))) cols.push({
-      id: f.key, header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
+      id: f.key, accessorFn: i => i.data?.[f.key], header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
       cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
     });
     if (space.kind === 'program' && !cohort) cols.push({ id: 'score', header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
@@ -190,28 +206,12 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
       </DropdownMenuContent>
     </DropdownMenu>
   );
-  const viewSwitch = cohort ? (
-    <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setQuery({ view: v === 'grid' ? 'grid' : null })} aria-label="Layout">
-      <ToggleGroupItem value="table" aria-label="List"><List /> List</ToggleGroupItem>
-      <ToggleGroupItem value="grid" aria-label="Grid"><LayoutGrid /> Grid</ToggleGroupItem>
-    </ToggleGroup>
-  ) : !s.listOnly && (
-    <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={v => v && setQuery({ view: v })} aria-label="View">
-      <ToggleGroupItem value="table" aria-label="Table"><Table2 /> Table</ToggleGroupItem>
-      <ToggleGroupItem value="board" aria-label="Board"><KanbanSquare /> Board</ToggleGroupItem>
-    </ToggleGroup>
-  );
+  // Table, cards and grid are the list's own layouts; a board is offered beside them where the space has stages.
+  const boardLayout = !cohort && !s.listOnly && !hideStages ? [{ value: 'board', label: 'Board', icon: <KanbanSquare />, onSelect: () => setQuery({ view: 'board' }) }] : [];
+  const listLayouts = (['table', 'cards', 'grid'] as const).map(v => ({ value: v, label: v === 'table' ? 'Table' : v === 'cards' ? 'Cards' : 'Grid', icon: v === 'table' ? <Table2 /> : v === 'cards' ? <List /> : <LayoutGrid />,
+    onSelect: () => { setListView(v); setQuery({ view: s.defaultView === 'kanban' ? 'table' : null, layout: v === 'table' ? null : v }); } }));
   const addButton = can && !archived && <Button size="sm" onClick={() => setAdding(stage ?? meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button>;
-  const stageOptions = meta.stages.map(g => ({ value: g.id, label: g.name, count: g.count }));
-  const filters = <>
-    {!hideStages && !intro && view === 'table' && <FacetFilter title={space.role === 'campaign' ? 'Round' : 'Stage'} options={stageOptions} value={stage} onChange={v => setQuery({ stage: v })} />}
-    {facets.map(f => <FacetFilter key={f.key} title={f.label} options={(f.options?.choices || []).map((c: string) => ({ value: c, label: c }))} value={query.get(`f.${f.key}`)} onChange={v => setQuery({ [`f.${f.key}`]: v })} />)}
-    {pipeline && <FacetFilter title="Status" options={Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))} value={status} onChange={v => setQuery({ status: v })} />}
-    {pipeline && tagOptions.length > 0 && <FacetFilter title="Tag" options={tagOptions} value={tag} onChange={v => setQuery({ tag: v })} />}
-    {pipeline && <ToggleFilter label="Mine to evaluate" icon={<UserCheck />} pressed={mineEval} onChange={v => setQuery({ evaluator: v ? 'me' : null })} />}
-    <ToggleFilter label="Archived" icon={<Archive />} pressed={archived} onChange={v => setQuery({ archived: v ? '1' : null })} />
-    <ResetFilters show={!!(stage || archived || status || tag || mineEval || facets.some(f => query.get(`f.${f.key}`)))} onClick={() => setQuery({ stage: null, archived: null, status: null, tag: null, evaluator: null, ...Object.fromEntries(facets.map(f => [`f.${f.key}`, null])) })} />
-  </>;
+  const filters = <FilterBuilder fields={filterFields} query={query} />;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -221,8 +221,10 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
         <DataTable<Item>
           id={`space:${space.id}`} columns={columns} source={source} noun={noun}
           search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} ${source.total === 1 ? noun[0] : noun[1]}` }}
-          sort={{ value: sorting, onChange: setSorting }} filters={filters}
-          actions={<>{viewSwitch}{embedded && toolMenu}{addButton}</>}
+          filterCount={appliedFilters.length} onClearAll={() => setQuery(Object.fromEntries(appliedFilters.flatMap(f => [[f.param, null], ...(f.param.startsWith('f.') ? [[`fo.${f.param.slice(2)}`, null]] : [])])))}
+          sort={{ value: sorting, onChange: setSorting, extra: [{ id: 'updated', label: 'Last updated' }, { id: 'created', label: 'Date added' }] }} filters={filters}
+          extraLayouts={boardLayout}
+          actions={<>{embedded && toolMenu}{addButton}</>}
           onOpen={r => open(r.id)} activeId={openId} selectable={can}
           bulk={(ids, clear) => <>
             {!hideStages && !archived && (
@@ -248,34 +250,6 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
             action: can && !archived ? <div className="flex gap-2"><Button size="sm" onClick={() => setAdding(meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button><Button size="sm" variant="outline" onClick={() => setQuery({ panel: 'import' })}><Upload /> Import</Button></div> : undefined,
           }}
         />
-      ) : view === 'grid' ? (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="h-8 w-full sm:w-72">
-              <InputGroupAddon><Search /></InputGroupAddon>
-              <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${noun[1]}`} aria-label={`Search ${noun[1]}`} />
-            </InputGroup>
-            {filters}
-            <div className="ms-auto flex items-center gap-2">{viewSwitch}{embedded && toolMenu}{addButton}</div>
-          </div>
-          {!source.rows.length && !source.loading ? <p className="text-muted-foreground">No {noun[1]} match.</p> : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{source.rows.map(i => (
-              <div key={i.id} role="button" tabIndex={0} onClick={() => open(i.id)} onKeyDown={e => e.key === 'Enter' && open(i.id)}
-                className={cn('flex cursor-pointer flex-col gap-2 rounded-lg border p-3 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring/50', openId === i.id && 'border-foreground/30')}>
-                <div className="flex items-center gap-2">
-                  <Avatar className="size-8 rounded-md"><AvatarFallback className="rounded-md text-xs leading-none">{i.title.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
-                  <div className="min-w-0"><Clamp lines={1} className="font-medium">{i.title}</Clamp><Clamp lines={1} className="text-muted-foreground">{[i.data.founder_name, i.data.email].filter(Boolean).join(', ') || 'No founder yet'}</Clamp></div>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  {cohort ? <StartupStatusSelect id={i.id} value={i.status} disabled={!can} onChanged={st => source.update(i.id, { ...i, status: st as Item['status'] })} /> : null}
-                  <MilestoneProgress m={i.milestones} />
-                </div>
-                {i.data.onboarding_date && <span className="text-muted-foreground">Onboarded {date(i.data.onboarding_date)}</span>}
-              </div>
-            ))}</div>
-          )}
-          <LoadMore source={source} />
-        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -284,7 +258,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
               <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${noun[1]}`} aria-label={`Search ${noun[1]}`} />
             </InputGroup>
             {filters}
-            <div className="ms-auto flex items-center gap-2">{viewSwitch}{embedded && toolMenu}{addButton}</div>
+            <div className="ms-auto flex items-center gap-2"><ViewOptions table={`space:${space.id}`} layouts={[...listLayouts, ...boardLayout]} layout="board" />{embedded && toolMenu}{addButton}</div>
           </div>
           <Board space={space} meta={meta} q={dq} archived={archived} can={can && !archived} version={boardVersion} onOpen={open} openId={openId} onAdd={setAdding} />
         </>
