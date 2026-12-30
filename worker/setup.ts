@@ -34,6 +34,25 @@ const SETTINGS: Record<string, { def: unknown; check: (v: unknown) => unknown; p
   calendar_public: { def: false, check: v => !!v },
   directory_mentors: { def: false, check: v => !!v, public: true },
   directory_startups: { def: false, check: v => !!v, public: true },
+  // The public site's menu: which home sections show, and up to 8 extra items linking out or to a content page.
+  public_menu: { def: { sections: { repositories: true, calls: true, events: true, calendar: true, directories: true }, items: [] }, public: true, check: v => {
+    const m: any = v && typeof v === 'object' ? v : {}, s = m.sections ?? {};
+    const sections = Object.fromEntries(['repositories', 'calls', 'events', 'calendar', 'directories'].map(k => [k, s[k] !== false]));
+    const items = (Array.isArray(m.items) ? m.items : []).slice(0, 8).map((x: any) => {
+      const title = str(x?.title, 30), kind = x?.kind === 'page' ? 'page' : 'link', url = str(x?.url, 500), page = str(x?.page, 60).toLowerCase();
+      if (!title) throw new HttpError(400, 'Each menu item needs a title of up to 30 characters');
+      if (kind === 'link' && !/^https:\/\/[^\s<>"]+$/i.test(url)) throw new HttpError(400, `The link of ${title} must start with https://`);
+      if (kind === 'page' && !/^[a-z0-9-]{1,60}$/.test(page)) throw new HttpError(400, `Choose the page ${title} opens`);
+      return { id: str(x?.id, 40) || crypto.randomUUID(), title, kind, url: kind === 'link' ? url : '', page: kind === 'page' ? page : '' };
+    });
+    return { sections, items };
+  } },
+  // Retention periods in days, stated on My data and applied once a day.
+  retention: { def: { sign_ins: 365, notifications: 180, audit: 730, event_chat: 365 }, check: v => {
+    const r: any = v && typeof v === 'object' ? v : {};
+    const day = (k: string, d: number, min: number) => { const n = Math.floor(Number(r[k] ?? d)); if (!(n >= min && n <= 3650)) throw new HttpError(400, `Keep ${k.replace('_', ' ')} between ${min} and 3650 days`); return n; };
+    return { sign_ins: day('sign_ins', 365, 30), notifications: day('notifications', 180, 30), audit: day('audit', 730, 365), event_chat: day('event_chat', 365, 30) };
+  } },
   deal_disclaimer: { def: 'Listings in the deal room are submitted by startups and recorded by nasscom staff for introductions only. nasscom does not verify, endorse or recommend any listing, does not give investment advice and takes no part in any transaction. Investors make their own enquiries and decisions. Treat everything you read here as confidential and do not share it outside your firm.',
     check: v => { const s = str(v, 2000); if (s.length < 40) throw new HttpError(400, 'Write the disclaimer investors accept, at least a sentence'); return s; } },
 };

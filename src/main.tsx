@@ -20,6 +20,12 @@ const Public = lazy(() => import('@/pages/public'));
 const MentorDirectory = lazy(() => import('@/pages/public-directory').then(m => ({ default: m.MentorDirectory })));
 const StartupDirectory = lazy(() => import('@/pages/public-directory').then(m => ({ default: m.StartupDirectory })));
 const Portal = lazy(() => import('@/pages/portal'));
+const EventSignage = lazy(() => import('@/pages/event-display').then(m => ({ default: m.EventSignage })));
+const EventPrint = lazy(() => import('@/pages/event-display').then(m => ({ default: m.EventPrint })));
+const Certificate = lazy(() => import('@/pages/event-display').then(m => ({ default: m.Certificate })));
+const VerifyCertificate = lazy(() => import('@/pages/event-display').then(m => ({ default: m.VerifyCertificate })));
+const StatusPage = lazy(() => import('@/pages/site-pages').then(m => ({ default: m.StatusPage })));
+const SitePage = lazy(() => import('@/pages/site-pages').then(m => ({ default: m.SitePage })));
 // Workspace pages.
 const Home = lazy(() => import('@/pages/home'));
 const Organizations = lazy(() => import('@/pages/organizations'));
@@ -88,6 +94,15 @@ function App() {
   if (me === undefined) return <div className="h-dvh" aria-busy="true" />;
   if ((m = path.match(new RegExp(`^/f/${UUID}$`)))) return shell(<Public page="form" id={m[1]} me={me} />);
   if ((m = path.match(new RegExp(`^/e/${UUID}$`)))) return shell(<Public page="event" id={m[1]} me={me} />);
+  if ((m = path.match(new RegExp(`^/e/${UUID}/signage$`)))) return shell(<EventSignage id={m[1]!} />);
+  if ((m = path.match(new RegExp(`^/e/${UUID}/print$`)))) return shell(<EventPrint id={m[1]!} />);
+  if ((m = path.match(/^\/verify\/([0-9a-f-]{36}\.[0-9a-f]{20})$/))) return shell(<VerifyCertificate token={m[1]!} me={me} />);
+  if ((m = path.match(/^\/p\/([a-z0-9-]{1,60})$/))) return shell(<SitePage key={m[1]} slug={m[1]!} me={me} />);
+  if (path === '/status') return shell(<StatusPage me={me} />);
+  if ((m = path.match(new RegExp(`^/certificate/${UUID}$`)))) {
+    if (!me) { navigate(`/login?next=${encodeURIComponent(path)}`, true); return null; }
+    return shell(<Certificate id={m[1]!} />);
+  }
   if ((m = path.match(/^\/r\/([A-Za-z0-9]+)$/))) return shell(<Public page="catalog" catalogKey={m[1]} me={me} />);
   if (path === '/support') return shell(<Public page="support" me={me} />);
   if (path === '/calendar') return shell(<Public page="calendar" me={me} />);
@@ -127,7 +142,7 @@ function App() {
   else if (path === '/insights' || path.startsWith('/insights/')) page = <Insights key={path} path={path} />;
   else if (path === '/assistant' || path.startsWith('/assistant/')) page = <Assistant path={path} />;
   else if (path === '/deals' || path.startsWith('/deals/')) page = <Deals path={path} />;
-  else if (path === '/grievances' || path === '/noticeboard') page = <Tools path={path} />;
+  else if (path === '/grievances' || path === '/noticeboard' || path === '/resources') page = <Tools path={path} />;
   else if (path === '/learning' || path.startsWith('/learning/')) page = <Learning path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;
   else if (path.startsWith('/admin/')) page = <Admin path={path} />;

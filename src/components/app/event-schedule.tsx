@@ -31,7 +31,10 @@ const initials = (n: string) => n.split(/\s+/).map(w => w[0]).join('').slice(0, 
 const GROUPS: [string, string][] = [['speaker', 'Speakers'], ['moderator', 'Moderators'], ['artist', 'Artists'], ['sponsor', 'Sponsors'], ['partner', 'Partners'], ['exhibitor', 'Exhibitors']];
 const PSTATUS: Record<string, string> = { submitted: 'Under review', accepted: 'Accepted', waitlisted: 'Waitlisted', declined: 'Not selected' };
 
-export function PublicSchedule({ eventId, me }: { eventId: string; me: Me | null }) {
+/** Which part to show: the whole page, or one tab of it (the sessions with the call for proposals, the speakers, or the sponsors). */
+export type ScheduleSection = 'all' | 'schedule' | 'speakers' | 'sponsors';
+const SPEAKER_KINDS = ['speaker', 'moderator', 'artist'];
+export function PublicSchedule({ eventId, me, section = 'all' }: { eventId: string; me: Me | null; section?: ScheduleSection }) {
   const [d, setD] = useState<Data | null>(null);
   const [q, setQ] = useState('');
   const [track, setTrack] = useState('all');
@@ -59,7 +62,7 @@ export function PublicSchedule({ eventId, me }: { eventId: string; me: Me | null
   const withdraw = (id: string) => del(`/api/portal/proposals/${id}`).then(() => { ok('Proposal withdrawn'); load(); }).catch(fail);
   return (
     <>
-      {d.sessions.length > 0 && <section id="schedule" className="flex flex-col gap-3">
+      {(section === 'all' || section === 'schedule') && d.sessions.length > 0 && <section id="schedule" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="me-auto text-base font-semibold">Schedule</h2>
           <Button variant="ghost" size="sm" asChild><a href={view === 'mine' && d.my_ical ? d.my_ical : d.ical}><CalendarPlus /> {view === 'mine' ? 'Add my schedule to calendar' : 'Add to calendar'}</a></Button>
@@ -103,7 +106,7 @@ export function PublicSchedule({ eventId, me }: { eventId: string; me: Me | null
       </section>}
       {GROUPS.map(([k, label]) => {
         const list = d.people.filter(p => p.kind === k);
-        if (!list.length) return null;
+        if (!list.length || (section === 'schedule') || (section === 'speakers' && !SPEAKER_KINDS.includes(k)) || (section === 'sponsors' && SPEAKER_KINDS.includes(k))) return null;
         const org = k === 'sponsor' || k === 'partner' || k === 'exhibitor';
         return (
           <section key={k} className="flex flex-col gap-2"><h2 className="text-base font-semibold">{label}</h2>
@@ -120,7 +123,7 @@ export function PublicSchedule({ eventId, me }: { eventId: string; me: Me | null
           </section>
         );
       })}
-      {(d.cfp.open || d.proposals.length > 0) && <Card id="proposals">
+      {(section === 'all' || section === 'schedule') && (d.cfp.open || d.proposals.length > 0) && <Card id="proposals">
         <CardHeader><CardTitle>Call for proposals</CardTitle>
           <CardDescription>{d.cfp.open ? `Submit a talk, panel or workshop${d.cfp.deadline ? ` by ${new Date(d.cfp.deadline + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}` : ''}.` : 'The call is closed.'}</CardDescription></CardHeader>
         {(d.cfp.guidelines || d.proposals.length > 0) && <CardContent className="flex flex-col gap-3">

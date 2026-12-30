@@ -5,6 +5,7 @@ import {
   QuestionnaireItem, QuestionnaireNext, QuestionnairePrevious, QuestionnaireProgress, QuestionnaireSubmit, QuestionnaireTitle,
 } from '@/components/ui/questionnaire';
 import { Textarea } from '@/components/ui/textarea';
+import { useFormDraft } from '@/lib/drafts';
 
 export type Question = { id: string; type: string; label: string; help?: string; required?: boolean; options?: string[]; max?: number; map?: string };
 
@@ -16,10 +17,13 @@ const AUTO: Record<string, string> = { email: 'email', phone: 'tel' };
  * the progress line says how far there is to go). Sections are not steps: their heading rides above the questions they hold.
  * `onSubmit` receives answers keyed by question id, in the shapes the server's cleanAnswers expects.
  */
-export function FormFill({ questions, onSubmit, disabled, busy }: {
+export function FormFill({ questions, onSubmit, disabled, busy, draftKey }: {
   questions: Question[]; onSubmit?: (answers: Record<string, unknown>) => void; disabled?: boolean; busy?: boolean;
+  /** Keeps unsent answers on this device for 24 hours under this key. */
+  draftKey?: string;
 }) {
   const [step, setStep] = useState<string>();
+  const draft = useFormDraft(disabled ? undefined : draftKey);
   let section = '';
   const steps = questions.flatMap(q => { if (q.type === 'section') { section = q.label; return []; } return [{ q, section }]; });
   if (!steps.length) return <p className="text-sm text-muted-foreground">This form has no questions yet.</p>;
@@ -32,10 +36,13 @@ export function FormFill({ questions, onSubmit, disabled, busy }: {
       if (q.type === 'multi') out[q.id] = data.getAll(q.id).map(String);
       else { const v = data.get(q.id); if (v != null && v !== '') out[q.id] = String(v); }
     }
+    draft.clear();
     onSubmit(out);
   };
 
   return (
+    <div ref={draft.box} className="contents">
+    {draft.restored && <p className="mb-3 text-sm text-muted-foreground">Your unsent answers from earlier are filled in. They are kept on this device for 24 hours.</p>}
     <Questionnaire item={step} onItemChange={setStep} onSubmit={submit} shortcuts="numbers">
       <QuestionnaireProgress />
       {steps.map(({ q, section }) => (
@@ -53,6 +60,7 @@ export function FormFill({ questions, onSubmit, disabled, busy }: {
         <QuestionnaireSubmit disabled={disabled || busy}>{busy ? 'Submitting' : 'Submit'}</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
+    </div>
   );
 }
 

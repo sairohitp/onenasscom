@@ -95,12 +95,14 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
   const step = (t: PublicTicket, d: number) => setQty({ ...qty, [t.id]: Math.max(0, Math.min((qty[t.id] ?? 0) + d, t.left ?? 99, max - count + (qty[t.id] ?? 0))) });
   const setP = (i: number, p: Partial<Person>) => setPeople(people.map((x, j) => j === i ? { ...x, ...p } : x));
   const utm = (() => { const u = new URLSearchParams(location.search); return { source: u.get('utm_source') ?? '', medium: u.get('utm_medium') ?? '', campaign: u.get('utm_campaign') ?? '' }; })();
+  // An affiliate's code arrives as ?ref= on the event link; it is kept for this tab so the sale is credited after sign-in.
+  const ref = (() => { const r = new URLSearchParams(location.search).get('ref'); if (r) sessionStorage.setItem(`ref:${e.id}`, r); return r ?? sessionStorage.getItem(`ref:${e.id}`) ?? ''; })();
 
   const submit = async (x: React.FormEvent) => {
     x.preventDefault(); setBusy(true);
     try {
       const r = await post(`/api/portal/events/${e.id}/order`, {
-        lines, code: applied, method: paid ? method : 'free', buyer, utm, gst: gst.on ? gst : undefined,
+        lines, code: applied, method: paid ? method : 'free', buyer, utm, ref, gst: gst.on ? gst : undefined,
         attendees: people.map(p => ({ ...p, answers: Object.fromEntries(Object.entries(p.answers).map(([k, v]) => [k, v === 'Yes' ? true : v === 'No' ? false : v])) })),
       });
       if (r.pay_url) { location.assign(r.pay_url); return; }

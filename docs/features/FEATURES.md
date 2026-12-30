@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 54 | 365 |
-| partial | 49 | 531 |
-| build | 11 | 106 |
+| have | 64 | 457 |
+| partial | 50 | 545 |
+| build | 0 | 0 |
 | na | 4 | 52 |
 
 ## Shell
@@ -324,7 +324,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:6.5.1, E:6.5.2, E:6.5.3, E:6.5.4, E:6.5.5, S:7.1.1, S:7.1.2, S:7.2.1, S:7.2.2, S:7.4.1, S:7.4.2, S:7.3.1, S:7.3.2, S:7.3.3, S:7.3.4, S:7.3.5
 
-### Event page appearance and pages (build)
+### Event page appearance and pages (have)
 
 **Intent.** The public event page looks right and carries the sections the event needs.
 
@@ -412,7 +412,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:11.2.1, E:11.2.4, E:22.3.1, E:22.3.2, E:22.4.1, E:22.4.2
 
-### Widgets, affiliates and sharing (build)
+### Widgets, affiliates and sharing (have)
 
 **Intent.** Bring visitors from other sites and partners, and credit them.
 
@@ -500,7 +500,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:22.2.1, E:22.2.2, E:22.2.4, E:22.2.5, E:22.2.6, E:22.2.7, E:22.2.8, E:22.5.1, S:16.2.3, S:16.2.4, S:17.1.1, S:17.1.2, S:17.1.3, S:17.1.4, S:17.1.5, S:17.1.7, S:17.2.1, S:17.3.1, S:17.4.1, S:17.4.2, S:17.5.1, S:17.5.2, S:17.6.1, S:17.6.3, S:17.7.1, S:17.8.1, S:17.8.2, S:17.9.1, S:17.9.2, S:17.10.1, S:17.10.2, S:17.10.3, S:17.11.1, S:17.15.3, S:21.3.3, S:21.3.4, S:22.5.2, S:22.5.3
 
-### Participant profile and privacy (build)
+### Participant profile and privacy (have)
 
 **Intent.** Participants control what others see and can leave or ask for their data.
 
@@ -508,7 +508,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:17.7.2, S:17.13.1, S:17.14.1, S:17.14.2, S:17.14.3, S:17.14.4, S:20.7.2, S:20.7.3, S:20.7.4, S:20.7.5
 
-### Device previews and signage (build)
+### Device previews and signage (have)
 
 **Intent.** Judge the event on the screens and paper the audience will use.
 
@@ -516,7 +516,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:5.3.1, S:18.1.1, S:18.1.2, S:18.2.1, S:18.3.1, S:18.4.1
 
-### Event admins (build)
+### Event admins (have)
 
 **Intent.** Each event has a named team.
 
@@ -526,7 +526,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 ## Learning
 
-### Attendance credits and certificates (build)
+### Attendance credits and certificates (have)
 
 **Intent.** Attendance turns into recognised credit.
 
@@ -776,7 +776,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:15.1.1, A:15.1.2, E:14.9.1, E:14.9.2, E:14.9.4, E:14.9.5, E:25.2.4
 
-### Custom domains and public menu (build)
+### Custom domains and public menu (partial)
 
 **Intent.** The public site can run under any Nasscom domain with its own menu.
 
@@ -784,7 +784,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:15.2.1, E:15.2.2, E:15.2.3, E:15.2.4, E:15.2.5, E:15.3.1, E:15.3.2, E:15.3.3, E:15.4.1, E:15.5.1, E:15.5.2, E:15.5.3, E:15.6.1, E:15.6.2
 
-### API keys, apps and webhooks (build)
+### API keys, apps and webhooks (have)
 
 **Intent.** Other systems can read and write through a controlled door.
 
@@ -826,7 +826,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:13.3.8, A:13.3.9
 
-### Resources (build)
+### Resources (have)
 
 **Intent.** Shared links and files for staff and founders.
 
@@ -860,7 +860,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:13.5.4, T:13.5.5, T:13.5.8
 
-### My data (build)
+### My data (have)
 
 **Intent.** Personal data stays under the person's control.
 
@@ -936,7 +936,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:25.1.2, S:22.2.2, S:22.2.3, S:22.2.4, T:18.4.1
 
-### Reliability and health (build)
+### Reliability and health (have)
 
 **Intent.** The platform stays up and says plainly when it is not.
 

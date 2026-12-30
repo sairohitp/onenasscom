@@ -26,8 +26,10 @@ import { DateTile } from '@/components/app/date-tile';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { MonthGrid, monthLabel, shiftMonth, todayIst, type DayEntry } from '@/components/app/month-grid';
-import { loadPublicHome, PublicFrame, type PublicHome } from '@/components/app/public-frame';
+import { loadPublicHome, PublicFrame, showSection, type PublicHome } from '@/components/app/public-frame';
 import { PublicSchedule } from '@/components/app/event-schedule';
+import { AttendeeDirectory, EventChat, JoinPrompt, ParticipantActions, ShareMenu, useParticipant } from '@/components/app/event-community';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AccessGate, EventActions, EventCheckout, MyEventOrders, type CheckoutEvent } from '@/components/app/event-checkout';
 
 type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support' | 'calendar'; me: Me | null; id?: string; catalogKey?: string };
@@ -61,7 +63,7 @@ function Home({ me }: { me: Me | null }) {
         <p className="text-lg text-muted-foreground">Search government schemes, read problem statements from industry, and apply to nasscom programs and challenges.</p>
       </section>
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : !d ? <Loading /> : <>
-        {d.repositories.length > 0 && <section className="grid gap-4 md:grid-cols-2">
+        {showSection(d, 'repositories') && d.repositories.length > 0 && <section className="grid gap-4 md:grid-cols-2">
           {d.repositories.map(r => (
             <Card key={r.key} className="relative transition-colors hover:bg-muted/40">
               <CardHeader><CardTitle><a href={`/r/${r.key}`} onClick={e => linkClick(e as any, `/r/${r.key}`)} className="after:absolute after:inset-0">{r.name}</a></CardTitle>
@@ -70,7 +72,7 @@ function Home({ me }: { me: Me | null }) {
             </Card>
           ))}
         </section>}
-        {d.events.length > 0 && <section id="events" className="flex scroll-mt-20 flex-col gap-3">
+        {showSection(d, 'events') && d.events.length > 0 && <section id="events" className="flex scroll-mt-20 flex-col gap-3">
           <h2 className="text-lg font-semibold">Upcoming events</h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{d.events.map(ev => (
             <Card key={ev.id} className="relative gap-3 overflow-hidden pt-0 transition-colors hover:bg-muted/40">
@@ -84,7 +86,7 @@ function Home({ me }: { me: Me | null }) {
             </Card>
           ))}</div>
         </section>}
-        <section id="calls" className="flex scroll-mt-20 flex-col gap-3">
+        {showSection(d, 'calls') && <section id="calls" className="flex scroll-mt-20 flex-col gap-3">
           <h2 className="text-lg font-semibold">Open calls</h2>
           {!d.calls.length ? <p className="text-sm text-muted-foreground">No open calls right now. Check back soon.</p> : (
             <ItemGroup className="gap-2">{d.calls.map(c => (
@@ -94,7 +96,7 @@ function Home({ me }: { me: Me | null }) {
               </a></Item>
             ))}</ItemGroup>
           )}
-        </section>
+        </section>}
       </>}
     </PublicFrame>
   );
@@ -305,7 +307,7 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
     {f.settings.login_required && !me ? (
       <Card><CardHeader><CardTitle>Sign in to continue</CardTitle><CardDescription>It takes a minute, and lets you see what you submitted later.</CardDescription></CardHeader>
         <CardFooter><Button asChild><a href={`/login?next=/f/${id}`}>Sign in</a></Button></CardFooter></Card>
-    ) : <Card><CardContent><FormFill questions={f.questions} onSubmit={submit} busy={busy} disabled={f.preview} /></CardContent></Card>}
+    ) : <Card><CardContent><FormFill questions={f.questions} onSubmit={submit} busy={busy} disabled={f.preview} draftKey={`form:${id}`} /></CardContent></Card>}
   </>;
   return <PublicFrame me={me} narrow>{body}</PublicFrame>;
 }
@@ -315,7 +317,10 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
 type PublicEventData = CheckoutEvent & { starts_at: string | null; ends_at: string | null; description: string; timezone: string; address_hidden: boolean; category: string; subcategory: string;
   banner_url: string; agenda: string; speakers: string; details: string; organiser: { name: string; email: string; phone: string } | null; registration: string; external_url: string;
-  visibility: string; videos: string[]; seo: { title: string; description: string; keywords: string } };
+  visibility: string; videos: string[]; seo: { title: string; description: string; keywords: string };
+  theme: 'default' | 'minimal' | 'split'; header_url: string; footer_url: string; custom_css: string; speakers_on: boolean; tabs: string[]; landing_tab: string;
+  pages: { key: string; title: string; body: string }[]; chat_on: boolean; directory_on: boolean; credit_label: string; team: boolean };
+const TAB_LABEL: Record<string, string> = { about: 'About', schedule: 'Schedule', speakers: 'Speakers', sponsors: 'Sponsors', people: 'People', chat: 'Chat' };
 /** Event times are wall-clock times in the event's own zone; this names the zone (IST, GMT+4 and so on). */
 const zoneName = (tz: string, iso: string | null) => { try { return new Intl.DateTimeFormat('en-IN', { timeZone: tz, timeZoneName: 'short' }).formatToParts(iso ? new Date(iso) : new Date()).find(p => p.type === 'timeZoneName')?.value ?? tz; } catch { return tz; } };
 const Block = ({ title, text }: { title: string; text: string }) => text ? <section className="space-y-1.5"><h2 className="text-base font-semibold">{title}</h2><p className="whitespace-pre-line">{text}</p></section> : null;
@@ -325,53 +330,92 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   const [e, setE] = useState<PublicEventData | null>(null);
   const [error, setError] = useState('');
   const [version, setVersion] = useState(0);
-  const load = () => api<PublicEventData>(`/api/public/event/${id}`).then(setE).catch(x => setError(x.message));
+  const [tab, setTab] = useState('');
+  // The affiliate code counts one visit, on the first load only.
+  const first = useRef(true);
+  const load = () => {
+    const ref = first.current ? query.get('ref') : null;
+    first.current = false;
+    return api<PublicEventData>(`/api/public/event/${id}${ref ? `?ref=${encodeURIComponent(ref)}` : ''}`).then(setE).catch(x => setError(x.message));
+  };
   useEffect(() => { load(); }, [id]);
+  const [participant, reloadParticipant] = useParticipant(id, me, version);
   useEffect(() => {
     if (!e) return;
     document.title = `${e.seo.title || e.title} - onenasscom`;
     let m = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.append(m); }
     m.content = e.seo.description || e.description.slice(0, 160);
+    // Links to #schedule or #proposals open the Schedule tab; otherwise the organisers' landing tab.
+    if (!tab) setTab(/^#(schedule|proposals)$/.test(location.hash) && e.tabs.includes('schedule') ? 'schedule' : e.landing_tab);
   }, [e]);
   const ordered = () => { setVersion(v => v + 1); load(); };
+  const changed = () => { setVersion(v => v + 1); load(); reloadParticipant(); };
 
   let body;
   if (error) body = <Unavailable title="Event not available" text={error} />;
   else if (!e) body = <Loading />;
-  else body = <>
-    {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
-    {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below.</AlertDescription></Alert>}
-    {e.banner_url && <img src={e.banner_url} alt="" className="aspect-[3/1] w-full rounded-lg border object-cover" referrerPolicy="no-referrer" onError={x => (x.currentTarget.style.display = 'none')} />}
-    <header className="flex gap-4">
-      <DateTile iso={e.starts_at} />
-      <div className="min-w-0 space-y-1.5">
-        {e.category && <p className="text-sm text-muted-foreground">{[e.category, e.subcategory].filter(Boolean).join(', ')}</p>}
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">{e.title}{e.sold_out && <Badge variant="outline" className="font-normal">Sold out</Badge>}{e.ended && <Badge variant="outline" className="font-normal">Ended</Badge>}</h1>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}{e.starts_at ? ` (${zoneName(e.timezone, e.starts_at)})` : ''}</p>
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || (e.address_hidden ? `${MODE[e.mode]}, venue shared with registered attendees` : MODE[e.mode])}</p>
+  else {
+    const attending = !!participant?.attending;
+    const pageOf = new Map(e.pages.map(p => [p.key, p]));
+    const label = (k: string) => TAB_LABEL[k] ?? pageOf.get(k)?.title ?? k;
+    const about = <>
+      {e.description && <p className="whitespace-pre-line">{e.description}</p>}
+      <Block title="Agenda" text={e.agenda} />
+      <Block title="Speakers and mentors" text={e.speakers} />
+      <Block title="Additional details" text={e.details} />
+      {e.videos.length > 0 && <section className="space-y-1.5"><h2 className="text-base font-semibold">Videos</h2>
+        <ul className="flex flex-col gap-1">{e.videos.map((v, i) => <li key={v}><a className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline" href={v} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" /> Video {i + 1}</a></li>)}</ul></section>}
+      {e.organiser && <section className="space-y-1.5"><h2 className="text-base font-semibold">Contact the organiser</h2>
+        <p className="flex flex-wrap gap-x-4 gap-y-1">{e.organiser.name && <span>{e.organiser.name}</span>}
+          {e.organiser.email && <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${e.organiser.email}`}>{e.organiser.email}</a>}
+          {e.organiser.phone && <a className="text-primary underline-offset-4 hover:underline" href={`tel:${e.organiser.phone.replace(/[^\d+]/g, '')}`}>{e.organiser.phone}</a>}</p></section>}
+    </>;
+    const content = (k: string) => k === 'about' ? about
+      : k === 'schedule' || k === 'speakers' || k === 'sponsors' ? <PublicSchedule eventId={id} me={me} section={k} />
+      : k === 'people' ? <AttendeeDirectory eventId={id} me={me} attending={attending || e.team} />
+      : k === 'chat' ? <EventChat eventId={id} me={me} attending={attending || e.team} />
+      : pageOf.has(k) ? <section className="space-y-1.5"><h2 className="text-base font-semibold">{pageOf.get(k)!.title}</h2><p className="whitespace-pre-line">{pageOf.get(k)!.body}</p></section> : null;
+    const split = e.theme === 'split' && !!e.banner_url, minimal = e.theme === 'minimal';
+    const title = (
+      <header className="flex gap-4">
+        {!minimal && <DateTile iso={e.starts_at} />}
+        <div className="min-w-0 space-y-1.5">
+          {e.category && <p className="text-sm text-muted-foreground">{[e.category, e.subcategory].filter(Boolean).join(', ')}</p>}
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">{e.title}{e.sold_out && <Badge variant="outline" className="font-normal">Sold out</Badge>}{e.ended && <Badge variant="outline" className="font-normal">Ended</Badge>}</h1>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><CalendarDays className="size-4" /> {e.starts_at ? dateTime(e.starts_at) : 'Date to be announced'}{e.ends_at ? ` to ${e.starts_at?.slice(0, 10) === e.ends_at.slice(0, 10) ? time(e.ends_at) : dateTime(e.ends_at)}` : ''}{e.starts_at ? ` (${zoneName(e.timezone, e.starts_at)})` : ''}</p>
+          <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4" /> {e.venue || (e.address_hidden ? `${MODE[e.mode]}, venue shared with registered attendees` : MODE[e.mode])}</p>
+          {e.credit_label && <p className="text-sm text-muted-foreground">Attendance earns {e.credit_label}</p>}
+        </div>
+      </header>
+    );
+    const banner = e.banner_url && !minimal && <img src={e.banner_url} alt="" className={`w-full rounded-lg border object-cover ${split ? 'aspect-[4/3]' : 'aspect-[3/1]'}`} referrerPolicy="no-referrer" onError={x => (x.currentTarget.style.display = 'none')} />;
+    body = <div data-event-page data-theme={e.theme} className="flex flex-col gap-8">
+      {e.custom_css && <style>{`[data-event-page]{${e.custom_css}}`}</style>}
+      {e.header_url && <img src={e.header_url} alt="" className="max-h-40 w-full rounded-lg object-contain" onError={x => (x.currentTarget.style.display = 'none')} />}
+      {query.get('payment') === 'pending' && <Alert><AlertTitle>Payment not confirmed yet</AlertTitle><AlertDescription>If money left your account, your ticket shows here within a few minutes.</AlertDescription></Alert>}
+      {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below.</AlertDescription></Alert>}
+      {split ? <div className="grid items-center gap-6 md:grid-cols-2">{title}{banner}</div> : <>{banner}{title}</>}
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="me-auto"><EventActions e={e} me={me} /></div>
+        <ShareMenu title={e.title} url={`${location.origin}/e/${id}`} />
       </div>
-    </header>
-    <EventActions e={e} me={me} />
-    {e.description && <p className="whitespace-pre-line">{e.description}</p>}
-    <Block title="Agenda" text={e.agenda} />
-    <Block title="Speakers and mentors" text={e.speakers} />
-    <Block title="Additional details" text={e.details} />
-    <PublicSchedule eventId={id} me={me} />
-    {e.videos.length > 0 && <section className="space-y-1.5"><h2 className="text-base font-semibold">Videos</h2>
-      <ul className="flex flex-col gap-1">{e.videos.map((v, i) => <li key={v}><a className="inline-flex items-center gap-1.5 text-primary underline-offset-4 hover:underline" href={v} target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" /> Video {i + 1}</a></li>)}</ul></section>}
-    {e.organiser && <section className="space-y-1.5"><h2 className="text-base font-semibold">Contact the organiser</h2>
-      <p className="flex flex-wrap gap-x-4 gap-y-1">{e.organiser.name && <span>{e.organiser.name}</span>}
-        {e.organiser.email && <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${e.organiser.email}`}>{e.organiser.email}</a>}
-        {e.organiser.phone && <a className="text-primary underline-offset-4 hover:underline" href={`tel:${e.organiser.phone.replace(/[^\d+]/g, '')}`}>{e.organiser.phone}</a>}</p></section>}
-    <MyEventOrders eventId={id} me={me} version={version} />
-    {e.registration === 'external' ? (!e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
-      : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>This event takes registrations on the organiser's own site.</CardDescription></CardHeader>
-        <CardFooter><Button asChild><a href={e.external_url} target="_blank" rel="noopener noreferrer">Register on the organiser's site</a></Button></CardFooter></Card>)
-    : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
-    : e.access !== 'open' && e.access !== 'invited' ? <AccessGate e={e} me={me} onChanged={load} />
-    : e.sold_out ? <Unavailable title="Sold out" text="Every ticket has gone. Ask the organiser about the waitlist or cancellations." />
-    : <EventCheckout key={version} e={e} me={me} onOrdered={ordered} />}
-  </>;
-  return <PublicFrame me={me} narrow>{body}</PublicFrame>;
+      {participant && <ParticipantActions eventId={id} data={participant} onChanged={changed} />}
+      {e.tabs.length > 1 ? <Tabs value={tab || e.landing_tab} onValueChange={setTab} className="gap-6">
+        <TabsList className={`max-w-full justify-start overflow-x-auto ${minimal ? 'bg-transparent p-0' : ''}`}>{e.tabs.map(k => <TabsTrigger key={k} value={k}>{label(k)}</TabsTrigger>)}</TabsList>
+        {e.tabs.map(k => <TabsContent key={k} value={k} className="flex flex-col gap-8">{content(k)}</TabsContent>)}
+      </Tabs> : about}
+      {!me && <JoinPrompt eventId={id} community={e.chat_on || e.directory_on} />}
+      <MyEventOrders eventId={id} me={me} version={version} />
+      {e.registration === 'external' ? (!e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
+        : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>This event takes registrations on the organiser's own site.</CardDescription></CardHeader>
+          <CardFooter><Button asChild><a href={e.external_url} target="_blank" rel="noopener noreferrer">Register on the organiser's site</a></Button></CardFooter></Card>)
+      : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
+      : e.access !== 'open' && e.access !== 'invited' ? <AccessGate e={e} me={me} onChanged={load} />
+      : e.sold_out ? <Unavailable title="Sold out" text="Every ticket has gone. Ask the organiser about the waitlist or cancellations." />
+      : <EventCheckout key={version} e={e} me={me} onOrdered={ordered} />}
+      {e.footer_url && <img src={e.footer_url} alt="" className="max-h-40 w-full rounded-lg object-contain" onError={x => (x.currentTarget.style.display = 'none')} />}
+    </div>;
+  }
+  return <PublicFrame me={me} narrow={e?.theme !== 'split'}>{body}</PublicFrame>;
 }

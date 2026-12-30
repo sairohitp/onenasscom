@@ -31,6 +31,7 @@ import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { DateTile } from '@/components/app/date-tile';
 import { EventAgenda, EventBadges, EventFeedback, EventMessages, EventPeople, EventProposals } from './event-agenda';
+import { EventAppearance, EventCredits, EventPreview, EventPromotion, EventTeam } from './event-studio';
 import { EventAccess, EventActivity, EventAttendees, EventDiscounts, EventOrders, EventOverview, EventQuestions, type Reg } from './event-commerce';
 
 const MODE: Record<string, string> = { in_person: 'In person', online: 'Online', hybrid: 'Hybrid' };
@@ -43,6 +44,8 @@ type Ev = {
   event_type: string; visibility: string; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
   seo_title: string; seo_description: string; seo_keywords: string; videos: string; max_per_order: number; gst_number: string; pan: string; visits: number;
   mail?: boolean; schedule_public: number; allow_overlap: number; schedule_frozen: number; cfp_open: number; cfp_deadline: string | null; cfp_guidelines: string; feedback_open: number; badge_layout: string;
+  theme: string; header_file: string | null; footer_file: string | null; custom_css: string; show_speakers: number; page_tabs: string; landing_tab: string; chat_on: number; directory_on: number;
+  tags: string; credit_label: string; credit_rule: string; credit_rate: number; certificate_on: number; signatory: string; mine?: number;
 };
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
@@ -53,7 +56,7 @@ const EDITABLE = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode'
 const editable = (v: Partial<Ev>) => Object.fromEntries(EDITABLE.map(k => [k, v[k] ?? (k === 'attendee_limit' ? null : k === 'program_id' ? '' : (v as any)[k])]));
 type TicketType = { id: string; name: string; price: number; capacity: number | null; active: number; taken: number; left: number | null; kind: string; category: string; description: string;
   sale_starts: string | null; sale_ends: string | null; paused: number };
-type Detail = { event: Ev; tickets: TicketType[]; registrations: Reg[]; payments: boolean };
+type Detail = { event: Ev; tickets: TicketType[]; registrations: Reg[]; payments: boolean; can_manage: boolean };
 
 export default function Events({ path }: { path: string }) {
   const id = path.match(/^\/events\/([^/]+)/)?.[1];
@@ -304,10 +307,10 @@ function EventDialog({ open, onClose, onSaved }: { open: boolean; onClose: () =>
 
 // The workspace menu, grouped in the order organisers work: set up, sell, run the day, follow up.
 const WORKSPACE: [string, [string, string][]][] = [
-  ['Plan', [['overview', 'Overview'], ['details', 'Details'], ['agenda', 'Agenda'], ['people', 'Speakers and sponsors'], ['proposals', 'Proposals']]],
-  ['Sell', [['tickets', 'Tickets'], ['discounts', 'Discounts'], ['access', 'Access'], ['orders', 'Orders']]],
+  ['Plan', [['overview', 'Overview'], ['details', 'Details'], ['appearance', 'Appearance'], ['agenda', 'Agenda'], ['people', 'Speakers and sponsors'], ['proposals', 'Proposals'], ['team', 'Team'], ['preview', 'Preview']]],
+  ['Sell', [['tickets', 'Tickets'], ['discounts', 'Discounts'], ['access', 'Access'], ['promotion', 'Promotion'], ['orders', 'Orders']]],
   ['Run', [['attendees', 'Attendees'], ['checkin', 'Check-in'], ['badges', 'Badges'], ['messages', 'Messages'], ['questions', 'Questions']]],
-  ['Review', [['feedback', 'Feedback'], ['activity', 'Activity']]],
+  ['Review', [['feedback', 'Feedback'], ['credits', 'Credits'], ['activity', 'Activity']]],
 ];
 
 function EventPage({ id }: { id: string }) {
@@ -316,7 +319,8 @@ function EventPage({ id }: { id: string }) {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const tab = query.get('tab') || 'overview';
-  const admin = isAdmin(me);
+  // Site admins, and the admins of this event, manage it; other staff can look.
+  const admin = !!d?.can_manage || isAdmin(me);
   useCrumbs([{ label: 'Events', to: '/events' }, { label: d?.event.title ?? 'Event' }]);
   const load = () => api<Detail>(`/api/events/${id}`).then(setD).catch(e => setErr(e.message));
   useEffect(() => { load(); }, [id]);
@@ -363,6 +367,11 @@ function EventPage({ id }: { id: string }) {
           {tab === 'feedback' && <EventFeedback e={e} admin={admin} onChanged={load} />}
           {tab === 'badges' && <EventBadges e={e} admin={admin} onChanged={load} />}
           {tab === 'messages' && <EventMessages e={e} admin={admin} tickets={d.tickets} />}
+          {tab === 'appearance' && <EventAppearance key={e.id + e.page_tabs} e={e} admin={admin} onSaved={load} />}
+          {tab === 'promotion' && <EventPromotion e={e} admin={admin} />}
+          {tab === 'preview' && <EventPreview e={e} />}
+          {tab === 'team' && <EventTeam e={e} onSaved={load} />}
+          {tab === 'credits' && <EventCredits key={e.credit_label + e.credit_rule + e.credit_rate} e={e} admin={admin} onSaved={load} />}
         </div>
       </div>
     </Page>

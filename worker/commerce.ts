@@ -1,6 +1,7 @@
 import { requireAdmin, requireStaff, User } from './access';
+import { fireWebhooks } from './webhooks';
 import { notifyUsers } from './comms';
-import { GSTIN, HOLD_MS, TAKEN, code, loadEvent, logActivity, nowIn, paymentsReady, razorpay, saleState, ticketsWithAvailability } from './events';
+import { GSTIN, HOLD_MS, TAKEN, code, eventTeam, loadEvent, logActivity, nowIn, paymentsReady, razorpay, saleState, requireEventAdmin, requireEventAdminOf, ticketsWithAvailability } from './events';
 import { cleanAnswers } from './forms';
 import { outboundMail, sendTransactional } from './mail';
 import { on, parse, str } from './router';
@@ -151,13 +152,15 @@ on('POST', '/api/portal/events/:id/order', async ({ env, req, user, params: [id]
   const status = method === 'free' ? (e.requires_approval ? 'awaiting_approval' : 'completed') : method === 'offline' ? 'offline' : 'pending';
   const regStatus = status === 'completed' ? 'confirmed' : status === 'awaiting_approval' ? 'awaiting_approval' : 'pending';
   const utm = b.utm || {};
+  // An affiliate's link (?ref=code) credits the order to that affiliate.
+  const affiliate = b.ref ? await env.DB.prepare('SELECT id FROM event_affiliates WHERE event_id = ? AND code = ?').bind(id, str(b.ref, 40).toLowerCase()).first<any>() : null;
   const regs: { id: string; ticket: string; amount: number; person: typeof people[number] }[] = [];
   let k = 0;
   for (const l of p.lines) for (let i = 0; i < l.qty; i++) regs.push({ id: uid(), ticket: l.t.id, amount: l.unit, person: people[k++] });
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO orders (id,number,event_id,user_id,buyer_name,buyer_email,buyer_phone,organization,status,method,subtotal,discount,total,discount_id,gstin,gst_company,gst_address,gst_state,gst_pin,utm_source,utm_medium,utm_campaign,created_at,completed_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(oid, number, id, user.id, buyer.name, buyer.email, buyer.phone, buyer.organization, status, method, p.subtotal, p.off, p.total,
-      p.discount?.id ?? null, gst.gstin, gst.company, gst.address, gst.state, gst.pin, str(utm.source, 80), str(utm.medium, 80), str(utm.campaign, 120), t, status === 'completed' ? t : null),
+    env.DB.prepare(`INSERT INTO orders (id,number,event_id,user_id,buyer_name,buyer_email,buyer_phone,organization,status,method,subtotal,discount,total,discount_id,gstin,gst_company,gst_address,gst_state,gst_pin,utm_source,utm_medium,utm_campaign,created_at,completed_at,affiliate_id)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(oid, number, id, user.id, buyer.name, buyer.email, buyer.phone, buyer.organization, status, method, p.subtotal, p.off, p.total,
+      p.discount?.id ?? null, gst.gstin, gst.company, gst.address, gst.state, gst.pin, str(utm.source, 80), str(utm.medium, 80), str(utm.campaign, 120), t, status === 'completed' ? t : null, affiliate?.id ?? null),
     ...regs.map(r => env.DB.prepare('INSERT INTO registrations (id,event_id,ticket_type_id,user_id,name,email,phone,organization,status,amount,code,created_at,order_id,answers,source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
       .bind(r.id, id, r.ticket, r.person.email === buyer.email ? user.id : null, r.person.name, r.person.email, r.person.phone, r.person.organization, regStatus, r.amount, code(), t, oid, JSON.stringify(r.person.answers), 'online')),
   ]);
@@ -170,11 +173,13 @@ on('POST', '/api/portal/events/:id/order', async ({ env, req, user, params: [id]
     throw new HttpError(409, 'Those tickets sold out a moment ago. Choose again.');
   }
   await audit(env, req, user.id, 'event.order', e.title, { order: number, total: p.total, method });
+  await fireWebhooks(env, 'registration.created', id, { event: { id, title: e.title }, order: { number, status, method, total: p.total / 100, currency: 'INR' },
+    attendees: regs.map(r => ({ id: r.id, name: r.person.name, email: r.person.email, organization: r.person.organization, ticket: p.lines.find(l => l.t.id === r.ticket)?.t.name ?? '' })) });
   await logActivity(env, id, user.id, 'New order', `${number}, ${p.qty} ticket${p.qty === 1 ? '' : 's'}, ${p.total ? rupees(p.total) : 'free'}, ${method}`);
   if (status === 'completed') await sendTickets(env, oid);
-  if (status === 'awaiting_approval') await notifyUsers(env, [e.created_by], { kind: 'events', title: `${buyer.name} asked to attend ${e.title}`, body: 'Approve or decline in the Attendees tab.', link: `/events/${id}?tab=attendees` });
+  if (status === 'awaiting_approval') await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: `${buyer.name} asked to attend ${e.title}`, body: 'Approve or decline in the Attendees tab.', link: `/events/${id}?tab=attendees` });
   if (status === 'offline') {
-    await notifyUsers(env, [e.created_by], { kind: 'events', title: `Offline payment pending for ${e.title}`, body: `Order ${number}, ${rupees(p.total)}`, link: `/events/${id}?tab=orders` });
+    await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: `Offline payment pending for ${e.title}`, body: `Order ${number}, ${rupees(p.total)}`, link: `/events/${id}?tab=orders` });
     await sendTransactional(env, buyer.email, `Order ${number} for ${e.title}: payment pending`, `We have reserved your tickets for ${e.title}.\n\nOrder ${number}, ${rupees(p.total)}.\n\n${e.offline_instructions || 'The organisers will share payment details.'}\n\nYour tickets are issued once the organisers confirm the payment.`);
   }
   if (status !== 'pending') return json({ ok: true, order: { id: oid, number, status } });
@@ -221,7 +226,7 @@ on('POST', '/api/portal/orders/:id/cancel-request', async ({ env, req, user, par
   await env.DB.prepare("INSERT INTO event_questions (id,event_id,kind,order_id,user_id,name,email,phone,body,created_at) VALUES (?,?,'cancellation',?,?,?,?,?,?,?)")
     .bind(uid(), o.event_id, id, user.id, o.buyer_name, o.buyer_email, o.buyer_phone, reason, now()).run();
   const e = await loadEvent(env, o.event_id);
-  await notifyUsers(env, [e.created_by], { kind: 'events', title: `Cancellation requested for ${e.title}`, body: `Order ${o.number}`, link: `/events/${o.event_id}?tab=questions` });
+  await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: `Cancellation requested for ${e.title}`, body: `Order ${o.number}`, link: `/events/${o.event_id}?tab=questions` });
   await logActivity(env, o.event_id, user.id, 'Cancellation requested', o.number);
   return json({ ok: true });
 });
@@ -238,7 +243,7 @@ on('GET', '/api/events/:id/orders', async ({ env, user, params: [id] }) => {
 });
 
 on('POST', '/api/orders/:id/confirm', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'orders', id);
   const o = await loadOrder(env, id), ref = str((await body(req)).reference, 120);
   if (o.status !== 'offline') throw new HttpError(409, 'Only orders waiting for offline payment are confirmed by hand');
   if (!ref) throw new HttpError(400, 'Enter the cheque, deposit or receipt reference');
@@ -266,14 +271,14 @@ async function cancelOrder(env: Env, req: Request, user: User, o: any, reason: s
   if (o.user_id) await notifyUsers(env, [o.user_id], { kind: 'events', title: `Order ${o.number} was cancelled`, body: e.title, link: '/portal#orders' });
 }
 on('POST', '/api/orders/:id/cancel', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'orders', id);
   await cancelOrder(env, req, user, await loadOrder(env, id), str((await body(req)).reason, 500));
   return json({ ok: true });
 });
 
 /** Refunds are recorded as requests (Explara 8.11.4); the finance team marks them processed once the money is returned. */
 on('POST', '/api/orders/:id/refund', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'orders', id);
   const o = await loadOrder(env, id), b = await body(req);
   if (b.processed) {
     if (o.refund_status !== 'requested') throw new HttpError(409, 'There is no refund waiting on this order');
@@ -296,7 +301,7 @@ on('POST', '/api/orders/:id/refund', async ({ env, req, user, params: [id] }) =>
 });
 
 on('PATCH', '/api/orders/:id/tax', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'orders', id);
   const o = await loadOrder(env, id), b = await body(req);
   const v = { gstin: str(b.gstin, 15).toUpperCase(), company: str(b.company, 200), address: str(b.address, 300), state: str(b.state, 60), pin: str(b.pin, 6) };
   if (!v.gstin || !v.company || !v.address || !v.state || !v.pin) throw new HttpError(400, 'Fill in the GST number, company, address, state and PIN code');
@@ -319,7 +324,7 @@ on('POST', '/api/orders/:id/resend', async ({ env, user, params: [id] }) => {
 // ---------------------------------------------------------------------------------------------- organisers: attendees
 
 on('PATCH', '/api/registrations/:id/details', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'registrations', id);
   const r = await env.DB.prepare('SELECT * FROM registrations WHERE id = ?').bind(id).first<any>();
   if (!r) throw new HttpError(404, 'Ticket not found');
   const b = await body(req), e = await loadEvent(env, r.event_id);
@@ -338,7 +343,7 @@ on('PATCH', '/api/registrations/:id/details', async ({ env, req, user, params: [
 
 /** Tickets issued by hand or from an uploaded list: equal to tickets bought online, free of charge, de-duplicated. */
 on('POST', '/api/events/:id/attendees', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const e = await loadEvent(env, id), b = await body(req);
   if (e.status !== 'published') throw new HttpError(409, 'Open registrations (publish the event) before issuing tickets');
   const t = (await ticketsWithAvailability(env, id)).find(x => x.id === b.ticket_type_id && x.active);
@@ -371,6 +376,8 @@ on('POST', '/api/events/:id/attendees', async ({ env, req, user, params: [id] })
     await env.DB.batch(stmts);
   }
   await audit(env, req, user.id, 'event.issue', e.title, { count: fresh.length, source: src });
+  await fireWebhooks(env, 'registration.created', id, { event: { id, title: e.title }, order: { status: 'completed', method: 'complimentary', total: 0, currency: 'INR' },
+    attendees: fresh.slice(0, 500).map(p => ({ name: p.name, email: p.email, organization: p.organization, ticket: t.name })) });
   await logActivity(env, id, user.id, src === 'upload' ? 'Issued tickets from a list' : 'Issued a ticket by hand', `${fresh.length} on ${t.name}`);
   let mailed = 0;
   if (b.notify !== false) for (const oid of made.slice(0, 200)) if (await sendTickets(env, oid)) mailed++;
@@ -379,7 +386,7 @@ on('POST', '/api/events/:id/attendees', async ({ env, req, user, params: [id] })
 
 /** Adds chosen attendees to a mailing group (created when new) so they can be reached again. */
 on('POST', '/api/events/:id/contacts', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const b = await body(req), title = str(b.group, 120);
   if (!title) throw new HttpError(400, 'Name the group (tag) to add them to');
   const ids: string[] = Array.isArray(b.registration_ids) ? b.registration_ids.slice(0, 5000).map((x: unknown) => str(x, 40)) : [];
@@ -416,9 +423,9 @@ on('GET', '/api/events/:id/discounts', async ({ env, user, params: [id] }) => {
     (SELECT COALESCE(SUM(o.discount),0) FROM orders o WHERE o.discount_id = d.id AND o.status = 'completed') AS given FROM discounts d WHERE d.event_id = ? ORDER BY d.created_at`).bind(id).all();
   return json({ discounts: results });
 });
-on('POST', '/api/events/:id/discounts', async ({ env, req, user, params: [id] }) => { requireAdmin(user); return saveDiscount(env, user, id, null, await body(req)); });
+on('POST', '/api/events/:id/discounts', async ({ env, req, user, params: [id] }) => { await requireEventAdmin(env, user, id); return saveDiscount(env, user, id, null, await body(req)); });
 on('PATCH', '/api/discounts/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'discounts', id);
   const d = await env.DB.prepare('SELECT event_id FROM discounts WHERE id = ?').bind(id).first<any>();
   if (!d) throw new HttpError(404, 'Discount not found');
   return saveDiscount(env, user, d.event_id, id, await body(req));
@@ -435,7 +442,7 @@ async function saveDiscount(env: Env, user: User, eventId: string, id: string | 
   return json({ ok: true });
 }
 on('DELETE', '/api/discounts/:id', async ({ env, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'discounts', id);
   const d = await env.DB.prepare('SELECT * FROM discounts WHERE id = ?').bind(id).first<any>();
   if (!d) throw new HttpError(404, 'Discount not found');
   if (await env.DB.prepare("SELECT 1 FROM orders WHERE discount_id = ? AND status != 'incomplete'").bind(id).first()) throw new HttpError(409, 'Orders used this discount. Turn it off instead of deleting it.');
@@ -446,7 +453,7 @@ on('DELETE', '/api/discounts/:id', async ({ env, user, params: [id] }) => {
 
 /** Mails every completed buyer of past events (or of this one) a discount code for this event. */
 on('POST', '/api/discounts/:id/send', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'discounts', id);
   const d = await env.DB.prepare('SELECT * FROM discounts WHERE id = ?').bind(id).first<any>();
   if (!d || d.kind !== 'code' || !d.active) throw new HttpError(409, 'Only an active code can be sent');
   if (!outboundMail(env)) throw new HttpError(409, 'Outgoing email is switched off, so the code cannot be emailed yet.');
@@ -475,7 +482,7 @@ export async function publicAsk(env: Env, req: Request, eventId: string, who: Us
   if (email && !EMAIL_RE.test(email)) throw new HttpError(400, 'Enter a valid email address so the organisers can reply');
   await env.DB.prepare('INSERT INTO event_questions (id,event_id,kind,issue_type,user_id,name,email,phone,body,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
     .bind(uid(), eventId, kind, kind === 'issue' ? b.issue_type : '', who?.id ?? null, name || 'Visitor', email, phone, text, now()).run();
-  await notifyUsers(env, [e.created_by], { kind: 'events', title: kind === 'issue' ? `Issue reported on ${e.title}` : `New question about ${e.title}`, body: text.slice(0, 140), link: `/events/${eventId}?tab=questions` });
+  await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: kind === 'issue' ? `Issue reported on ${e.title}` : `New question about ${e.title}`, body: text.slice(0, 140), link: `/events/${eventId}?tab=questions` });
   return json({ ok: true });
 }
 
@@ -518,7 +525,7 @@ on('POST', '/api/portal/events/:id/access', async ({ env, user, params: [id], re
   if (cur) return json({ ok: true, status: cur.status });
   await env.DB.prepare("INSERT INTO event_invites (event_id,email,name,source,status,note,user_id,at) VALUES (?,?,?,'request','requested',?,?,?)")
     .bind(id, user.email.toLowerCase(), user.name, str((await body(req)).note, 500), user.id, now()).run();
-  await notifyUsers(env, [e.created_by], { kind: 'events', title: `${user.name} asked to join ${e.title}`, body: 'Approve or decline under Access.', link: `/events/${id}?tab=access` });
+  await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: `${user.name} asked to join ${e.title}`, body: 'Approve or decline under Access.', link: `/events/${id}?tab=access` });
   await logActivity(env, id, user.id, 'Access requested', user.email);
   return json({ ok: true, status: 'requested' });
 });
@@ -531,7 +538,7 @@ on('GET', '/api/events/:id/invites', async ({ env, user, params: [id] }) => {
 });
 
 on('POST', '/api/events/:id/invites', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const e = await loadEvent(env, id), b = await body(req);
   const people = String(b.text || '').split(/\r?\n/).map(l => l.split(/[,;\t]/).map(x => x.trim())).map(([a, n]) => ({ email: (a || '').toLowerCase(), name: n || '' })).filter(p => EMAIL_RE.test(p.email));
   const unique = [...new Map(people.map(p => [p.email, p])).values()].slice(0, 2000);
@@ -547,7 +554,7 @@ on('POST', '/api/events/:id/invites', async ({ env, req, user, params: [id] }) =
 });
 
 on('PATCH', '/api/events/:id/invites', async ({ env, user, params: [id], req }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const b = await body(req), email = str(b.email, 200).toLowerCase(), status = b.status;
   if (!['invited', 'declined'].includes(status)) throw new HttpError(400, 'Unknown status');
   const res = await env.DB.prepare('UPDATE event_invites SET status = ?, decided_by = ? WHERE event_id = ? AND email = ?').bind(status, user.id, id, email).run();
@@ -559,7 +566,7 @@ on('PATCH', '/api/events/:id/invites', async ({ env, user, params: [id], req }) 
   return json({ ok: true });
 });
 on('DELETE', '/api/events/:id/invites', async ({ env, user, params: [id], req }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const email = str(new URL(req.url).searchParams.get('email'), 200).toLowerCase();
   await env.DB.prepare('DELETE FROM event_invites WHERE event_id = ? AND email = ?').bind(id, email).run();
   await logActivity(env, id, user.id, 'Removed an invitation', email);

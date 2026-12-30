@@ -2090,7 +2090,7 @@
   "title": "Event page appearance and pages",
   "intent": "The public event page looks right and carries the sections the event needs.",
   "how": "Default, Minimal and Split themes; cover image size checked; header and footer images with recommended sizes; custom CSS; speakers section switch; page modules in the menu; up to three custom pages; pages as tabs in a stored order, hideable; choice of landing page.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:5.4.2",
@@ -2760,7 +2760,7 @@
   "title": "Widgets, affiliates and sharing",
   "intent": "Bring visitors from other sites and partners, and credit them.",
   "how": "Embed code for a registration widget and a button; sales from widgets recorded on the event; affiliate links credit sales and are reported; share links to social networks and copy link.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:7.2.1",
@@ -3675,7 +3675,7 @@
   "title": "Participant profile and privacy",
   "intent": "Participants control what others see and can leave or ask for their data.",
   "how": "Own profile with required email; hide profile and personal schedule; leave an event; request account deletion and a copy of personal data; join prompt for non-members.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "S:17.7.2",
@@ -3735,7 +3735,7 @@
   "title": "Device previews and signage",
   "intent": "Judge the event on the screens and paper the audience will use.",
   "how": "Web, mobile, signage and print previews in one row of tabs; signage refreshes every minute; print preview of event, day and room.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "S:5.3.1",
@@ -3775,7 +3775,7 @@
   "title": "Event admins",
   "intent": "Each event has a named team.",
   "how": "Admins listed with last sign-in; the creator is an admin; tags visible to admins only; chat for participants where switched on.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:25.3.3",
@@ -3825,7 +3825,7 @@
   "title": "Attendance credits and certificates",
   "intent": "Attendance turns into recognised credit.",
   "how": "Credits calculated from attendance; a certificate and a transcript for each participant.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "S:15.5.1",
@@ -5205,7 +5205,7 @@
   "title": "Custom domains and public menu",
   "intent": "The public site can run under any Nasscom domain with its own menu.",
   "how": "DNS record to create and verify; site served on the verified domain with a certificate; primary domain, subdomain and title; home page menus and lists switchable; custom menu items to a link or a content page, titles up to 30 characters, delete with a named confirmation.",
-  "status": "build",
+  "status": "partial",
   "requirements": [
    {
     "id": "E:15.2.1",
@@ -5285,7 +5285,7 @@
   "title": "API keys, apps and webhooks",
   "intent": "Other systems can read and write through a controlled door.",
   "how": "Personal access tokens, read-only and read-write, hidden until shown and masked in logs; a new token revokes the old; registered apps with name, callback URL and logo; requests without a valid key refused; 30 requests a minute then 429; read-only keys never see email addresses; methods to add, change and delete sessions and people and read personal agendas; webhooks send each new registration.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:18.2.1",
@@ -5570,7 +5570,7 @@
   "title": "Resources",
   "intent": "Shared links and files for staff and founders.",
   "how": "Resource cards with Access, Edit and Delete.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "A:13.3.10",
@@ -5740,7 +5740,7 @@
   "title": "My data",
   "intent": "Personal data stays under the person's control.",
   "how": "Download my data; request account deletion; analytics and advertising cookies can be switched off; consent before analytics scripts; retention periods stated and applied.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "A:17.1.9",
@@ -6045,7 +6045,7 @@
   "title": "Reliability and health",
   "intent": "The platform stays up and says plainly when it is not.",
   "how": "99.9% monthly availability target; unsaved form values kept 24 hours after a session ends; health check page.",
-  "status": "build",
+  "status": "have",
   "requirements": [
    {
     "id": "E:25.4.2",

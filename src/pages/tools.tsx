@@ -25,9 +25,10 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { ISSUE, NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
+import { Resources } from '@/components/app/resources';
 
 export default function Tools({ path }: { path: string }) {
-  return path.startsWith('/noticeboard') ? <NoticeboardPage /> : <Grievances />;
+  return path.startsWith('/noticeboard') ? <NoticeboardPage /> : path === '/resources' ? <Resources /> : <Grievances />;
 }
 
 // ---------------------------------------------------------------------------------------------- grievances

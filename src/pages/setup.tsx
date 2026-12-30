@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Building2, CalendarDays, ChartColumn, ClipboardList, Copy, FileText, Gauge, GraduationCap, Handshake, KeyRound, Layers, Mail, Megaphone,
-  MoreHorizontal, Pencil, Pin, Plus, Rocket, ScrollText, Search, Settings, Star, Trash2, Trophy, Users, UsersRound, Wallet,
+  MoreHorizontal, Pencil, Pin, Plus, Rocket, ScrollText, Search, Settings, Star, Trash2, Trophy, Users, UsersRound, Wallet, Globe, Code, ShieldCheck, PanelsTopLeft,
 } from 'lucide-react';
+import { SetupDevelopers, SetupDomains, SetupPrivacy, SetupPublicSite } from './setup-platform';
 import { api, del, patch, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago, date, dateTime, fileSize, num, plural, ROLE_LABEL } from '@/lib/format';
@@ -39,6 +40,10 @@ export default function Setup({ path }: { path: string }) {
   if (path === '/setup/site') return <Site />;
   if (path === '/setup/calendar') return <CalendarPage />;
   if (path === '/setup/usage') return <Usage />;
+  if (path === '/setup/domains') return <SetupDomains />;
+  if (path === '/setup/public-site') return <SetupPublicSite />;
+  if (path === '/setup/developers') return <SetupDevelopers />;
+  if (path === '/setup/privacy') return <SetupPrivacy />;
   return <NotFound />;
 }
 
@@ -75,6 +80,10 @@ const GROUPS: { title: string; cards: CardDef[] }[] = [
     { key: 'calendar', title: 'Calendar', hint: 'Working days and holidays, with events, sessions and fund deadlines.', icon: CalendarDays, stat: c => n(c.holidays, 'upcoming holiday'), links: [['Open', '/setup/calendar']] },
     { key: 'usage', title: 'Site usage', hint: 'Records, storage, mail delivery and login history.', icon: Gauge, stat: c => `${n(c.logins30, 'sign-in')} in 30 days`, links: [['Resources', '/setup/usage'], ['Login history', '/setup/usage?tab=logins']] },
     { key: 'partners', title: 'Partners', hint: 'Corporate partners, from the directory.', icon: Handshake, stat: c => n(c.partners, 'current partner'), links: [['View all', '/organizations?tab=corporates&status=current']] },
+    { key: 'public-site', title: 'Public site', hint: 'Home sections, the public menu and content pages such as About or Privacy.', icon: PanelsTopLeft, stat: () => 'Menu and pages', links: [['Open', '/setup/public-site']] },
+    { key: 'domains', title: 'Domains', hint: 'Verify domains you own before serving the public site on them.', icon: Globe, stat: () => 'DNS verification', links: [['Open', '/setup/domains']] },
+    { key: 'developers', title: 'Developers', hint: 'Webhooks, registered apps and the API.', icon: Code, stat: () => 'Webhooks and apps', links: [['Open', '/setup/developers']] },
+    { key: 'privacy', title: 'Privacy', hint: 'Account deletion requests and how long records are kept.', icon: ShieldCheck, stat: () => 'Requests and retention', links: [['Open', '/setup/privacy']] },
     { key: 'audit', title: 'Audit log', hint: 'Who changed what, and when.', icon: ScrollText, stat: c => `${n(c.audit30, 'entry', 'entries')} in 30 days`, links: [['Open', '/admin/audit']] },
   ] },
 ];

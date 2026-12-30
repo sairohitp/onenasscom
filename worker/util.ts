@@ -6,6 +6,7 @@ export interface Env {
   FILES?: R2Bucket;         // documents, attachments, banners; features that need it say so when it is missing
   AUTH_LIMIT?: RateLimit;
   API_LIMIT?: RateLimit;
+  API_KEY_LIMIT?: RateLimit;
   APP_NAME: string;
   APP_ORIGIN: string;
   MAIL_FROM: string;

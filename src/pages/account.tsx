@@ -28,10 +28,11 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { Otp, PasswordDialog } from '@/pages/login';
+import { ApiAccess, MyData } from '@/components/app/account-data';
 
 const TABS: [string, string, boolean][] = [
   ['profile', 'Profile', false], ['security', 'Security', false], ['notifications', 'Notifications', true], ['templates', 'Message templates', true],
-  ['guests', 'Saved guests', false], ['orders', 'Orders', false], ['exports', 'Exports', true],
+  ['guests', 'Saved guests', false], ['orders', 'Orders', false], ['exports', 'Exports', true], ['data', 'My data', false], ['api', 'API access', true],
 ];
 
 /** The person's own account: who they are, how they sign in, what reaches them and what they keep (SRS account settings). */
@@ -54,6 +55,8 @@ export default function Account({ me, framed = false }: { me: Me; framed?: boole
         <TabsContent value="guests"><Guests /></TabsContent>
         <TabsContent value="orders"><Orders /></TabsContent>
         {staff && <TabsContent value="exports"><Exports admin={isAdmin(me)} /></TabsContent>}
+        <TabsContent value="data"><MyData me={me} /></TabsContent>
+        {staff && <TabsContent value="api"><ApiAccess /></TabsContent>}
       </Tabs>
     </>
   );

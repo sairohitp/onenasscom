@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
+import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound, FolderOpen } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
 import { initials, ROLE_LABEL } from '@/lib/format';
@@ -81,6 +81,7 @@ export function navGroups(admin: boolean): NavGroup[] {
       { label: 'Insights Studio', to: '/insights', icon: ChartColumn },
       { label: 'Noticeboard', to: '/noticeboard', icon: Pin },
       { label: 'Grievances', to: '/grievances', icon: MessageSquareWarning },
+      { label: 'Resources', to: '/resources', icon: FolderOpen },
     ] },
     { label: 'Public', items: [
       { label: 'Grants', to: '/grants', icon: BookOpen },
@@ -307,8 +308,8 @@ export function CommandPalette() {
   const pages = [
     ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Learning', '/learning', GraduationCap], ['Sessions', '/learning/sessions', GraduationCap], ['Courses', '/learning/courses', GraduationCap], ['Library', '/learning/library', GraduationCap], ['Funding', '/funding', HandCoins],
     ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Lists', '/directory/lists', ListChecks], ['Pipeline', '/directory/pipeline', KanbanSquare], ['Compare organizations', '/directory/compare', Columns3], ['Sectors', '/directory/sectors', ChartNoAxesColumn], ['Membership', '/directory/membership', BadgeCheck], ['Requests', '/directory/requests', MessageSquareMore], ['Mailing list', '/mail', Mail],
-    ['Noticeboard', '/noticeboard', Pin], ['Grievances', '/grievances', MessageSquareWarning], ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
-    ...(isAdmin(me) ? [['Setup', '/setup', Settings], ['Site settings', '/setup/site', Settings], ['Calendar', '/setup/calendar', CalendarDays], ['Site usage', '/setup/usage', Gauge], ['Login history', '/setup/usage?tab=logins', Gauge], ['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText]] : []),
+    ['Noticeboard', '/noticeboard', Pin], ['Grievances', '/grievances', MessageSquareWarning], ['Resources', '/resources', FolderOpen], ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
+    ...(isAdmin(me) ? [['Setup', '/setup', Settings], ['Site settings', '/setup/site', Settings], ['Calendar', '/setup/calendar', CalendarDays], ['Site usage', '/setup/usage', Gauge], ['Login history', '/setup/usage?tab=logins', Gauge], ['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText], ['Public site', '/setup/public-site', Globe], ['Domains', '/setup/domains', Globe], ['Developers', '/setup/developers', Settings], ['Privacy requests', '/setup/privacy', ShieldCheck]] : []),
   ].filter(([l]) => match(l as string)) as [string, string, typeof House][];
   const actions = ([
     ['New organization', '/organizations?new=1'], ['New person', '/people?new=1'], ['New event', '/events?new=1'], ['New form', '/forms?new=1'],

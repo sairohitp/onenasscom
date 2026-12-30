@@ -1,4 +1,4 @@
-import { requireAdmin, requireStaff } from './access';
+import { isAdmin, requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { sendTickets, syncOrder } from './commerce';
 import { outboundMail } from './mail';
@@ -16,6 +16,31 @@ export async function loadEvent(env: Env, id: string) {
   const e = await env.DB.prepare('SELECT * FROM events WHERE id = ?').bind(id).first<any>();
   if (!e) throw new HttpError(404, 'Event not found');
   return e;
+}
+/** Admins manage every event; other staff manage the events whose team names them. */
+export async function canManageEvent(env: Env, user: User, eventId: string) {
+  if (isAdmin(user)) return true;
+  if (user.role === 'applicant') return false;
+  return !!await env.DB.prepare('SELECT 1 FROM event_admins WHERE event_id = ? AND user_id = ?').bind(eventId, user.id).first();
+}
+export async function requireEventAdmin(env: Env, user: User, eventId: string) {
+  if (!await canManageEvent(env, user, eventId)) throw new HttpError(403, "Only this event's admins can do this");
+}
+const OWNED = new Set(['orders', 'registrations', 'event_sessions', 'event_venues', 'event_people', 'event_proposals', 'event_messages', 'discounts', 'event_pages', 'event_affiliates']);
+/** The same check for a record that belongs to an event (an order, a session and so on). */
+export async function requireEventAdminOf(env: Env, user: User, table: string, id: string) {
+  if (!OWNED.has(table)) throw new HttpError(500, 'Unknown record');
+  const r = await env.DB.prepare(`SELECT event_id FROM ${table} WHERE id = ?`).bind(id).first<any>();
+  if (!r) throw new HttpError(404, 'Not found');
+  await requireEventAdmin(env, user, r.event_id);
+  return r.event_id as string;
+}
+/** The event's team: its admins, or its creator for an event with none listed. */
+export async function eventTeam(env: Env, eventId: string) {
+  const { results } = await env.DB.prepare('SELECT a.user_id FROM event_admins a JOIN users u ON u.id = a.user_id WHERE a.event_id = ? AND u.disabled = 0').bind(eventId).all<any>();
+  if (results.length) return results.map(r => r.user_id as string);
+  const e = await env.DB.prepare('SELECT created_by FROM events WHERE id = ?').bind(eventId).first<any>();
+  return e?.created_by ? [e.created_by as string] : [];
 }
 /** The wall-clock time now in a zone, as YYYY-MM-DDTHH:MM, to compare with sale windows typed in the event's zone. */
 export function nowIn(zone: string) {
@@ -79,6 +104,16 @@ function cleanEvent(b: any, old: any = {}) {
     max_per_order: 'max_per_order' in b ? Math.max(1, Math.min(50, Math.floor(Number(b.max_per_order) || 10))) : old.max_per_order ?? 10,
     gst_number: (() => { const g = pick('gst_number', 15).toUpperCase(); if (g && !GSTIN.test(g)) throw new HttpError(400, 'The GST number must be the 15-character GSTIN'); return g; })(),
     pan: (() => { const v = pick('pan', 10).toUpperCase(); if (v && !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v)) throw new HttpError(400, 'The PAN must look like ABCDE1234F'); return v; })(),
+    theme: ['default', 'minimal', 'split'].includes(b.theme) ? b.theme : old.theme || 'default',
+    header_file: ('header_file' in b ? str(b.header_file, 40) : old.header_file) || null, footer_file: ('footer_file' in b ? str(b.footer_file, 40) : old.footer_file) || null,
+    custom_css: 'custom_css' in b ? cleanCss(str(b.custom_css, 20000)) : old.custom_css ?? '', show_speakers: flag('show_speakers', 1),
+    page_tabs: 'page_tabs' in b ? JSON.stringify(cleanTabs(b.page_tabs)) : old.page_tabs ?? '[]',
+    landing_tab: 'landing_tab' in b ? (TAB_KEY.test(str(b.landing_tab, 50)) ? str(b.landing_tab, 50) : 'about') : old.landing_tab || 'about',
+    tags: 'tags' in b ? String(b.tags ?? '').split(',').map(t => t.trim().slice(0, 40)).filter(Boolean).slice(0, 20).join(', ') : old.tags ?? '',
+    chat_on: flag('chat_on', 0), directory_on: flag('directory_on', 0), certificate_on: flag('certificate_on', 0),
+    credit_label: pick('credit_label', 40), credit_rule: b.credit_rule === 'event' || b.credit_rule === 'sessions' ? b.credit_rule : old.credit_rule || 'sessions',
+    credit_rate: 'credit_rate' in b ? Math.max(0, Math.min(100, Math.round(Number(b.credit_rate) * 100) / 100 || 0)) : old.credit_rate ?? 1,
+    signatory: pick('signatory', 160),
   };
   function flag(k: string, d: number) { return k in b ? (b[k] ? 1 : 0) : old[k] ?? d; }
   function email(v: string) { if (v && !EMAIL_RE.test(v)) throw new HttpError(400, 'Enter a valid organiser email'); return v.toLowerCase(); }
@@ -86,12 +121,37 @@ function cleanEvent(b: any, old: any = {}) {
 const COLS = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'status', 'category', 'subcategory', 'banner_file', 'listed', 'show_address',
   'requires_approval', 'attendee_limit', 'agenda', 'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url',
   'event_type', 'visibility', 'unique_attendee', 'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description',
-  'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan'] as const;
+  'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan', 'theme', 'header_file', 'footer_file', 'custom_css', 'show_speakers', 'page_tabs', 'landing_tab', 'tags',
+  'chat_on', 'directory_on', 'certificate_on', 'credit_label', 'credit_rule', 'credit_rate', 'signatory'] as const;
+
+// Page tabs of the public event page, in display order. page:<id> names one of the event's custom pages.
+const TAB_KEY = /^(about|schedule|speakers|sponsors|people|chat|page:[0-9a-f-]{36})$/;
+function cleanTabs(v: unknown) {
+  const seen = new Set<string>();
+  return (Array.isArray(v) ? v : []).filter((t: any) => t && TAB_KEY.test(String(t.key)) && !seen.has(t.key) && seen.add(t.key)).slice(0, 12).map((t: any) => ({ key: String(t.key), hidden: !!t.hidden }));
+}
+/** Custom CSS is applied inside the event page only (the page nests it under its own selector); anything that could load
+ * outside content or break out of the style element is removed. */
+export function cleanCss(css: string) {
+  const out = css.replace(/<\/?[a-z!][^>]*>?/gi, '').replace(/@import[^;]*;?/gi, '').replace(/@charset[^;]*;?/gi, '').replace(/url\s*\([^)]*\)/gi, 'none')
+    .replace(/expression\s*\(/gi, '(').replace(/javascript:/gi, '').replace(/[<>]/g, '');
+  // The page nests these rules inside the event's own container, so braces must balance or a rule could reach the rest of the page.
+  let depth = 0;
+  for (const ch of out.replace(/\/\*[\s\S]*?\*\//g, '').replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '')) {
+    if (ch === '{') depth++;
+    else if (ch === '}' && --depth < 0) break;
+  }
+  if (depth !== 0) throw new HttpError(400, 'The custom CSS has an unmatched { or }. Check each rule closes once.');
+  return out;
+}
 
 /** What must hold before registrations open, and whenever an open event changes. */
 async function checkReady(env: Env, id: string, e: ReturnType<typeof cleanEvent>) {
-  if (e.banner_file && !await env.DB.prepare("SELECT 1 FROM files WHERE id = ? AND owner_kind = 'event' AND type LIKE 'image/%'").bind(e.banner_file).first())
-    throw new HttpError(400, 'Upload the banner image again');
+  for (const [k, label] of [['banner_file', 'banner'], ['header_file', 'header'], ['footer_file', 'footer']] as const)
+    if (e[k] && !await env.DB.prepare("SELECT 1 FROM files WHERE id = ? AND owner_kind = 'event' AND type LIKE 'image/%'").bind(e[k]).first())
+      throw new HttpError(400, `Upload the ${label} image again`);
+  for (const t of JSON.parse(e.page_tabs) as { key: string }[])
+    if (t.key.startsWith('page:') && !await env.DB.prepare('SELECT 1 FROM event_pages WHERE id = ? AND event_id = ?').bind(t.key.slice(5), id).first()) throw new HttpError(400, 'A page in the tab order no longer exists. Reload and try again.');
   if (e.status !== 'published') return;
   if (!e.category) throw new HttpError(400, 'Choose a category before opening registrations');
   if (e.registration === 'external' && !e.external_url) throw new HttpError(400, 'Add the external registration link before opening registrations');
@@ -108,8 +168,11 @@ on('GET', '/api/events', async ({ env, user }) => {
   requireStaff(user);
   const { results } = await env.DB.prepare(`SELECT e.*, (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status IN ('confirmed','checked_in')) AS registered,
     (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'checked_in') AS checked_in,
-    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'awaiting_approval') AS awaiting FROM events e ORDER BY e.starts_at IS NULL, e.starts_at DESC`).all();
-  return json({ events: results, payments: paymentsReady(env) });
+    (SELECT COUNT(*) FROM registrations r WHERE r.event_id = e.id AND r.status = 'awaiting_approval') AS awaiting,
+    EXISTS (SELECT 1 FROM event_admins a WHERE a.event_id = e.id AND a.user_id = ?) AS mine FROM events e ORDER BY e.starts_at IS NULL, e.starts_at DESC`).bind(user.id).all<any>();
+  // Tags are the event team's own labels: only admins and the event's own admins see them.
+  const all = isAdmin(user);
+  return json({ events: results.map(r => ({ ...r, tags: all || r.mine ? r.tags : '', custom_css: undefined })), payments: paymentsReady(env) });
 });
 
 on('POST', '/api/events', async ({ env, req, user }) => {
@@ -120,6 +183,7 @@ on('POST', '/api/events', async ({ env, req, user }) => {
     env.DB.prepare(`INSERT INTO events (id,${COLS.join(',')},created_by,created_at,updated_at) VALUES (?,${COLS.map(() => '?').join(',')},?,?,?)`)
       .bind(id, ...COLS.map(k => e[k]), user.id, t, t),
     env.DB.prepare('INSERT INTO ticket_types (id,event_id,name,price,capacity,position) VALUES (?,?,?,0,NULL,0)').bind(uid(), id, 'General admission'),
+    env.DB.prepare('INSERT INTO event_admins (event_id,user_id,added_by,added_at) VALUES (?,?,?,?)').bind(id, user.id, user.id, t),
   ]);
   await audit(env, req, user.id, 'event.create', e.title);
   await logActivity(env, id, user.id, 'Created the event', e.title);
@@ -130,11 +194,12 @@ on('GET', '/api/events/:id', async ({ env, user, params: [id] }) => {
   requireStaff(user);
   const event = await loadEvent(env, id);
   const { results: regs } = await env.DB.prepare('SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at DESC LIMIT 5000').bind(id).all();
-  return json({ event: { ...event, mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env) });
+  const manage = await canManageEvent(env, user, id);
+  return json({ event: { ...event, tags: manage ? event.tags : '', mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env), can_manage: manage });
 });
 
 on('PATCH', '/api/events/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const old = await loadEvent(env, id), e = cleanEvent(await body(req), old);
   await checkReady(env, id, e);
   await env.DB.prepare(`UPDATE events SET ${COLS.map(k => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).bind(...COLS.map(k => e[k]), now(), id).run();
@@ -155,7 +220,7 @@ on('DELETE', '/api/events/:id', async ({ env, req, user, params: [id] }) => {
 });
 
 on('PUT', '/api/events/:id/tickets', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const ev = await loadEvent(env, id);
   const list: any[] = (await body(req)).tickets;
   if (!Array.isArray(list) || !list.length || list.length > 200) throw new HttpError(400, 'An event needs at least one ticket type');
@@ -199,7 +264,7 @@ on('POST', '/api/events/:id/checkin', async ({ env, req, user, params: [id] }) =
 });
 
 on('PATCH', '/api/registrations/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'registrations', id);
   const r = await env.DB.prepare('SELECT * FROM registrations WHERE id = ?').bind(id).first<any>();
   if (!r) throw new HttpError(404, 'Registration not found');
   const status = (await body(req)).status;
@@ -227,7 +292,7 @@ on('PATCH', '/api/registrations/:id', async ({ env, req, user, params: [id] }) =
 
 // ---------------------------------------------------------------------------------------------- public and attendees
 
-export async function publicEvent(env: Env, id: string, who: { id: string; email: string; role: string } | null = null) {
+export async function publicEvent(env: Env, id: string, who: { id: string; email: string; role: string } | null = null, ref = '') {
   const e = await loadEvent(env, id);
   if (e.status === 'draft') throw new HttpError(404, 'Event not found');
   const external = e.registration === 'external';
@@ -240,6 +305,19 @@ export async function publicEvent(env: Env, id: string, who: { id: string; email
   const form = e.attendee_form_id ? await env.DB.prepare('SELECT questions FROM forms WHERE id = ?').bind(e.attendee_form_id).first<any>() : null;
   const codes = !!(await env.DB.prepare("SELECT 1 FROM discounts WHERE event_id = ? AND active = 1 AND kind = 'code' LIMIT 1").bind(id).first());
   if (!staff) await env.DB.prepare('UPDATE events SET visits = visits + 1 WHERE id = ?').bind(id).run();
+  if (!staff && ref) await env.DB.prepare('UPDATE event_affiliates SET visits = visits + 1 WHERE event_id = ? AND code = ?').bind(id, str(ref, 40).toLowerCase()).run();
+  // Page tabs: the stored order first, then any tab the organisers have not placed yet; hidden tabs are left out.
+  const { results: pages } = await env.DB.prepare('SELECT id, title, body FROM event_pages WHERE event_id = ? ORDER BY position, created_at').bind(id).all<any>();
+  // A tab shows only when it has something in it.
+  const filled = await env.DB.prepare(`SELECT EXISTS (SELECT 1 FROM event_sessions WHERE event_id = ?1 AND status = 'published') AS sessions,
+    EXISTS (SELECT 1 FROM event_people WHERE event_id = ?1 AND public = 1 AND kind IN ('speaker','moderator','artist')) AS speakers,
+    EXISTS (SELECT 1 FROM event_people WHERE event_id = ?1 AND public = 1 AND kind IN ('sponsor','partner','exhibitor')) AS sponsors`).bind(id).first<any>();
+  const known = ['about', ...(filled.sessions || e.cfp_open ? ['schedule'] : []), ...(filled.speakers ? ['speakers'] : []), ...(filled.sponsors ? ['sponsors'] : []),
+    ...(e.directory_on ? ['people'] : []), ...(e.chat_on ? ['chat'] : []), ...pages.map(p => `page:${p.id}`)];
+  const stored = (JSON.parse(e.page_tabs || '[]') as { key: string; hidden: boolean }[]).filter(t => known.includes(t.key));
+  const tabs = [...stored, ...known.filter(k => !stored.some(t => t.key === k)).map(key => ({ key, hidden: false }))].filter(t => !t.hidden).map(t => t.key)
+    .filter(k => k !== 'speakers' || e.show_speakers);
+  const team = !!who && who.role !== 'applicant' && (isAdmin(who as User) || !!await env.DB.prepare('SELECT 1 FROM event_admins WHERE event_id = ? AND user_id = ?').bind(id, who.id).first());
   return json({
     id: e.id, title: e.title, starts_at: e.starts_at, ends_at: e.ends_at, timezone: e.timezone, venue: e.show_address ? e.venue : '', address_hidden: !e.show_address && !!e.venue,
     mode: e.mode, description: e.description, category: e.category, subcategory: e.subcategory, banner_url: e.banner_file ? `/api/public/event/${e.id}/banner` : '', agenda: e.agenda, speakers: e.speakers, details: e.details,
@@ -250,15 +328,19 @@ export async function publicEvent(env: Env, id: string, who: { id: string; email
     videos: e.videos ? e.videos.split('\n') : [], seo: { title: e.seo_title, description: e.seo_description, keywords: e.seo_keywords },
     sold_out: !external && e.status === 'published' && tickets.length > 0 && tickets.every(t => t.state === 'sold_out' || t.state === 'closed'),
     ended: !!(e.ends_at || e.starts_at) && String(e.ends_at || e.starts_at).slice(0, 10) < nowIn(e.timezone).slice(0, 10),
+    theme: e.theme, header_url: e.header_file ? `/api/public/event/${e.id}/header` : '', footer_url: e.footer_file ? `/api/public/event/${e.id}/footer` : '',
+    custom_css: e.custom_css, speakers_on: !!e.show_speakers, tabs, landing_tab: tabs.includes(e.landing_tab) ? e.landing_tab : tabs[0] ?? 'about',
+    pages: pages.map(p => ({ key: `page:${p.id}`, title: p.title, body: p.body })), chat_on: !!e.chat_on, directory_on: !!e.directory_on, credit_label: e.credit_label, team,
   });
 }
 
 /** The banner of an event that is not a draft: public, cached for a day (a new upload gets a new file id and so a new ETag). */
-export async function publicBanner(env: Env, id: string) {
-  const e = await env.DB.prepare("SELECT banner_file FROM events WHERE id = ? AND status != 'draft'").bind(id).first<any>();
-  const obj = e?.banner_file && env.FILES && await env.FILES.get(e.banner_file);
+export async function publicBanner(env: Env, id: string, kind: 'banner' | 'header' | 'footer' = 'banner') {
+  const col = `${kind}_file`;
+  const e = await env.DB.prepare(`SELECT ${col} AS f FROM events WHERE id = ? AND status != 'draft'`).bind(id).first<any>();
+  const obj = e?.f && env.FILES && await env.FILES.get(e.f);
   if (!obj) throw new HttpError(404, 'Not found');
-  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', etag: `"${e.banner_file}"`, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
+  return new Response(obj.body, { headers: { 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', etag: `"${e.f}"`, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
 }
 
 /** Listed, open events for the public site's events section (cached with the public front page). */

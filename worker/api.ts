@@ -925,7 +925,7 @@ export async function publicHome(env: Env) {
     } else if (s.kind === 'program' && st.open) calls.push({ key: s.key, name: s.name, section: s.section || sectionFor(s.kind), description: st.intro || s.description });
   }
   const all = await readSettings(env), site = { org_name: all.org_name, support_email: all.support_email, website: all.website, linkedin: all.linkedin, x_url: all.x_url };
-  return json({ repositories, calls, events: await publicEvents(env), site, calendar: !!all.calendar_public }, 200, { 'cache-control': 'public, max-age=60' });
+  return json({ repositories, calls, events: await publicEvents(env), site, calendar: !!all.calendar_public, menu: (all as any).public_menu }, 200, { 'cache-control': 'public, max-age=60' });
 }
 
 export async function publicCatalog(env: Env, key: string) {

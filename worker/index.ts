@@ -18,6 +18,8 @@ import './learning';
 import './insights';
 import './assistant';
 import './deals';
+import { eventWidget, verifyCertificate } from './event-extras';
+import { apiV1, applyRetention, health, publicPage } from './platform';
 import { publicMentors, publicStartups } from './public-directory';
 import { publicAsk } from './commerce';
 import { personalIcal, processEventMessages, publicIcal, publicPersonPhoto, publicSchedule } from './agenda';
@@ -29,19 +31,27 @@ export { Room } from './room';
 
 // Applied to every response the Worker produces; static files get the same set from public/_headers.
 const SECURITY_HEADERS: Record<string, string> = {
-  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
   'strict-transport-security': 'max-age=31536000; includeSubDomains; preload',
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'cross-origin-opener-policy': 'same-origin',
-  'x-frame-options': 'DENY',
+  'x-frame-options': 'SAMEORIGIN',
 };
 
 function secure(res: Response) {
   if (res.status === 101) return res;
   const r = new Response(res.body, res);
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) r.headers.set(k, v);
+  return r;
+}
+
+function framable(res: Response) {
+  const r = secure(res);
+  r.headers.set('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors *");
+  r.headers.delete('x-frame-options');
+  r.headers.delete('cross-origin-opener-policy');
   return r;
 }
 
@@ -83,17 +93,17 @@ async function api(env: Env, req: Request, path: string) {
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.
-  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner|\/schedule|\/ical|\/person\/[0-9a-f-]{36})?$/);
+  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner|\/header|\/footer|\/schedule|\/ical|\/person\/[0-9a-f-]{36})?$/);
   if (form || event) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
     if (event && req.method === 'GET') {
       const part = event[2] ?? '';
-      if (part === '/banner') return publicBanner(env, event[1]);
+      if (part === '/banner' || part === '/header' || part === '/footer') return publicBanner(env, event[1], part.slice(1) as 'banner' | 'header' | 'footer');
       if (part === '/schedule') return publicSchedule(env, event[1], await currentUser(env, req));
       if (part === '/ical') return publicIcal(env, event[1]);
       if (part.startsWith('/person/')) return publicPersonPhoto(env, event[1], part.slice(8));
-      return publicEvent(env, event[1], await currentUser(env, req));
+      return publicEvent(env, event[1], await currentUser(env, req), new URL(req.url).searchParams.get('ref') ?? '');
     }
     const who = await currentUser(env, req);
     if (form && !form[2] && req.method === 'GET') {
@@ -107,6 +117,22 @@ async function api(env: Env, req: Request, path: string) {
       return submitForm(env, req, form[1], who);
     }
     throw new HttpError(405, 'Method not allowed');
+  }
+
+  // The API door for other systems: personal access tokens, 30 requests a minute each.
+  if (path.startsWith('/api/v1/')) return apiV1(env, req, path);
+  if (path === '/api/health' && req.method === 'GET') return health(env);
+  const sitePage = path.match(/^\/api\/public\/page\/([a-z0-9-]{1,60})$/);
+  if (sitePage && req.method === 'GET') {
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + (req.headers.get('cf-connecting-ip') || 'local') })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    return publicPage(env, sitePage[1]);
+  }
+
+  // Anyone holding a certificate's link can confirm what it states.
+  const verify = path.match(/^\/api\/public\/verify\/([0-9a-f-]{36}\.[0-9a-f]{20})$/);
+  if (verify && req.method === 'GET') {
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + (req.headers.get('cf-connecting-ip') || 'local') })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    return verifyCertificate(env, verify[1]);
   }
 
   // Ask the organiser or report an issue from a public event page: no account needed; rate limited per address.
@@ -152,6 +178,9 @@ export default {
       if (path.startsWith('/m/') && req.method === 'GET') return secure(await handleTracking(env, req, path));
       if (path === '/pay/return' && req.method === 'GET') return secure(await paymentReturn(env, req));
       if (path.startsWith('/cal/') && req.method === 'GET') return secure(await personalIcal(env, path));
+      // The registration widget is made to sit in other sites' pages, so it alone may be framed anywhere.
+      const widget = path.match(/^\/w\/([0-9a-f-]{36})$/);
+      if (widget && req.method === 'GET') return framable(await eventWidget(env, req, widget[1]));
       if (path.startsWith('/auth/')) {
         if (req.method === 'POST' && !sameOrigin(req)) throw new HttpError(403, 'Request blocked');
         if (req.method === 'POST' && env.AUTH_LIMIT && !(await env.AUTH_LIMIT.limit({ key: req.headers.get('cf-connecting-ip') || 'local' })).success)
@@ -174,6 +203,7 @@ export default {
     ctx.waitUntil(processCampaigns(env));
     ctx.waitUntil(processAnnouncements(env));
     ctx.waitUntil(processEventMessages(env).catch(e => console.error('event messages failed', String(e?.message))));
+    ctx.waitUntil(applyRetention(env, ist()).catch(e => console.error('retention failed', String(e?.message))));
     ctx.waitUntil(runUpgrade(env).catch(e => console.error('upgrade step failed', String(e?.message), e)));
   },
 } satisfies ExportedHandler<Env>;

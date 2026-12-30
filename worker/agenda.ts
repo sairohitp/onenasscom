@@ -1,6 +1,6 @@
 import { requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
-import { loadEvent, logActivity, nowIn } from './events';
+import { eventTeam, loadEvent, logActivity, nowIn, requireEventAdmin, requireEventAdminOf } from './events';
 import { outboundMail, sendTransactional } from './mail';
 import { on, str } from './router';
 import { body, EMAIL_RE, Env, hmac, HttpError, json, now, safeEqual, uid } from './util';
@@ -97,7 +97,7 @@ async function limitOf(env: Env, s: any) {
 }
 
 /** Moves people from the waitlist into free places, first come first served, and tells them. */
-async function promote(env: Env, sessionId: string) {
+export async function promote(env: Env, sessionId: string) {
   const s = await loadSession(env, sessionId), cap = await limitOf(env, s);
   const taken = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_session_attendees WHERE session_id = ? AND status IN ('going','checked_in')").bind(sessionId).first<any>()).n;
   const free = cap == null ? 1000 : cap - taken;
@@ -127,10 +127,10 @@ on('GET', '/api/events/:id/agenda', async ({ env, user, params: [id] }) => {
   return json({ sessions: sessions.results.map((s: any) => ({ ...s, people: s.people ? String(s.people).split(',') : [] })), venues: venues.results, people: people.results, conflicts });
 });
 
-on('POST', '/api/events/:id/sessions', async ({ env, req, user, params: [id] }) => { requireAdmin(user); return saveSession(env, req, user, id, null, await body(req)); });
-on('PATCH', '/api/sessions/:id', async ({ env, req, user, params: [id] }) => { requireAdmin(user); const s = await loadSession(env, id); return saveSession(env, req, user, s.event_id, id, await body(req)); });
+on('POST', '/api/events/:id/sessions', async ({ env, req, user, params: [id] }) => { await requireEventAdmin(env, user, id); return saveSession(env, req, user, id, null, await body(req)); });
+on('PATCH', '/api/sessions/:id', async ({ env, req, user, params: [id] }) => { await requireEventAdminOf(env, user, 'event_sessions', id); const s = await loadSession(env, id); return saveSession(env, req, user, s.event_id, id, await body(req)); });
 on('DELETE', '/api/sessions/:id', async ({ env, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_sessions', id);
   const s = await loadSession(env, id), e = await loadEvent(env, s.event_id);
   if (e.schedule_frozen) throw new HttpError(409, 'The schedule is frozen');
   if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM event_session_attendees WHERE session_id = ?').bind(id).first<any>()).n) throw new HttpError(409, 'People have reserved places. Cancel the session instead, so they are told.');
@@ -140,7 +140,7 @@ on('DELETE', '/api/sessions/:id', async ({ env, user, params: [id] }) => {
 });
 
 on('PATCH', '/api/events/:id/agenda-settings', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   const b = await body(req), e = await loadEvent(env, id);
   const v = {
     schedule_public: 'schedule_public' in b ? (b.schedule_public ? 1 : 0) : e.schedule_public, allow_overlap: 'allow_overlap' in b ? (b.allow_overlap ? 1 : 0) : e.allow_overlap,
@@ -162,7 +162,7 @@ const cleanVenue = (b: any) => {
   return v;
 };
 on('POST', '/api/events/:id/venues', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   await loadEvent(env, id);
   const v = cleanVenue(await body(req)), vid = uid();
   await env.DB.prepare('INSERT INTO event_venues (id,event_id,name,address,capacity,position) VALUES (?,?,?,?,?,?)').bind(vid, id, v.name, v.address, v.capacity, v.position).run();
@@ -170,7 +170,7 @@ on('POST', '/api/events/:id/venues', async ({ env, req, user, params: [id] }) =>
   return json({ ok: true, id: vid });
 });
 on('PATCH', '/api/venues/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_venues', id);
   const old = await env.DB.prepare('SELECT * FROM event_venues WHERE id = ?').bind(id).first<any>();
   if (!old) throw new HttpError(404, 'Room not found');
   const v = cleanVenue({ ...old, ...(await body(req)) });
@@ -180,7 +180,7 @@ on('PATCH', '/api/venues/:id', async ({ env, req, user, params: [id] }) => {
   return json({ ok: true });
 });
 on('DELETE', '/api/venues/:id', async ({ env, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_venues', id);
   const v = await env.DB.prepare('SELECT * FROM event_venues WHERE id = ?').bind(id).first<any>();
   if (!v) throw new HttpError(404, 'Room not found');
   if (await env.DB.prepare("SELECT 1 FROM event_sessions WHERE venue_id = ? AND status != 'cancelled'").bind(id).first()) throw new HttpError(409, 'Sessions use this room. Move them first.');
@@ -201,7 +201,7 @@ const cleanPerson = (b: any) => {
   return p;
 };
 on('POST', '/api/events/:id/people', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   await loadEvent(env, id);
   const p = cleanPerson(await body(req)), pid = uid();
   await env.DB.prepare('INSERT INTO event_people (id,event_id,kind,name,title,company,bio,email,url,photo_file,booth,public,position,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
@@ -210,7 +210,7 @@ on('POST', '/api/events/:id/people', async ({ env, req, user, params: [id] }) =>
   return json({ ok: true, id: pid });
 });
 on('PATCH', '/api/event-people/:id', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_people', id);
   const old = await env.DB.prepare('SELECT * FROM event_people WHERE id = ?').bind(id).first<any>();
   if (!old) throw new HttpError(404, 'Not found');
   const p = cleanPerson({ ...old, ...(await body(req)) });
@@ -220,7 +220,7 @@ on('PATCH', '/api/event-people/:id', async ({ env, req, user, params: [id] }) =>
   return json({ ok: true });
 });
 on('DELETE', '/api/event-people/:id', async ({ env, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_people', id);
   const p = await env.DB.prepare('SELECT * FROM event_people WHERE id = ?').bind(id).first<any>();
   if (!p) throw new HttpError(404, 'Not found');
   await env.DB.prepare('DELETE FROM event_people WHERE id = ?').bind(id).run();
@@ -276,7 +276,7 @@ on('POST', '/api/proposals/:id/score', async ({ env, req, user, params: [id] }) 
   return json({ ok: true });
 });
 on('POST', '/api/proposals/:id/decide', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_proposals', id);
   const p = await env.DB.prepare('SELECT * FROM event_proposals WHERE id = ?').bind(id).first<any>();
   if (!p) throw new HttpError(404, 'Proposal not found');
   const b = await body(req), status = b.status;
@@ -345,7 +345,7 @@ on('GET', '/api/events/:id/messages', async ({ env, user, params: [id] }) => {
   return json({ messages: results });
 });
 on('POST', '/api/events/:id/messages', async ({ env, req, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdmin(env, user, id);
   if (!outboundMail(env)) throw new HttpError(409, 'Outgoing email is switched off, so messages cannot be sent or scheduled yet.');
   const e = await loadEvent(env, id), b = await body(req);
   const audience = str(b.audience, 60), subject = str(b.subject, 200), text = str(b.body, 8000);
@@ -363,7 +363,7 @@ on('POST', '/api/events/:id/messages', async ({ env, req, user, params: [id] }) 
   return json({ ok: true, recipients: to.length, title: e.title });
 });
 on('DELETE', '/api/event-messages/:id', async ({ env, user, params: [id] }) => {
-  requireAdmin(user);
+  await requireEventAdminOf(env, user, 'event_messages', id);
   const res = await env.DB.prepare("UPDATE event_messages SET status = 'cancelled' WHERE id = ? AND status = 'scheduled'").bind(id).run();
   if (!res.meta.changes) throw new HttpError(409, 'Only a scheduled message can be cancelled');
   return json({ ok: true });
@@ -392,8 +392,9 @@ export async function processEventMessages(env: Env) {
 /** Published sessions with their rooms and people, the event's public people, and the signed-in person's places. */
 export async function publicSchedule(env: Env, eventId: string, who: User | null) {
   const e = await loadEvent(env, eventId);
-  if (e.status === 'draft') throw new HttpError(404, 'Event not found');
   const staff = !!who && who.role !== 'applicant';
+  // Staff see a draft's schedule too, so the previews work before registrations open.
+  if (e.status === 'draft' && !staff) throw new HttpError(404, 'Event not found');
   const [sessions, people, venues, mine] = await Promise.all([
     e.schedule_public || staff ? env.DB.prepare(`SELECT s.id, s.title, s.description, s.starts_at, s.ends_at, s.venue_id, s.type, s.track, s.rsvp, s.status, s.capacity,
       (SELECT group_concat(person_id) FROM session_people p WHERE p.session_id = s.id) AS people,
@@ -511,7 +512,7 @@ on('POST', '/api/portal/events/:id/proposals', async ({ env, req, user, params: 
   if ((await env.DB.prepare("SELECT COUNT(*) AS n FROM event_proposals WHERE event_id = ? AND user_id = ? AND status != 'withdrawn'").bind(id, user.id).first<any>()).n >= 10) throw new HttpError(429, 'Up to 10 proposals per person');
   await env.DB.prepare('INSERT INTO event_proposals (id,event_id,user_id,title,abstract,format,track,speaker_name,speaker_email,speaker_bio,company,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(uid(), id, user.id, p.title, p.abstract, p.format, p.track, p.name, p.email, p.bio, p.company, now()).run();
-  await notifyUsers(env, [e.created_by], { kind: 'events', title: `New proposal for ${e.title}`, body: p.title, link: `/events/${id}?tab=proposals` });
+  await notifyUsers(env, await eventTeam(env, e.id), { kind: 'events', title: `New proposal for ${e.title}`, body: p.title, link: `/events/${id}?tab=proposals` });
   await logActivity(env, id, user.id, 'Proposal submitted', p.title);
   return json({ ok: true });
 });

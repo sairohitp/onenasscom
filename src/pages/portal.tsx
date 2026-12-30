@@ -27,6 +27,7 @@ import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } fro
 import { PortalLearning } from '@/components/app/portal-learning';
 import { Noticeboard } from '@/components/app/notices';
 import { PortalDealRoom, PortalDirectoryProfile } from '@/components/app/deal-room';
+import { PortalCredits, PortalResources } from '@/components/app/portal-extras';
 import { NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
 
@@ -60,7 +61,7 @@ function Apply({ programKey, me }: { programKey: string; me: Me | null }) {
       : !me ? <section className="flex max-w-sm flex-col gap-3"><div><h2 className="text-lg font-semibold">Sign in to apply</h2><p className="text-muted-foreground">So you can follow your application after you submit it.</p></div><SignIn next={`/apply/${programKey}`} /></section>
       : me.role !== 'applicant' ? <Alert><AlertTitle>You are signed in as a nasscom team member</AlertTitle><AlertDescription>Open this link in a private window to see the form as an applicant does.</AlertDescription></Alert>
       : <Card><CardContent className="flex flex-col gap-4">
-          <FormFill questions={asQuestions(p.fields)} onSubmit={submit} busy={busy} />
+          <FormFill questions={asQuestions(p.fields)} onSubmit={submit} busy={busy} draftKey={`apply:${programKey}`} />
           <p className="text-xs text-muted-foreground">Signed in as {me.email}. You can apply once.</p>
         </CardContent></Card>}
   </>;
@@ -88,6 +89,8 @@ function MyApplications({ me }: { me: Me }) {
       <MyMentoring />
       <PortalDealRoom />
       <PortalDirectoryProfile />
+      <PortalCredits />
+      <PortalResources />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
       {!apps ? <Skeleton className="h-40 w-full" /> : !apps.length ? (
         <Empty className="border"><EmptyHeader><EmptyTitle>No applications yet</EmptyTitle><EmptyDescription>Use the link a program shared with you, or pick an open call.</EmptyDescription></EmptyHeader>
