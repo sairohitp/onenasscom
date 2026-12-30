@@ -1,4 +1,5 @@
 import { INLINE_SAFE } from './filecheck';
+import { eventGate, levelOf, passwordHash, VISIBILITY } from './privacy';
 import { isAdmin, requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { sendTickets, syncOrder } from './commerce';
@@ -96,7 +97,7 @@ function cleanEvent(b: any, old: any = {}) {
     registration: b.registration === 'external' || b.registration === 'platform' ? b.registration : old.registration || 'platform',
     external_url: httpsUrl(pick('external_url', 500), 'registration link'),
     event_type: ['registration', 'ticketing', 'rsvp'].includes(b.event_type) ? b.event_type : old.event_type || 'registration',
-    visibility: b.visibility === 'private' || b.visibility === 'public' ? b.visibility : old.visibility || 'public',
+    ...(() => { const privacy = (VISIBILITY as readonly string[]).includes(b.visibility) ? b.visibility : levelOf(old); return { privacy, visibility: privacy === 'public' ? 'public' : 'private' }; })(),
     unique_attendee: flag('unique_attendee', 1), unique_buyer: flag('unique_buyer', 0), offline_payment: flag('offline_payment', 0),
     allowed_emails: pick('allowed_emails', 8000).split(/[\s,;]+/).map((x: string) => x.trim().toLowerCase()).filter(Boolean).filter((x: string) => /^@?[^\s@]+(@[^\s@]+)?\.[a-z]{2,}$/i.test(x)).slice(0, 2000).join('\n'),
     offline_instructions: pick('offline_instructions', 2000), attendee_form_id: ('attendee_form_id' in b ? str(b.attendee_form_id, 40) : old.attendee_form_id) || null,
@@ -121,7 +122,7 @@ function cleanEvent(b: any, old: any = {}) {
 }
 const COLS = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'status', 'category', 'subcategory', 'banner_file', 'listed', 'show_address',
   'requires_approval', 'attendee_limit', 'agenda', 'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url',
-  'event_type', 'visibility', 'unique_attendee', 'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description',
+  'event_type', 'visibility', 'privacy', 'unique_attendee', 'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description',
   'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan', 'theme', 'header_file', 'footer_file', 'custom_css', 'show_speakers', 'page_tabs', 'landing_tab', 'tags',
   'chat_on', 'directory_on', 'certificate_on', 'credit_label', 'credit_rule', 'credit_rate', 'signatory'] as const;
 
@@ -173,19 +174,22 @@ on('GET', '/api/events', async ({ env, user }) => {
     EXISTS (SELECT 1 FROM event_admins a WHERE a.event_id = e.id AND a.user_id = ?) AS mine FROM events e ORDER BY e.starts_at IS NULL, e.starts_at DESC`).bind(user.id).all<any>();
   // Tags are the event team's own labels: only admins and the event's own admins see them.
   const all = isAdmin(user);
-  return json({ events: results.map(r => ({ ...r, tags: all || r.mine ? r.tags : '', custom_css: undefined })), payments: paymentsReady(env) });
+  return json({ events: results.map(r => ({ ...r, tags: all || r.mine ? r.tags : '', custom_css: undefined, visibility: levelOf(r), view_password: undefined })), payments: paymentsReady(env) });
 });
 
 on('POST', '/api/events', async ({ env, req, user }) => {
   requireAdmin(user);
-  const e = { ...cleanEvent(await body(req)), status: 'draft' }, id = uid(), t = now();
+  const b = await body(req), e = { ...cleanEvent(b), status: 'draft' }, id = uid(), t = now();
   await checkReady(env, id, e);
+  const given = typeof b.view_password === 'string' ? b.view_password.trim() : '';
+  if (e.privacy === 'password' && (given.length < 6 || given.length > 100)) throw new HttpError(400, 'Set an event password of 6 to 100 characters for the password wall');
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO events (id,${COLS.join(',')},created_by,created_at,updated_at) VALUES (?,${COLS.map(() => '?').join(',')},?,?,?)`)
       .bind(id, ...COLS.map(k => e[k]), user.id, t, t),
     env.DB.prepare('INSERT INTO ticket_types (id,event_id,name,price,capacity,position) VALUES (?,?,?,0,NULL,0)').bind(uid(), id, 'General admission'),
     env.DB.prepare('INSERT INTO event_admins (event_id,user_id,added_by,added_at) VALUES (?,?,?,?)').bind(id, user.id, user.id, t),
   ]);
+  if (e.privacy === 'password') await env.DB.prepare('UPDATE events SET view_password = ? WHERE id = ?').bind(await passwordHash(env, id, given), id).run();
   await audit(env, req, user.id, 'event.create', e.title);
   await logActivity(env, id, user.id, 'Created the event', e.title);
   return json({ id });
@@ -196,14 +200,23 @@ on('GET', '/api/events/:id', async ({ env, user, params: [id] }) => {
   const event = await loadEvent(env, id);
   const { results: regs } = await env.DB.prepare('SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at DESC LIMIT 5000').bind(id).all();
   const manage = await canManageEvent(env, user, id);
-  return json({ event: { ...event, tags: manage ? event.tags : '', mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env), can_manage: manage });
+  return json({ event: { ...event, visibility: levelOf(event), view_password: undefined, has_password: !!event.view_password, tags: manage ? event.tags : '', mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env), can_manage: manage });
 });
 
 on('PATCH', '/api/events/:id', async ({ env, req, user, params: [id] }) => {
   await requireEventAdmin(env, user, id);
-  const old = await loadEvent(env, id), e = cleanEvent(await body(req), old);
+  const b = await body(req), old = await loadEvent(env, id), e = cleanEvent(b, old);
   await checkReady(env, id, e);
-  await env.DB.prepare(`UPDATE events SET ${COLS.map(k => `${k}=?`).join(', ')}, updated_at=? WHERE id=?`).bind(...COLS.map(k => e[k]), now(), id).run();
+  // The shared password of a password-walled event (S:16.4, element 5): stored as a keyed hash, never sent back.
+  let pw = old.view_password as string;
+  if (typeof b.view_password === 'string' && b.view_password !== '') {
+    const given = b.view_password.trim();
+    if (given.length < 6 || given.length > 100) throw new HttpError(400, 'The event password must be 6 to 100 characters');
+    pw = await passwordHash(env, id, given);
+  }
+  if (e.privacy === 'password' && !pw) throw new HttpError(400, 'Set the event password before choosing the password wall');
+  await env.DB.prepare(`UPDATE events SET ${COLS.map(k => `${k}=?`).join(', ')}, view_password=?, updated_at=? WHERE id=?`).bind(...COLS.map(k => e[k]), pw, now(), id).run();
+  if (pw !== old.view_password) await logActivity(env, id, user.id, 'Changed the event password', 'Visitors who gave the old password must give the new one');
   if (e.status !== old.status) await audit(env, req, user.id, `event.${e.status}`, e.title);
   const changed = COLS.filter(k => String(e[k] ?? '') !== String(old[k] ?? ''));
   if (changed.length) await logActivity(env, id, user.id, e.status !== old.status ? `Status set to ${e.status}` : 'Changed the details', changed.join(', ').replace(/_/g, ' '));
@@ -293,14 +306,19 @@ on('PATCH', '/api/registrations/:id', async ({ env, req, user, params: [id] }) =
 
 // ---------------------------------------------------------------------------------------------- public and attendees
 
-export async function publicEvent(env: Env, id: string, who: { id: string; email: string; role: string } | null = null, ref = '') {
+export async function publicEvent(env: Env, id: string, who: { id: string; email: string; role: string } | null = null, ref = '', req: Request | null = null) {
   const e = await loadEvent(env, id);
   if (e.status === 'draft') throw new HttpError(404, 'Event not found');
   const external = e.registration === 'external';
   const staff = !!who && who.role !== 'applicant';
-  const invite = who && e.visibility === 'private' ? await env.DB.prepare('SELECT status FROM event_invites WHERE event_id = ? AND email = ?').bind(id, who.email).first<any>() : null;
-  // Private events: registration only for invited addresses (and staff); everyone else may ask for access.
-  const access = e.visibility !== 'private' || staff ? 'open' : invite?.status === 'invited' ? 'invited' : invite?.status === 'requested' ? 'requested' : invite?.status === 'declined' ? 'declined' : 'request';
+  const gate = await eventGate(env, e, who, req);
+  // A private or password-walled event shows only its name and the way in until the visitor is admitted (S:16.4.2).
+  if (!gate.read) return json({ id: e.id, title: e.title, locked: true, need: gate.need, visibility: levelOf(e), signed_in: !!who,
+    access: who ? ((await env.DB.prepare('SELECT status FROM event_invites WHERE event_id = ? AND email = ?').bind(id, who.email.toLowerCase()).first<any>())?.status === 'requested' ? 'requested' : 'request') : 'request' });
+  const invite = who && levelOf(e) !== 'public' ? await env.DB.prepare('SELECT status FROM event_invites WHERE event_id = ? AND email = ?').bind(id, who.email.toLowerCase()).first<any>() : null;
+  // Invite-only levels: registration only for invited addresses (and staff); everyone else may ask for access.
+  const access = gate.build ? (invite?.status === 'invited' ? 'invited' : 'open') : gate.need === 'signin' && levelOf(e) === 'password' ? 'signin'
+    : invite?.status === 'requested' ? 'requested' : invite?.status === 'declined' ? 'declined' : 'request';
   const all = external ? [] : await ticketsWithAvailability(env, id);
   const tickets = all.filter(t => t.active).map(t => ({ id: t.id, name: t.name, price: t.price, left: t.left, kind: t.kind, category: t.category, description: t.description, state: saleState(t, e), sale_starts: t.sale_starts, sale_ends: t.sale_ends }));
   const form = e.attendee_form_id ? await env.DB.prepare('SELECT questions FROM forms WHERE id = ?').bind(e.attendee_form_id).first<any>() : null;
@@ -324,7 +342,7 @@ export async function publicEvent(env: Env, id: string, who: { id: string; email
     mode: e.mode, description: e.description, category: e.category, subcategory: e.subcategory, banner_url: e.banner_file ? `/api/public/event/${e.id}/banner` : '', agenda: e.agenda, speakers: e.speakers, details: e.details,
     organiser: e.organiser_name || e.organiser_email || e.organiser_phone ? { name: e.organiser_name, email: e.organiser_email, phone: e.organiser_phone } : null,
     open: e.status === 'published', registration: e.registration, external_url: external ? e.external_url : '', approval: !!e.requires_approval, tickets, payments: paymentsReady(env),
-    event_type: e.event_type, visibility: e.visibility, access, offline_payment: !!e.offline_payment, offline_instructions: e.offline_payment ? e.offline_instructions : '',
+    event_type: e.event_type, visibility: levelOf(e), access, offline_payment: !!e.offline_payment, offline_instructions: e.offline_payment ? e.offline_instructions : '',
     questions: form ? JSON.parse(form.questions || '[]') : [], max_per_order: e.event_type === 'rsvp' ? 1 : e.max_per_order, has_codes: codes,
     videos: e.videos ? e.videos.split('\n') : [], seo: { title: e.seo_title, description: e.seo_description, keywords: e.seo_keywords },
     sold_out: !external && e.status === 'published' && tickets.length > 0 && tickets.every(t => t.state === 'sold_out' || t.state === 'closed'),
@@ -348,7 +366,7 @@ export async function publicBanner(env: Env, id: string, kind: 'banner' | 'heade
 export async function publicEvents(env: Env) {
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const { results } = await env.DB.prepare(`SELECT id, title, starts_at, timezone, mode, category, CASE WHEN banner_file IS NULL THEN '' ELSE '/api/public/event/' || id || '/banner' END AS banner_url, CASE WHEN show_address = 1 THEN venue ELSE '' END AS venue FROM events
-    WHERE status = 'published' AND listed = 1 AND (starts_at IS NULL OR substr(starts_at, 1, 10) >= ?) ORDER BY starts_at IS NULL, starts_at LIMIT 24`).bind(today).all();
+    WHERE status = 'published' AND listed = 1 AND privacy IN ('public','public_invite') AND (starts_at IS NULL OR substr(starts_at, 1, 10) >= ?) ORDER BY starts_at IS NULL, starts_at LIMIT 24`).bind(today).all();
   return results;
 }
 

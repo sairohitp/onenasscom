@@ -1,4 +1,5 @@
 import { requireAdmin, requireStaff, User } from './access';
+import { levelOf, requireBuild } from './privacy';
 import { fireWebhooks } from './webhooks';
 import { notifyUsers } from './comms';
 import { GSTIN, HOLD_MS, TAKEN, code, eventTeam, loadEvent, logActivity, nowIn, paymentsReady, razorpay, saleState, requireEventAdmin, requireEventAdminOf, ticketsWithAvailability } from './events';
@@ -110,10 +111,8 @@ on('POST', '/api/portal/events/:id/order', async ({ env, req, user, params: [id]
   if (e.status !== 'published') throw new HttpError(403, 'Registrations for this event are closed');
   if (e.registration === 'external') throw new HttpError(409, "This event takes registrations on the organiser's own site");
   const staff = user.role !== 'applicant';
-  if (e.visibility === 'private' && !staff) {
-    const inv = await env.DB.prepare("SELECT status FROM event_invites WHERE event_id = ? AND email = ?").bind(id, user.email).first<any>();
-    if (inv?.status !== 'invited') throw new HttpError(403, 'This event is by invitation. Ask the organisers for access.');
-  }
+  // Registering builds a schedule: the event's privacy level decides who may (S:16.4, S:16.4.3).
+  if (!staff) await requireBuild(env, e, user, req);
   const b = await body(req);
   const p = await priceOrder(env, e, b);
   const buyer = { name: str(b.buyer?.name, 120) || user.name, email: user.email.toLowerCase(), phone: str(b.buyer?.phone, 30), organization: str(b.buyer?.organization, 200) };
@@ -527,7 +526,7 @@ const isAdminRole = (u: User) => u.role === 'owner' || u.role === 'admin';
 
 on('POST', '/api/portal/events/:id/access', async ({ env, user, params: [id], req }) => {
   const e = await loadEvent(env, id);
-  if (e.visibility !== 'private' || e.status === 'draft') throw new HttpError(409, 'This event is open to everyone');
+  if (!['public_invite', 'private'].includes(levelOf(e)) || e.status === 'draft') throw new HttpError(409, levelOf(e) === 'password' ? 'This event opens with its password' : 'This event is open to everyone');
   const cur = await env.DB.prepare('SELECT status FROM event_invites WHERE event_id = ? AND email = ?').bind(id, user.email).first<any>();
   if (cur) return json({ ok: true, status: cur.status });
   await env.DB.prepare("INSERT INTO event_invites (event_id,email,name,source,status,note,user_id,at) VALUES (?,?,?,'request','requested',?,?,?)")

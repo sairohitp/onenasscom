@@ -595,7 +595,8 @@ export function EventAccess({ event, admin }: { event: { id: string; visibility?
   const remove = (email: string) => del(`/api/events/${event.id}/invites?email=${encodeURIComponent(email)}`).then(load).catch(fail);
   return (
     <div className="flex flex-col gap-3">
-      {event.visibility !== 'private' && <Alert><ShieldCheck /><AlertTitle>This event is public</AlertTitle><AlertDescription>Anyone with the link can register. Make it private under Details to admit invited people only.</AlertDescription></Alert>}
+      {(event.visibility === 'public' || event.visibility === 'password' || !event.visibility) && <Alert><ShieldCheck /><AlertTitle>{event.visibility === 'password' ? 'This event opens with its password' : 'This event is public'}</AlertTitle>
+        <AlertDescription>{event.visibility === 'password' ? 'Anyone with the event password can register. Invited people also get in without it.' : 'Anyone with the link can register.'} Choose an invite-only level under Details to admit invited people only.</AlertDescription></Alert>}
       {!list.length ? <Nothing icon={ShieldCheck} title="No invitations" text="Invite people by email. Visitors who are not invited can ask for access." /> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Person</TableHead><TableHead>Status</TableHead><TableHead className="hidden md:table-cell">Note</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>

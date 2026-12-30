@@ -1,4 +1,5 @@
 import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
+import { requireRead, unlockEvent } from './privacy';
 import './programs';
 import './directory';
 import './intel';
@@ -94,17 +95,26 @@ async function api(env: Env, req: Request, path: string) {
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.
-  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner|\/header|\/footer|\/schedule|\/ical|\/person\/[0-9a-f-]{36})?$/);
+  const form = path.match(/^\/api\/public\/form\/([0-9a-f-]{36})(\/submit)?$/), event = path.match(/^\/api\/public\/event\/([0-9a-f-]{36})(\/banner|\/header|\/footer|\/schedule|\/ical|\/unlock|\/person\/[0-9a-f-]{36})?$/);
   if (form || event) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
     if (event && req.method === 'GET') {
       const part = event[2] ?? '';
       if (part === '/banner' || part === '/header' || part === '/footer') return publicBanner(env, event[1], part.slice(1) as 'banner' | 'header' | 'footer');
+      // The schedule, its calendar feed and speaker photos follow the event's privacy level (S:16.4.2).
+      if (part === '/schedule' || part === '/ical' || part.startsWith('/person/')) {
+        const ev = await env.DB.prepare('SELECT id, visibility, privacy, view_password FROM events WHERE id = ?').bind(event[1]).first<any>();
+        if (ev) await requireRead(env, ev, part === '/ical' ? null : await currentUser(env, req), req);
+      }
       if (part === '/schedule') return publicSchedule(env, event[1], await currentUser(env, req));
       if (part === '/ical') return publicIcal(env, event[1]);
       if (part.startsWith('/person/')) return publicPersonPhoto(env, event[1], part.slice(8));
-      return publicEvent(env, event[1], await currentUser(env, req), new URL(req.url).searchParams.get('ref') ?? '');
+      return publicEvent(env, event[1], await currentUser(env, req), new URL(req.url).searchParams.get('ref') ?? '', req);
+    }
+    if (event && event[2] === '/unlock' && req.method === 'POST') {
+      if (!sameOrigin(req)) throw new HttpError(403, 'Request blocked. Reload the page and try again.');
+      return unlockEvent(env, req, event[1]);
     }
     const who = await currentUser(env, req);
     if (form && !form[2] && req.method === 'GET') {

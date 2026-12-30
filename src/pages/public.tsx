@@ -30,7 +30,7 @@ import { loadPublicHome, PublicFrame, showSection, type PublicHome } from '@/com
 import { PublicSchedule } from '@/components/app/event-schedule';
 import { AttendeeDirectory, EventChat, JoinPrompt, ParticipantActions, ShareMenu, useParticipant } from '@/components/app/event-community';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AccessGate, EventActions, EventCheckout, MyEventOrders, type CheckoutEvent } from '@/components/app/event-checkout';
+import { AccessGate, EventLocked, EventActions, EventCheckout, MyEventOrders, type CheckoutEvent } from '@/components/app/event-checkout';
 
 type Props = { page: 'home' | 'catalog' | 'form' | 'event' | 'support' | 'calendar'; me: Me | null; id?: string; catalogKey?: string };
 
@@ -319,7 +319,9 @@ type PublicEventData = CheckoutEvent & { starts_at: string | null; ends_at: stri
   banner_url: string; agenda: string; speakers: string; details: string; organiser: { name: string; email: string; phone: string } | null; registration: string; external_url: string;
   visibility: string; videos: string[]; seo: { title: string; description: string; keywords: string };
   theme: 'default' | 'minimal' | 'split'; header_url: string; footer_url: string; custom_css: string; speakers_on: boolean; tabs: string[]; landing_tab: string;
-  pages: { key: string; title: string; body: string }[]; chat_on: boolean; directory_on: boolean; credit_label: string; team: boolean };
+  pages: { key: string; title: string; body: string }[]; chat_on: boolean; directory_on: boolean; credit_label: string; team: boolean;
+  /** Set when the event's privacy level keeps this visitor out; then only id, title, need and access are present. */
+  locked?: boolean; need?: 'signin' | 'invite' | 'password' };
 const TAB_LABEL: Record<string, string> = { about: 'About', schedule: 'Schedule', speakers: 'Speakers', sponsors: 'Sponsors', people: 'People', chat: 'Chat' };
 /** Event times are wall-clock times in the event's own zone; this names the zone (IST, GMT+4 and so on). */
 const zoneName = (tz: string, iso: string | null) => { try { return new Intl.DateTimeFormat('en-IN', { timeZone: tz, timeZoneName: 'short' }).formatToParts(iso ? new Date(iso) : new Date()).find(p => p.type === 'timeZoneName')?.value ?? tz; } catch { return tz; } };
@@ -342,6 +344,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   const [participant, reloadParticipant] = useParticipant(id, me, version);
   useEffect(() => {
     if (!e) return;
+    if (e.locked) { document.title = `${e.title} - onenasscom`; return; }
     document.title = `${e.seo.title || e.title} - onenasscom`;
     let m = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (!m) { m = document.createElement('meta'); m.name = 'description'; document.head.append(m); }
@@ -355,6 +358,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
   let body;
   if (error) body = <Unavailable title="Event not available" text={error} />;
   else if (!e) body = <Loading />;
+  else if (e.locked) body = <EventLocked e={e} me={me} onChanged={() => { load(); reloadParticipant(); }} />;
   else {
     const attending = !!participant?.attending;
     const pageOf = new Map(e.pages.map(p => [p.key, p]));

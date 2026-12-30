@@ -15,8 +15,8 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 75 | 569 |
-| partial | 39 | 433 |
+| have | 76 | 578 |
+| partial | 38 | 424 |
 | build | 0 | 0 |
 | na | 4 | 52 |
 
@@ -332,11 +332,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:5.4.2, E:6.6.1, E:6.6.3, E:6.6.4, S:16.8.1, S:16.8.2, S:16.8.3, S:16.8.4, S:16.8.5, S:16.9.1, S:16.7.1, S:16.7.2, S:16.7.3, S:16.7.4
 
-### Private events, invitations and access requests (partial)
+### Private events, invitations and access requests (have)
 
 **Intent.** Invite-only events stay invite-only and visitors can still ask to join.
 
-**How it works in onenasscom.** Four visibility levels; private events hide registration and offer Request access; requests land in Pending requests; invitations sent from the dashboard or a CSV issue guest tickets; a signed-in person who has not joined is asked to join.
+**How it works in onenasscom.** Four privacy levels as Sched names them: public with open sign-up, public with invite-only login, private with invite-only login, and private behind one event password (stored as a keyed hash; changing it locks out earlier visitors, ticket holders stay in). Private and password events show only their name until the visitor is admitted, and their schedule, calendar feed, speaker photos and widget stay closed; invite-only levels hide registration and offer Request access; requests land in Pending requests; invitations go from the dashboard (email follows the outgoing-mail switch) and an uploaded list issues guest tickets; a signed-in person who has not joined is asked to join.
 
 **Sources.** E:5.4.4, E:5.4.5, E:7.2.6, E:10.4.1, E:10.4.2, E:10.4.3, S:17.15.1, S:16.4.1, S:16.4.2
 

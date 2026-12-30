@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flag, MapPin, MessageSquare, Minus, Plus, Ticket } from 'lucide-react';
+import { Flag, Lock, MapPin, MessageSquare, Minus, Plus, Ticket } from 'lucide-react';
 import { api, ApiError, post } from '@/lib/api';
 import { fail, ok, type Me } from '@/lib/app';
 import { money, plural } from '@/lib/format';
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -79,6 +79,9 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
   const key = useDebounced(JSON.stringify([lines, applied]), 300);
   useEffect(() => {
     if (!count) { setQuote(null); return; }
+    // Signed out: the price comes from the listed prices (codes apply after sign-in), so the page never calls a signed-in route.
+    if (!me) { const subtotal = lines.reduce((a, l) => a + (l.amount != null ? Math.round(l.amount * 100) : e.tickets.find(t => t.id === l.ticket_type_id)?.price ?? 0) * l.qty, 0);
+      setQuote({ subtotal, discount: 0, total: subtotal, discount_label: '' }); return; }
     post(`/api/portal/events/${e.id}/quote`, { lines, code: applied }).then(setQuote).catch(err => { setQuote(null); if (applied) { setApplied(''); fail(err); } });
   }, [key]);
   useEffect(() => { // one attendee block per ticket; the first is the buyer unless changed
@@ -246,11 +249,41 @@ function CancelRequest({ o, onClose }: { o: MyOrder; onClose: () => void }) {
   );
 }
 
+/** Private and password-walled events (S:16.4): until the visitor is admitted the page shows only the name and the way in. */
+export function EventLocked({ e, me, onChanged }: { e: { id: string; title: string; need?: string; access: string }; me: Me | null; onChanged: () => void }) {
+  const [pw, setPw] = useState(''), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
+  const unlock = (x: React.FormEvent) => {
+    x.preventDefault(); setBusy(true); setBad('');
+    post(`/api/public/event/${e.id}/unlock`, { password: pw }).then(() => { ok('Welcome'); onChanged(); }).catch(err => setBad(err.message)).finally(() => setBusy(false));
+  };
+  return (
+    <div className="mx-auto flex w-full max-w-md flex-col gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{e.title}</h1>
+      {e.need === 'password' ? (
+        <Card><form onSubmit={unlock}>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Lock className="size-4" /> This event is private</CardTitle>
+            <CardDescription>Enter the password the organisers shared with you to see the event and build your schedule.</CardDescription></CardHeader>
+          <CardContent className="pt-4"><Field data-invalid={!!bad || undefined}><FieldLabel htmlFor="ev-pw">Event password</FieldLabel>
+            <Input id="ev-pw" type="password" autoComplete="off" autoFocus maxLength={100} value={pw} aria-invalid={!!bad || undefined} onChange={x => { setPw(x.target.value); setBad(''); }} />
+            {bad && <FieldError>{bad}</FieldError>}</Field></CardContent>
+          <CardFooter className="pt-4"><Button type="submit" disabled={!pw || busy}>Open the event</Button></CardFooter>
+        </form></Card>
+      ) : e.need === 'signin' ? (
+        <Card><CardHeader><CardTitle className="flex items-center gap-2"><Lock className="size-4" /> This event is private</CardTitle>
+          <CardDescription>Invited guests sign in to see the event. Use the address the invitation went to.</CardDescription></CardHeader>
+          <CardFooter><Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in</a></Button></CardFooter></Card>
+      ) : <AccessGate e={e as CheckoutEvent} me={me} onChanged={onChanged} />}
+    </div>
+  );
+}
+
 /** Invitation-only events: what a visitor who was not invited sees. */
 export function AccessGate({ e, me, onChanged }: { e: CheckoutEvent; me: Me | null; onChanged: () => void }) {
   const [note, setNote] = useState('');
   const ask = () => post(`/api/portal/events/${e.id}/access`, { note }).then(() => { ok('Request sent to the organisers'); onChanged(); }).catch(fail);
   if (e.access === 'requested') return <Alert><AlertTitle>Access requested</AlertTitle><AlertDescription>The organisers will let you know. You can register here once they approve.</AlertDescription></Alert>;
+  if (e.access === 'signin') return <Card><CardHeader><CardTitle>Sign in to register</CardTitle><CardDescription>You have the password. Sign in so your tickets and schedule are kept with your account.</CardDescription></CardHeader>
+    <CardFooter><Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in</a></Button></CardFooter></Card>;
   if (e.access === 'declined') return <Alert><AlertTitle>This event is by invitation</AlertTitle><AlertDescription>The organisers could not offer you a place this time.</AlertDescription></Alert>;
   return (
     <Card><CardHeader><CardTitle>This event is by invitation</CardTitle><CardDescription>{me ? `You are signed in as ${me.email}. If you were invited at another address, sign in with that one.` : 'If you were invited, sign in with the address the invitation went to.'}</CardDescription></CardHeader>

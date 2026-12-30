@@ -121,11 +121,13 @@ const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&am
 /** The embeddable registration widget, served at /w/:id for other sites to show in an iframe. */
 export async function eventWidget(env: Env, req: Request, id: string) {
   const u = new URL(req.url);
-  const e = await env.DB.prepare("SELECT id, title, starts_at, timezone, venue, show_address, mode, status, visibility FROM events WHERE id = ? AND status != 'draft'").bind(id).first<any>();
+  const e = await env.DB.prepare("SELECT id, title, starts_at, timezone, venue, show_address, mode, status, visibility, privacy FROM events WHERE id = ? AND status != 'draft'").bind(id).first<any>();
   const ref = u.searchParams.get('ref') || '';
   const link = `${env.APP_ORIGIN}/e/${id}?utm_source=widget&utm_medium=embed${CODE_RE.test(ref) ? `&ref=${encodeURIComponent(ref)}` : ''}`;
   let inner: string;
   if (!e) inner = '<p>This event is not available.</p>';
+  // Private and password-walled events name nothing in a widget other sites can show (S:16.4).
+  else if (e.privacy === 'private' || e.privacy === 'password') inner = `<p class="t">${esc(e.title)}</p><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${e.privacy === 'password' ? 'Open with the event password' : 'Sign in to view'}</a>`;
   else {
     const prices = (await env.DB.prepare("SELECT MIN(price) AS lo, MAX(price) AS hi FROM ticket_types WHERE event_id = ? AND active = 1 AND kind = 'standard'").bind(id).first<any>()) ?? {};
     const when = e.starts_at ? new Date(e.starts_at + ':00Z').toLocaleString('en-IN', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Date to be announced';

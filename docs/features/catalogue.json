@@ -2169,8 +2169,8 @@
   "module": "Events",
   "title": "Private events, invitations and access requests",
   "intent": "Invite-only events stay invite-only and visitors can still ask to join.",
-  "how": "Four visibility levels; private events hide registration and offer Request access; requests land in Pending requests; invitations sent from the dashboard or a CSV issue guest tickets; a signed-in person who has not joined is asked to join.",
-  "status": "partial",
+  "how": "Four privacy levels as Sched names them: public with open sign-up, public with invite-only login, private with invite-only login, and private behind one event password (stored as a keyed hash; changing it locks out earlier visitors, ticket holders stay in). Private and password events show only their name until the visitor is admitted, and their schedule, calendar feed, speaker photos and widget stay closed; invite-only levels hide registration and offer Request access; requests land in Pending requests; invitations go from the dashboard (email follows the outgoing-mail switch) and an uploaded list issues guest tickets; a signed-in person who has not joined is asked to join.",
+  "status": "have",
   "requirements": [
    {
     "id": "E:5.4.4",

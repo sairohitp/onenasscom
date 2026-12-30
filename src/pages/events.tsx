@@ -41,7 +41,7 @@ type Ev = {
   id: string; title: string; program_id: string | null; starts_at: string | null; ends_at: string | null; venue: string; mode: string; description: string; status: string; registered: number; checked_in: number;
   category: string; subcategory: string; banner_file: string | null; listed: number; attendee_limit: number | null; show_address: number; agenda: string; speakers: string; details: string;
   organiser_name: string; organiser_email: string; organiser_phone: string; timezone: string; registration: string; external_url: string; requires_approval: number; awaiting?: number;
-  event_type: string; visibility: string; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
+  event_type: string; visibility: string; view_password?: string; has_password?: boolean; unique_attendee: number; unique_buyer: number; allowed_emails: string; offline_payment: number; offline_instructions: string; attendee_form_id: string | null;
   seo_title: string; seo_description: string; seo_keywords: string; videos: string; max_per_order: number; gst_number: string; pan: string; visits: number;
   mail?: boolean; schedule_public: number; allow_overlap: number; schedule_frozen: number; cfp_open: number; cfp_deadline: string | null; cfp_guidelines: string; feedback_open: number; badge_layout: string;
   theme: string; header_file: string | null; footer_file: string | null; custom_css: string; show_speakers: number; page_tabs: string; landing_tab: string; chat_on: number; directory_on: number;
@@ -50,9 +50,16 @@ type Ev = {
 export const EVENT_CATEGORIES = ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'];
 // Browsers list India under its legacy name (Asia/Calcutta); the app stores the current one, Asia/Kolkata.
 export const ZONES: string[] = (() => { try { return ['Asia/Kolkata', ...(Intl as any).supportedValuesOf('timeZone').filter((z: string) => z !== 'Asia/Calcutta' && z !== 'Asia/Kolkata')]; } catch { return ['Asia/Kolkata', 'UTC', 'Asia/Singapore', 'Asia/Dubai', 'Europe/London', 'America/New_York']; } })();
+/** Event privacy, Sched S:16.4 (FIG. 147): four levels. */
+const PRIVACY: [string, string, string][] = [
+  ['public', 'Public event with open sign-up', 'Anyone can read the event, register and build a schedule.'],
+  ['public_invite', 'Public event with invite-only login', 'Anyone can read the event. Only invited people register and build a schedule.'],
+  ['private', 'Private event with invite-only login', 'Invited people sign in to read the event and build a schedule.'],
+  ['password', 'Private event with password wall', 'Attendees give the event password to read the event and build a schedule.'],
+];
 const EDITABLE = ['title', 'program_id', 'starts_at', 'ends_at', 'venue', 'mode', 'description', 'category', 'subcategory', 'banner_file', 'listed', 'attendee_limit', 'show_address', 'agenda',
   'speakers', 'details', 'organiser_name', 'organiser_email', 'organiser_phone', 'timezone', 'registration', 'external_url', 'requires_approval', 'event_type', 'visibility', 'unique_attendee',
-  'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description', 'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan'] as const;
+  'unique_buyer', 'allowed_emails', 'offline_payment', 'offline_instructions', 'attendee_form_id', 'seo_title', 'seo_description', 'seo_keywords', 'videos', 'max_per_order', 'gst_number', 'pan', 'view_password'] as const;
 const editable = (v: Partial<Ev>) => Object.fromEntries(EDITABLE.map(k => [k, v[k] ?? (k === 'attendee_limit' ? null : k === 'program_id' ? '' : (v as any)[k])]));
 type TicketType = { id: string; name: string; price: number; capacity: number | null; active: number; taken: number; left: number | null; kind: string; category: string; description: string;
   sale_starts: string | null; sale_ends: string | null; paused: number };
@@ -266,11 +273,20 @@ function RulesFields({ v, set, disabled }: { v: Partial<Ev>; set: (p: Partial<Ev
         <Field><FieldLabel htmlFor="ev-type">Event type</FieldLabel>
           <Select value={v.event_type || 'registration'} disabled={disabled} onValueChange={event_type => set({ event_type })}><SelectTrigger id="ev-type" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="registration">Registration (free tickets)</SelectItem><SelectItem value="ticketing">Ticketing (paid tickets)</SelectItem><SelectItem value="rsvp">RSVP (one place each)</SelectItem></SelectContent></Select></Field>
-        <Field><FieldLabel htmlFor="ev-vis">Who can register</FieldLabel>
-          <Select value={v.visibility || 'public'} disabled={disabled} onValueChange={visibility => set({ visibility })}><SelectTrigger id="ev-vis" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="public">Anyone with the link</SelectItem><SelectItem value="private">Invited people only</SelectItem></SelectContent></Select>
-          <FieldDescription>Invitations and access requests are under Access.</FieldDescription></Field>
       </div>
+      <FieldSet><FieldLegend variant="label">Event privacy</FieldLegend>
+        <FieldDescription>Who can read the event and who can build a schedule. Invitations and access requests are under Access.</FieldDescription>
+        <RadioGroup value={v.visibility || 'public'} disabled={disabled} onValueChange={visibility => set({ visibility })}>
+          {PRIVACY.map(([value, label, text]) => (
+            <FieldLabel key={value} htmlFor={`ev-vis-${value}`}><Field orientation="horizontal"><RadioGroupItem id={`ev-vis-${value}`} value={value} />
+              <FieldContent><span>{label}</span><FieldDescription>{text}</FieldDescription></FieldContent></Field></FieldLabel>
+          ))}
+        </RadioGroup>
+        {v.visibility === 'password' && <Field><FieldLabel htmlFor="ev-pw">Event password</FieldLabel>
+          <Input id="ev-pw" type="password" autoComplete="new-password" minLength={6} maxLength={100} disabled={disabled} placeholder={v.has_password ? 'Set. Type a new one to change it.' : 'At least 6 characters'}
+            value={v.view_password ?? ''} onChange={x => set({ view_password: x.target.value })} />
+          <FieldDescription>One password for everyone. Changing it asks everyone who opened the event to enter the new one.</FieldDescription></Field>}
+      </FieldSet>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field><FieldLabel htmlFor="ev-mpo">Tickets per order</FieldLabel><Input id="ev-mpo" type="number" min={1} max={50} disabled={disabled || v.event_type === 'rsvp'} value={v.event_type === 'rsvp' ? 1 : v.max_per_order ?? 10}
           onChange={e => set({ max_per_order: Number(e.target.value) })} /></Field>

@@ -1,4 +1,5 @@
 import { INLINE_SAFE } from './filecheck';
+import { requireRead } from './privacy';
 import { requireAdmin, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
 import { eventTeam, loadEvent, logActivity, nowIn, requireEventAdmin, requireEventAdminOf } from './events';
@@ -582,6 +583,7 @@ on('POST', '/api/portal/sessions/:id/feedback', async ({ env, req, user, params:
 
 on('POST', '/api/portal/events/:id/proposals', async ({ env, req, user, params: [id] }) => {
   const e = await loadEvent(env, id), b = await body(req);
+  await requireRead(env, e, user, req);
   if (!e.cfp_open || (e.cfp_deadline && e.cfp_deadline < nowIn(e.timezone).slice(0, 10))) throw new HttpError(409, 'The call for proposals is closed');
   const p = { title: str(b.title, 200), abstract: str(b.abstract, 6000), format: str(b.format, 60), track: str(b.track, 60), name: str(b.speaker_name, 120) || user.name,
     email: (str(b.speaker_email, 200) || user.email).toLowerCase(), bio: str(b.speaker_bio, 3000), company: str(b.company, 200) };
