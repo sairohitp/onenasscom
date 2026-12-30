@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BadgeCheck, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
+import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
 import { initials, ROLE_LABEL } from '@/lib/format';
@@ -58,6 +58,7 @@ export function navGroups(admin: boolean): NavGroup[] {
       { label: 'Events', to: '/events', icon: CalendarDays },
       { label: 'Learning', to: '/learning', icon: GraduationCap },
       { label: 'Funding', to: '/funding', icon: HandCoins },
+      { label: 'Deal room', to: '/deals', icon: BriefcaseBusiness },
     ] },
     { label: 'Directory', items: [
       { label: 'Organizations', to: '/organizations', icon: Building2 },
@@ -76,12 +77,16 @@ export function navGroups(admin: boolean): NavGroup[] {
       { label: 'Mail templates', to: '/mail-templates', icon: LayoutTemplate },
     ] },
     { label: 'Tools', items: [
+      { label: 'Assistant', to: '/assistant', icon: BotMessageSquare },
+      { label: 'Insights Studio', to: '/insights', icon: ChartColumn },
       { label: 'Noticeboard', to: '/noticeboard', icon: Pin },
       { label: 'Grievances', to: '/grievances', icon: MessageSquareWarning },
     ] },
     { label: 'Public', items: [
       { label: 'Grants', to: '/grants', icon: BookOpen },
       { label: 'Use cases', to: '/usecases', icon: Target },
+      { label: 'Mentor directory', to: '/explore/mentors', icon: Handshake, external: true },
+      { label: 'Startup directory', to: '/explore/startups', icon: Rocket, external: true },
     ] },
   ];
   if (admin) groups.push({ label: 'Manage', items: [

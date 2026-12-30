@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConnectDialog, DocChecklist, FundingRequests, Milestones, Tickets } from '@/components/app/startups';
 import { PortalLearning } from '@/components/app/portal-learning';
 import { Noticeboard } from '@/components/app/notices';
+import { PortalDealRoom, PortalDirectoryProfile } from '@/components/app/deal-room';
 import { NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 import { MEET_STATUS, MeetingDialog, REL_STATUS, Stars, WallDialog, type MentoringMeeting, type Relationship } from '@/pages/mentoring';
 
@@ -85,6 +86,8 @@ function MyApplications({ me }: { me: Me }) {
       <MyOrders />
       <MyStartups />
       <MyMentoring />
+      <PortalDealRoom />
+      <PortalDirectoryProfile />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
       {!apps ? <Skeleton className="h-40 w-full" /> : !apps.length ? (
         <Empty className="border"><EmptyHeader><EmptyTitle>No applications yet</EmptyTitle><EmptyDescription>Use the link a program shared with you, or pick an open call.</EmptyDescription></EmptyHeader>

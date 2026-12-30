@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, ExternalLink, Merge, MoreHorizontal, Plus, Trash2, UserRound } from 'lucide-react';
-import { del, post } from '@/lib/api';
+import { api, del, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, recordPath, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
 import { date, host, initials, num, PARTNER_STATUS, RELATION } from '@/lib/format';
@@ -149,6 +149,7 @@ export default function Organization({ id }: { id: string }) {
                   <Prop label="Investors" value={d.startup.investors} onSave={setStartup('investors')} long />
                   <Prop label="Technology" long><MultiChoice id="p-tech" value={d.startup.technology || []} choices={TECH} onChange={setStartup('technology')} /></Prop>
                   <Field orientation="horizontal" className="sm:col-span-2"><Switch id="p-dpiit" checked={!!d.startup.dpiit} onCheckedChange={setStartup('dpiit')} /><FieldLabel htmlFor="p-dpiit" className="font-normal">DPIIT recognised</FieldLabel></Field>
+                  <PublicListing orgId={id} name={o.name} />
                 </FieldGroup>
               </CardContent>}
             </Card>
@@ -332,5 +333,29 @@ export function MergeDialog({ into, name, onClose, onDone, target = 'organizatio
         <DirectoryPicker id="merge-from" target={target} value={from} refs={refs} multiple onChange={ids => setFrom(ids.filter(x => x !== into))} />
       </Field>
     </ResponsiveDialog>
+  );
+}
+
+/** The startup's place in the public startup directory. Staff record the startup's agreement before listing it. */
+function PublicListing({ orgId, name }: { orgId: string; name: string }) {
+  const [d, setD] = useState<{ startup: boolean; listed?: boolean; listed_at?: number | null; listed_by_name?: string | null; by_founder?: boolean; on?: boolean } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const load = () => api<NonNullable<typeof d>>(`/api/organizations/${orgId}/public-listing`).then(setD).catch(() => setD(null));
+  useEffect(() => { load(); }, [orgId]);
+  if (!d?.startup) return null;
+  const set = async (listed: boolean) => {
+    try { await put(`/api/organizations/${orgId}/public-listing`, { listed, consent: listed ? agreed : undefined }); ok(listed ? 'Listed in the public startup directory' : 'Removed from the public startup directory'); setAsking(false); setAgreed(false); load(); } catch (e) { fail(e); }
+  };
+  return (
+    <Field orientation="horizontal" className="sm:col-span-2">
+      <Switch id="p-public" checked={!!d.listed} onCheckedChange={v => v ? setAsking(true) : set(false)} />
+      <div><FieldLabel htmlFor="p-public" className="font-normal">In the public startup directory</FieldLabel>
+        <FieldDescription>{d.listed ? `Listed ${d.listed_at ? date(new Date(d.listed_at).toISOString()) : ''} by ${d.by_founder ? 'the founder' : d.listed_by_name ?? 'staff'}.` : 'Not listed.'}{!d.on && ' The directory is not published yet; Setup, Site settings, Directories switches it on.'}</FieldDescription></div>
+      <ResponsiveDialog open={asking} onOpenChange={setAsking} title={`List ${name} publicly?`} description="The directory shows the name, sector, city, stage, website, description and nasscom programmes, with no contact details. List a startup only with its agreement."
+        footer={<><Button variant="outline" onClick={() => setAsking(false)}>Cancel</Button><Button disabled={!agreed} onClick={() => set(true)}>List publicly</Button></>}>
+        <Field orientation="horizontal"><Switch id="p-agree" checked={agreed} onCheckedChange={setAgreed} /><FieldLabel htmlFor="p-agree" className="font-normal">{name} agreed to be listed in the public directory.</FieldLabel></Field>
+      </ResponsiveDialog>
+    </Field>
   );
 }

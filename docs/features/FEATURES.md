@@ -15,9 +15,9 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 50 | 336 |
-| partial | 48 | 530 |
-| build | 16 | 136 |
+| have | 54 | 365 |
+| partial | 49 | 531 |
+| build | 11 | 106 |
 | na | 4 | 52 |
 
 ## Shell
@@ -170,11 +170,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:8.6.1, S:3.6.1, S:3.6.4, T:6.11.13, T:8.11.6, T:8.11.7
 
-### Plain-language list refinement (build)
+### Plain-language list refinement (partial)
 
 **Intent.** Ask for a list in words instead of building filters.
 
-**How it works in onenasscom.** An ask bar turns a sentence into filters on the current list.
+**How it works in onenasscom.** An ask bar turns a sentence into filters on the current list, shows what it applied and what it could not, and links to the full question as a report. Gap: built on the Organizations list only; other lists still use their filter chips.
 
 **Sources.** T:6.11.14
 
@@ -552,21 +552,21 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** A:10.1.1, A:10.1.2, A:10.1.3, A:10.1.4, A:10.1.5
 
-### Deal room (build)
+### Deal room (have)
 
 **Intent.** Connect startups raising money with investors under clear notices.
 
-**How it works in onenasscom.** Disclaimer before any deal; deals visible only to investor accounts with the reason stated; deals in stages per group; four-step listing form with website suggested from email domain; investor contact shown to the startup when the investor engages; sample deals.
+**How it works in onenasscom.** Disclaimer before any deal; deals visible only to investor accounts with the reason stated; deals in stages per group; four-step listing form with website suggested from email domain; investor contact shown to the startup when the investor engages (in-app notification, no email); staff review before a listing goes live; sample listing and deck outline shown read-only.
 
 **Sources.** T:10.5.1, T:10.5.2, T:10.5.3, T:10.5.4, T:10.5.5, T:10.5.6, T:10.5.7, T:10.5.8, T:10.5.9, T:16.4.8, T:19.2.16
 
 ## Directory
 
-### Public directories (build)
+### Public directories (have)
 
 **Intent.** Mentors and startups are discoverable outside the workspace.
 
-**How it works in onenasscom.** Public mentor and startup directories linked from Directory, settings link opens directory profiles.
+**How it works in onenasscom.** Public mentor and startup directories linked from the sidebar, each switched on in Setup; mentors list themselves and founders list their startup in the portal, or staff record the startup's agreement; no contact details published.
 
 **Sources.** A:11.1.2, A:11.1.3
 
@@ -668,21 +668,21 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 ## Insights
 
-### Insights Studio (build)
+### Insights Studio (have)
 
 **Intent.** Build analytics reports without asking a developer.
 
-**How it works in onenasscom.** New report from any dataset with grouping, measures and chart; saved reports; PDF and Excel export.
+**How it works in onenasscom.** New report from twelve data sources with up to two groupings, a measure, filters, period and chart; saved private or shared reports; pinned to Home; Excel and CSV export; PDF through print.
 
 **Sources.** A:11.1.1
 
 ## Assistant
 
-### Assistant (build)
+### Assistant (have)
 
 **Intent.** Answers and drafts from the platform's own records.
 
-**How it works in onenasscom.** Free-text prompt with Send disabled while empty; attachments; mention a record; slash lists skills; saved and searchable chats; generated files kept; unsent prompt kept; usage shown; provider becomes default when its key is added.
+**How it works in onenasscom.** Free-text prompt with Send disabled while empty; attachments; mention a record; slash lists skills; saved and searchable chats; generated files kept; unsent prompt kept; usage shown; provider becomes default when its key is added. Answers are computed from the records and name how the question was read and its sources.
 
 **Sources.** A:12.8.15, T:5.4.4, T:8.14.2, T:11.4.1, T:11.4.2, T:11.4.3, T:11.4.4, T:11.4.5, T:11.4.6, T:11.4.7, T:11.4.8, T:11.4.9, T:11.4.10, T:11.4.11, T:11.4.12, T:11.4.13, T:19.2.17
 

@@ -15,7 +15,7 @@ const MAX_RECIPIENTS = 20_000;
 /** Notification kinds grouped into the categories people filter by and can switch off. */
 export const CATEGORY: Record<string, string> = {
   application: 'applications', evaluation: 'applications', connect: 'applications', events: 'events', ticket: 'events', meeting: 'meetings',
-  mentoring: 'mentoring', funding: 'funding', learning: 'learning', tasks: 'tasks', 'org.update': 'directory', 'org.request': 'directory', 'list.match': 'directory', 'search.match': 'directory',
+  mentoring: 'mentoring', funding: 'funding', deal: 'funding', learning: 'learning', tasks: 'tasks', 'org.update': 'directory', 'org.request': 'directory', 'list.match': 'directory', 'search.match': 'directory',
 };
 const kindsOf = (cat: string) => cat === 'account' ? ['account'] : Object.keys(CATEGORY).filter(k => CATEGORY[k] === cat);
 

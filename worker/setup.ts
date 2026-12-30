@@ -32,6 +32,10 @@ const SETTINGS: Record<string, { def: unknown; check: (v: unknown) => unknown; p
   event_categories: { def: ['Conference', 'Roundtable', 'Workshop', 'Webinar', 'Pitch day', 'Demo day', 'Networking', 'Masterclass', 'Hackathon', 'Other'], check: list(40) },
   notice_categories: { def: ['Promotion', 'Event', 'Deadline', 'Others'], check: list(40) },
   calendar_public: { def: false, check: v => !!v },
+  directory_mentors: { def: false, check: v => !!v, public: true },
+  directory_startups: { def: false, check: v => !!v, public: true },
+  deal_disclaimer: { def: 'Listings in the deal room are submitted by startups and recorded by nasscom staff for introductions only. nasscom does not verify, endorse or recommend any listing, does not give investment advice and takes no part in any transaction. Investors make their own enquiries and decisions. Treat everything you read here as confidential and do not share it outside your firm.',
+    check: v => { const s = str(v, 2000); if (s.length < 40) throw new HttpError(400, 'Write the disclaimer investors accept, at least a sentence'); return s; } },
 };
 
 export async function readSettings(env: Env, onlyPublic = false) {
@@ -80,6 +84,7 @@ on('GET', '/api/settings/integrations', async ({ env, user }) => {
     { key: 'google', name: 'Google sign-in', purpose: 'Users sign in with Google', ready: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) },
     { key: 'mail', name: 'Mail delivery', purpose: 'Announcements, mailings and sign-in codes', ready: env.MAIL_PROVIDER !== 'none' && !!env.MAIL_PROVIDER, detail: env.MAIL_PROVIDER === 'none' ? 'Switched off until the platform tour' : env.MAIL_PROVIDER },
     { key: 'razorpay', name: 'Razorpay payments', purpose: 'Paid event tickets', ready: !!(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET) },
+    { key: 'anthropic', name: 'Claude (Anthropic API)', purpose: 'Optional: the assistant words answers and can add web results. Without it, answers come from the records engine alone', ready: !!env.ANTHROPIC_API_KEY },
     { key: 'files', name: 'File storage', purpose: 'Uploads: documents, banners, library and lesson files', ready: !!env.FILES },
     { key: 'limits', name: 'Rate limits', purpose: 'Slows repeated sign-in attempts and heavy public traffic', ready: !!(env.AUTH_LIMIT && env.API_LIMIT) },
   ] });

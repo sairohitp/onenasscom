@@ -166,10 +166,11 @@ function Hub() {
 type Settings = {
   org_name: string; support_email: string; website: string; linkedin: string; x_url: string; timezone: string; currency: string;
   working_days: number[]; event_categories: string[]; notice_categories: string[]; calendar_public: boolean;
+  directory_mentors: boolean; directory_startups: boolean; deal_disclaimer: string;
 };
 type Integration = { key: string; name: string; purpose: string; ready: boolean; detail?: string };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const SITE_TABS = ['details', 'preferences', 'options', 'integrations'] as const;
+const SITE_TABS = ['details', 'preferences', 'options', 'directories', 'integrations'] as const;
 
 function Site() {
   const { reload } = useApp();
@@ -216,7 +217,7 @@ function Site() {
       {!v ? <Skeleton className="h-80" /> : (
         <Tabs value={tab} onValueChange={t => setQuery({ tab: t === 'details' ? null : t })}>
           <TabsList><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="preferences">Preferences</TabsTrigger>
-            <TabsTrigger value="options">Custom options</TabsTrigger><TabsTrigger value="integrations">Integrations</TabsTrigger></TabsList>
+            <TabsTrigger value="options">Custom options</TabsTrigger><TabsTrigger value="directories">Directories and deal room</TabsTrigger><TabsTrigger value="integrations">Integrations</TabsTrigger></TabsList>
           <TabsContent value="details" className="max-w-2xl">
             <FieldGroup>
               {text('org_name', 'Organisation name', 'Shown on public pages and in mail footers.')}
@@ -250,6 +251,18 @@ function Site() {
                 <Textarea id="s-nb" rows={5} value={lists.notice_categories} onChange={e => setLists(l => ({ ...l, notice_categories: e.target.value }))} />
                 <FieldDescription>One per line. Suggested on the noticeboard.</FieldDescription></Field>
               {saveBar(['event_categories', 'notice_categories'])}
+            </FieldGroup>
+          </TabsContent>
+          <TabsContent value="directories" className="max-w-2xl">
+            <FieldGroup>
+              <Field orientation="horizontal"><Switch id="s-dm" checked={v.directory_mentors} onCheckedChange={x => set({ directory_mentors: x })} />
+                <div><FieldLabel htmlFor="s-dm">Publish the mentor directory</FieldLabel><FieldDescription>At /explore/mentors. Lists only mentors who turned on their own listing in the portal; never shows email or phone.</FieldDescription></div></Field>
+              <Field orientation="horizontal"><Switch id="s-ds" checked={v.directory_startups} onCheckedChange={x => set({ directory_startups: x })} />
+                <div><FieldLabel htmlFor="s-ds">Publish the startup directory</FieldLabel><FieldDescription>At /explore/startups. Lists only startups whose founder listed them, or whose agreement staff recorded on the organisation page.</FieldDescription></div></Field>
+              <Field><FieldLabel htmlFor="s-dd">Deal room disclaimer</FieldLabel>
+                <Textarea id="s-dd" rows={6} value={v.deal_disclaimer} onChange={e => set({ deal_disclaimer: e.target.value })} maxLength={2000} />
+                <FieldDescription>Investors accept this before they see any listing. Changing it does not ask those who accepted to accept again.</FieldDescription></Field>
+              {saveBar(['directory_mentors', 'directory_startups', 'deal_disclaimer'])}
             </FieldGroup>
           </TabsContent>
           <TabsContent value="integrations">

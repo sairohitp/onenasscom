@@ -1089,8 +1089,8 @@
   "module": "Lists",
   "title": "Plain-language list refinement",
   "intent": "Ask for a list in words instead of building filters.",
-  "how": "An ask bar turns a sentence into filters on the current list.",
-  "status": "build",
+  "how": "An ask bar turns a sentence into filters on the current list, shows what it applied and what it could not, and links to the full question as a report. Gap: built on the Organizations list only; other lists still use their filter chips.",
+  "status": "partial",
   "requirements": [
    {
     "id": "T:6.11.14",
@@ -3914,8 +3914,8 @@
   "module": "Funding",
   "title": "Deal room",
   "intent": "Connect startups raising money with investors under clear notices.",
-  "how": "Disclaimer before any deal; deals visible only to investor accounts with the reason stated; deals in stages per group; four-step listing form with website suggested from email domain; investor contact shown to the startup when the investor engages; sample deals.",
-  "status": "build",
+  "how": "Disclaimer before any deal; deals visible only to investor accounts with the reason stated; deals in stages per group; four-step listing form with website suggested from email domain; investor contact shown to the startup when the investor engages (in-app notification, no email); staff review before a listing goes live; sample listing and deck outline shown read-only.",
+  "status": "have",
   "requirements": [
    {
     "id": "T:10.5.1",
@@ -3979,8 +3979,8 @@
   "module": "Directory",
   "title": "Public directories",
   "intent": "Mentors and startups are discoverable outside the workspace.",
-  "how": "Public mentor and startup directories linked from Directory, settings link opens directory profiles.",
-  "status": "build",
+  "how": "Public mentor and startup directories linked from the sidebar, each switched on in Setup; mentors list themselves and founders list their startup in the portal, or staff record the startup's agreement; no contact details published.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:11.1.2",
@@ -4654,8 +4654,8 @@
   "module": "Insights",
   "title": "Insights Studio",
   "intent": "Build analytics reports without asking a developer.",
-  "how": "New report from any dataset with grouping, measures and chart; saved reports; PDF and Excel export.",
-  "status": "build",
+  "how": "New report from twelve data sources with up to two groupings, a measure, filters, period and chart; saved private or shared reports; pinned to Home; Excel and CSV export; PDF through print.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:11.1.1",
@@ -4669,8 +4669,8 @@
   "module": "Assistant",
   "title": "Assistant",
   "intent": "Answers and drafts from the platform's own records.",
-  "how": "Free-text prompt with Send disabled while empty; attachments; mention a record; slash lists skills; saved and searchable chats; generated files kept; unsent prompt kept; usage shown; provider becomes default when its key is added.",
-  "status": "build",
+  "how": "Free-text prompt with Send disabled while empty; attachments; mention a record; slash lists skills; saved and searchable chats; generated files kept; unsent prompt kept; usage shown; provider becomes default when its key is added. Answers are computed from the records and name how the question was read and its sources.",
+  "status": "have",
   "requirements": [
    {
     "id": "A:12.8.15",

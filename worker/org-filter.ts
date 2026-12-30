@@ -16,6 +16,8 @@ export function orgWhere(p: URLSearchParams) {
     const v = p.get(param); if (v) { where.push(`${col} = ?`); args.push(v); }
   }
   const ps = p.get('partner_status'); if (ps) { where.push('cp.partner_status = ?'); args.push(ps); }
+  const city = str(p.get('city'), 100); if (city) { where.push('LOWER(o.city) = LOWER(?)'); args.push(city); }
+  const stage = str(p.get('stage'), 60); if (stage) { where.push('LOWER(st.funding_stage) = LOWER(?)'); args.push(stage); }
   const term = str(p.get('q'), 100);
   if (term) { where.push("(o.name_key LIKE ? ESCAPE '\\' OR LOWER(o.website) LIKE ? ESCAPE '\\' OR LOWER(o.sector) LIKE ? ESCAPE '\\')"); args.push(like(term), like(term), like(term)); }
   return { where, args };
@@ -26,7 +28,7 @@ export function orgApiQuery(pageQuery: string) {
   const p = new URLSearchParams(pageQuery), out = new URLSearchParams();
   const tab = p.get('tab') || 'startups';
   if (tab === 'startups') out.set('kind', 'startup'); else if (tab === 'corporates') out.set('kind', 'corporate');
-  for (const k of ['q', 'team', 'spoc', 'sector']) { const v = p.get(k); if (v) out.set(k, v); }
+  for (const k of ['q', 'team', 'spoc', 'sector', 'city', 'stage']) { const v = p.get(k); if (v) out.set(k, v); }
   if (tab === 'corporates' && p.get('status')) out.set('partner_status', p.get('status')!);
   return out;
 }

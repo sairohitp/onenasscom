@@ -15,6 +15,10 @@ import './funding';
 import { publicSupport } from './tools';
 import './mentoring';
 import './learning';
+import './insights';
+import './assistant';
+import './deals';
+import { publicMentors, publicStartups } from './public-directory';
 import { publicAsk } from './commerce';
 import { personalIcal, processEventMessages, publicIcal, publicPersonPhoto, publicSchedule } from './agenda';
 import { publicCalendar } from './setup';
@@ -69,6 +73,13 @@ async function api(env: Env, req: Request, path: string) {
     const ip = req.headers.get('cf-connecting-ip') || 'local';
     if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
     return publicCalendar(env, req);
+  }
+
+  // Public mentor and startup directories: off unless the superadmin publishes them; consented entries only.
+  if ((path === '/api/public/directory/mentors' || path === '/api/public/directory/startups') && req.method === 'GET') {
+    const ip = req.headers.get('cf-connecting-ip') || 'local';
+    if (env.API_LIMIT && !(await env.API_LIMIT.limit({ key: 'ip:' + ip })).success) throw new HttpError(429, 'Too many requests. Slow down for a moment.');
+    return path.endsWith('/mentors') ? publicMentors(env, req) : publicStartups(env, req);
   }
 
   // Forms and events: open to everyone; a signed-in person is recognised when present.

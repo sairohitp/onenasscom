@@ -42,7 +42,7 @@ export default function Organizations() {
   const tab = (query.get('tab') as Tab) in TABS ? query.get('tab') as Tab : 'startups';
   const [q, setQ] = useState(query.get('q') ?? '');
   const dq = useDebounced(q);
-  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status'), sector = query.get('sector');
+  const team = query.get('team'), spoc = query.get('spoc'), status = query.get('status'), sector = query.get('sector'), city = query.get('city'), stage = query.get('stage');
   const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
   const [engaged, setEngaged] = useState<OrgRow | null>(null);
   const teams = useTeams(), staff = useStaff();
@@ -55,6 +55,8 @@ export default function Organizations() {
   if (team) params.set('team', team);
   if (spoc) params.set('spoc', spoc);
   if (sector) params.set('sector', sector);
+  if (city) params.set('city', city);
+  if (stage) params.set('stage', stage);
   if (status && tab === 'corporates') params.set('partner_status', status);
   if (sorting[0]?.id === 'updated_at') params.set('sort', 'updated');
   const source = useCursor<OrgRow>(`/api/organizations?${params}`);
@@ -92,12 +94,13 @@ export default function Organizations() {
     return cols;
   }, [tab]);
 
-  const filtered = !!(team || spoc || status || sector);
+  const filtered = !!(team || spoc || status || sector || city || stage);
   return (
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="Organizations" description="Startups, corporates and other organisations Nasscom works with. Each appears once; its people and engagements hang off it."
         actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></div>} />
+      <AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />
       <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
         <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
       </Tabs>
@@ -109,7 +112,9 @@ export default function Organizations() {
           <FacetFilter title="SPOC" value={spoc} onChange={v => setQuery({ spoc: v })} options={staff.map(s => ({ value: s.id, label: s.full_name }))} />
           {tab === 'corporates' && <FacetFilter title="Partner status" value={status} onChange={v => setQuery({ status: v })} options={Object.entries(PARTNER_STATUS).map(([value, label]) => ({ value, label }))} />}
           {sector && <Button variant="secondary" size="sm" onClick={() => setQuery({ sector: null })}>Sector: {sector} <X /></Button>}
-          <ResetFilters show={filtered} onClick={() => setQuery({ team: null, spoc: null, status: null, sector: null })} />
+          {city && <Button variant="secondary" size="sm" onClick={() => setQuery({ city: null })}>City: {city} <X /></Button>}
+          {stage && <Button variant="secondary" size="sm" onClick={() => setQuery({ stage: null })}>Stage: {stage} <X /></Button>}
+          <ResetFilters show={filtered} onClick={() => setQuery({ team: null, spoc: null, status: null, sector: null, city: null, stage: null })} />
         </>}
         onOpen={o => navigate(`/organizations/${o.id}`)}
         selectable
@@ -202,5 +207,34 @@ function NewOrganization({ open, defaultKind, onClose, onCreated, teams, staff }
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Plain-language refinement: a sentence becomes the list's own filters, shown as chips that can be removed one by one. */
+function AskBar({ onApply }: { onApply: (q: Record<string, string>) => void }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ used: string[]; skipped: string[]; report: string | null } | null>(null);
+  const go = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      const r = await post<{ query: Record<string, string>; used: string[]; skipped: string[]; report: string | null }>('/api/assistant/refine', { list: 'organizations', text });
+      if (Object.keys(r.query).length) onApply(r.query);
+      setNote({ used: r.used, skipped: r.skipped, report: r.report });
+    } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <form onSubmit={e => { e.preventDefault(); go(); }} className="flex gap-2" aria-label="Describe what to show">
+        <Input value={text} onChange={e => setText(e.target.value)} placeholder="Describe what to show, for example: fintech startups in Bengaluru at seed stage" maxLength={300} aria-label="Describe what to show" />
+        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>Show</Button>
+      </form>
+      {note && <p className="text-xs text-muted-foreground" aria-live="polite">
+        {note.used.length ? `Applied ${note.used.join(', ')}.` : 'No filter matched those words; the list is unchanged.'}
+        {note.skipped.length > 0 && ` Not applied here: ${note.skipped.join(', ')}.`}
+        {note.report && <> <a href={note.report} onClick={e => linkClick(e, note.report!)} className="underline">Open as a report</a> for the full question.</>}
+      </p>}
+    </div>
   );
 }

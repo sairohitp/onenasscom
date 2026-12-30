@@ -17,6 +17,8 @@ import './index.css';
 // Public and applicant pages load on their own, so visitors never download the workspace.
 const Login = lazy(() => import('@/pages/login'));
 const Public = lazy(() => import('@/pages/public'));
+const MentorDirectory = lazy(() => import('@/pages/public-directory').then(m => ({ default: m.MentorDirectory })));
+const StartupDirectory = lazy(() => import('@/pages/public-directory').then(m => ({ default: m.StartupDirectory })));
 const Portal = lazy(() => import('@/pages/portal'));
 // Workspace pages.
 const Home = lazy(() => import('@/pages/home'));
@@ -33,6 +35,9 @@ const Mentoring = lazy(() => import('@/pages/mentoring'));
 const Forms = lazy(() => import('@/pages/forms'));
 const Events = lazy(() => import('@/pages/events'));
 const Funding = lazy(() => import('@/pages/funding'));
+const Insights = lazy(() => import('@/pages/insights'));
+const Assistant = lazy(() => import('@/pages/assistant'));
+const Deals = lazy(() => import('@/pages/deals'));
 const Tools = lazy(() => import('@/pages/tools'));
 const Learning = lazy(() => import('@/pages/learning'));
 const Setup = lazy(() => import('@/pages/setup'));
@@ -86,6 +91,8 @@ function App() {
   if ((m = path.match(/^\/r\/([A-Za-z0-9]+)$/))) return shell(<Public page="catalog" catalogKey={m[1]} me={me} />);
   if (path === '/support') return shell(<Public page="support" me={me} />);
   if (path === '/calendar') return shell(<Public page="calendar" me={me} />);
+  if (path === '/explore/mentors') return shell(<MentorDirectory me={me} />);
+  if (path === '/explore/startups') return shell(<StartupDirectory me={me} />);
   if (path === '/login') {
     if (me) { navigate(new URLSearchParams(location.search).get('next') || (me.role === 'applicant' ? '/portal' : '/'), true); return null; }
     return shell(<Login />);
@@ -117,6 +124,9 @@ function App() {
   else if (path === '/forms' || path.startsWith('/forms/')) page = <Forms path={path} />;
   else if (path === '/events' || path.startsWith('/events/')) page = <Events path={path} />;
   else if (path === '/funding' || path.startsWith('/funding/')) page = <Funding path={path} />;
+  else if (path === '/insights' || path.startsWith('/insights/')) page = <Insights key={path} path={path} />;
+  else if (path === '/assistant' || path.startsWith('/assistant/')) page = <Assistant path={path} />;
+  else if (path === '/deals' || path.startsWith('/deals/')) page = <Deals path={path} />;
   else if (path === '/grievances' || path === '/noticeboard') page = <Tools path={path} />;
   else if (path === '/learning' || path.startsWith('/learning/')) page = <Learning path={path} />;
   else if (/^\/(mail|grants|usecases)$/.test(path) || path.startsWith('/s/')) page = <SpacePage path={path} />;

@@ -22,6 +22,7 @@ export interface Env {
   DEV_LOGIN?: string;        // local development only, see auth.ts
   RAZORPAY_KEY_ID?: string;      // secret: paid event tickets; without it paid tickets show "payments not set up"
   RAZORPAY_KEY_SECRET?: string;  // secret
+  ANTHROPIC_API_KEY?: string;    // secret: optional; with it the assistant words answers with Claude, without it the records engine answers alone
 }
 
 export class HttpError extends Error {

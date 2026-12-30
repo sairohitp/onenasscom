@@ -20,6 +20,7 @@ import { Page, useCrumbs } from '@/components/app/shell';
 import { LoadError } from '@/components/app/states';
 import { Noticeboard } from '@/components/app/notices';
 import { Desk } from '@/components/app/desk';
+import { AskBox, PinnedReports } from '@/components/app/home-insights';
 
 type Row = { id: string; title: string; due_date: string | null; space_id: string; stage_name: string | null; priority?: string | null };
 type Actions = { evaluations: { id: string; title: string; space_id: string; space_name: string; stage_name: string | null }[]; requests: number;
@@ -83,6 +84,10 @@ export default function Home() {
       <Desk />
 
       <Noticeboard endpoint="/api/notices" />
+
+      <AskBox />
+
+      <PinnedReports />
 
       {err ? <LoadError message={err} retry={load} /> : <>
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
