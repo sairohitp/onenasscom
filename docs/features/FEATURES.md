@@ -15,8 +15,8 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 76 | 578 |
-| partial | 38 | 424 |
+| have | 77 | 584 |
+| partial | 37 | 418 |
 | build | 0 | 0 |
 | na | 4 | 52 |
 
@@ -460,11 +460,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** S:11.8.1, S:12.1.1, S:12.1.2, S:12.1.3, S:12.1.4
 
-### Badges (partial)
+### Badges (have)
 
 **Intent.** Printed badges that identify each participant.
 
-**How it works in onenasscom.** Badge templates gallery; editor for front and back with live preview; QR code identifying the participant; print from the browser.
+**How it works in onenasscom.** Gallery of four templates drawn as badges; choosing one opens the editor with badge size, print medium, design, base colour theme, roles and tickets, text fields, event banner image and QR code (the ticket code, read by the Check-in scanner); front and back with a live preview at printed size; backs print after the fronts mirrored row by row for double-sided printing; plan limits on export do not apply (no paid plans).
 
 **Sources.** S:8.1.1, S:8.1.2, S:8.2.1, S:8.2.2, S:8.2.3, S:8.2.4
 
@@ -488,7 +488,7 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Intent.** Compare sales, attendance and money received.
 
-**How it works in onenasscom.** Event report with revenue, attendees, discounts, daily sales and traffic; checkout funnel; incomplete and cancelled lists; downloads; account-wide events report with attendees, revenue and refunds as CSV and PDF; print-ready, attendee, schedule and directory reports with No data yet; payment ledger.
+**How it works in onenasscom.** Event report with revenue, attendees, discounts, daily sales and traffic; checkout funnel; incomplete and cancelled lists; downloads; account-wide events report with attendees, revenue and refunds as CSV and PDF; Sched Reports page with 18 report cards in Print-Ready, Attendees, Schedule and Directory groups, each naming its file type (CSV, Excel or Print) and row count, or No data yet; attendance lists with a signature column, speaker schedules, inactive attendees and empty schedules; payment ledger. Not yet: payouts list (E:12.4) and re-engagement results (E:12.2.7).
 
 **Sources.** E:12.2.1, E:12.2.4, E:12.2.7, E:12.3.1, E:12.3.2, E:12.3.3, E:12.4.1, E:12.4.2, S:15.1.1, S:15.1.2, S:15.2.1, S:15.2.2
 

@@ -264,6 +264,8 @@ function CancelDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
 export type Reg = {
   id: string; ticket_type_id: string; order_id: string | null; name: string; email: string; phone: string; organization: string; status: string; amount: number; code: string; created_at: number;
   checked_in_at: number | null; seat: string; bib: string; source: string; answers: string;
+  /** Later of sign-in, registration and check-in; inactive when the attendee has never signed in. */
+  last_activity?: number; inactive?: boolean;
 };
 type AttendeeProps = {
   event: { id: string; title: string; status: string; attendee_form_id?: string | null; mail?: boolean }; tickets: { id: string; name: string; active: number; left: number | null }[];
@@ -307,7 +309,7 @@ export function EventAttendees({ event, tickets, registrations, admin, onChanged
           <TableHeader className="bg-muted/50"><TableRow>
             {admin && <TableHead className="w-8 ps-4"><Checkbox aria-label="Select all shown" checked={all} onCheckedChange={c => setPicked(c ? new Set(list.map(r => r.id)) : new Set())} /></TableHead>}
             <TableHead className={admin ? '' : 'ps-4'}>Name</TableHead><TableHead className="hidden md:table-cell">Organisation</TableHead><TableHead>Ticket</TableHead><TableHead>Status</TableHead>
-            <TableHead className="hidden text-end sm:table-cell">Paid</TableHead><TableHead className="hidden md:table-cell">Code</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Actions</span></TableHead>
+            <TableHead className="hidden text-end sm:table-cell">Paid</TableHead><TableHead className="hidden md:table-cell">Code</TableHead><TableHead className="hidden lg:table-cell">Last activity</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Actions</span></TableHead>
           </TableRow></TableHeader>
           <TableBody>{list.map(r => (
             <TableRow key={r.id} data-state={picked.has(r.id) ? 'selected' : undefined}>
@@ -318,6 +320,7 @@ export function EventAttendees({ event, tickets, registrations, admin, onChanged
               <TableCell>{pill(r.status, REG[r.status] ?? r.status)}</TableCell>
               <TableCell className="hidden text-end tabular-nums sm:table-cell">{r.amount ? money(r.amount) : ''}</TableCell>
               <TableCell className="hidden font-mono text-xs md:table-cell">{r.status === 'confirmed' || r.status === 'checked_in' ? r.code : ''}</TableCell>
+              <TableCell className="hidden text-muted-foreground lg:table-cell">{r.inactive ? <Badge variant="outline" className="font-normal" title="Has never signed in">Inactive</Badge> : r.last_activity ? ago(r.last_activity) : ''}</TableCell>
               <TableCell className="pe-4 text-end">{r.status === 'awaiting_approval' && admin ? (
                 <div className="flex justify-end gap-1"><Button size="sm" onClick={() => set(r.id, 'confirmed')}>Approve</Button><Button size="sm" variant="outline" onClick={() => set(r.id, 'cancelled')}>Decline</Button></div>
               ) : admin && r.status !== 'cancelled' && (

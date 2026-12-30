@@ -198,7 +198,11 @@ on('POST', '/api/events', async ({ env, req, user }) => {
 on('GET', '/api/events/:id', async ({ env, user, params: [id] }) => {
   requireStaff(user);
   const event = await loadEvent(env, id);
-  const { results: regs } = await env.DB.prepare('SELECT * FROM registrations WHERE event_id = ? ORDER BY created_at DESC LIMIT 5000').bind(id).all();
+  // Attendees newest activity first (S:10.1.1): the later of signing in, registering and checking in. Never signed in reads Inactive (S:10.1.2).
+  const { results: rows } = await env.DB.prepare(`SELECT r.*, (SELECT u.last_login FROM users u WHERE u.id = r.user_id OR u.email = lower(r.email) ORDER BY u.last_login DESC LIMIT 1) AS last_login
+    FROM registrations r WHERE r.event_id = ? ORDER BY r.created_at DESC LIMIT 5000`).bind(id).all<any>();
+  const regs = rows.map(r => ({ ...r, inactive: !r.last_login, last_activity: Math.max(r.last_login || 0, r.created_at || 0, r.checked_in_at || 0) }))
+    .sort((a, b) => b.last_activity - a.last_activity);
   const manage = await canManageEvent(env, user, id);
   return json({ event: { ...event, visibility: levelOf(event), view_password: undefined, has_password: !!event.view_password, tags: manage ? event.tags : '', mail: outboundMail(env) }, tickets: await ticketsWithAvailability(env, id), registrations: regs, payments: paymentsReady(env), can_manage: manage });
 });

@@ -30,7 +30,9 @@ import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 import { DateTile } from '@/components/app/date-tile';
-import { EventAgenda, EventBadges, EventFeedback, EventMessages, EventPeople, EventProposals } from './event-agenda';
+import { EventAgenda, EventFeedback, EventMessages, EventPeople, EventProposals } from './event-agenda';
+import { EventBadges } from '@/components/app/event-badges';
+import { EventReports } from './event-reports';
 import { EventAppearance, EventCredits, EventPreview, EventPromotion, EventTeam } from './event-studio';
 import { EventAccess, EventActivity, EventAttendees, EventDiscounts, EventOrders, EventOverview, EventQuestions, type Reg } from './event-commerce';
 
@@ -326,7 +328,7 @@ const WORKSPACE: [string, [string, string][]][] = [
   ['Plan', [['overview', 'Overview'], ['details', 'Details'], ['appearance', 'Appearance'], ['agenda', 'Agenda'], ['people', 'Speakers and sponsors'], ['proposals', 'Proposals'], ['team', 'Team'], ['preview', 'Preview']]],
   ['Sell', [['tickets', 'Tickets'], ['discounts', 'Discounts'], ['access', 'Access'], ['promotion', 'Promotion'], ['orders', 'Orders']]],
   ['Run', [['attendees', 'Attendees'], ['checkin', 'Check-in'], ['badges', 'Badges'], ['messages', 'Messages'], ['questions', 'Questions']]],
-  ['Review', [['feedback', 'Feedback'], ['credits', 'Credits'], ['activity', 'Activity']]],
+  ['Review', [['feedback', 'Feedback'], ['reports', 'Reports'], ['credits', 'Credits'], ['activity', 'Activity']]],
 ];
 
 function EventPage({ id }: { id: string }) {
@@ -345,6 +347,8 @@ function EventPage({ id }: { id: string }) {
   const e = d.event;
   const setStatus = (status: string) => patch(`/api/events/${id}`, { status }).then(load).then(() => ok(STATUS[status]!)).catch(fail);
   const go = (v: string) => setQuery({ tab: v === 'overview' ? null : v });
+  // Reports carry attendees' personal data, so only the event's admins see them.
+  const menu = WORKSPACE.map(([g, items]) => [g, items.filter(([k]) => k !== 'reports' || admin)] as [string, [string, string][]]);
   return (
     <Page>
       <PageHeader title={e.title}
@@ -359,9 +363,9 @@ function EventPage({ id }: { id: string }) {
         </>} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <Select value={tab} onValueChange={go}><SelectTrigger aria-label="Section" className="w-full lg:hidden"><SelectValue /></SelectTrigger>
-          <SelectContent>{WORKSPACE.map(([g, items]) => <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>{items.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectGroup>)}</SelectContent></Select>
+          <SelectContent>{menu.map(([g, items]) => <SelectGroup key={g}><SelectLabel>{g}</SelectLabel>{items.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectGroup>)}</SelectContent></Select>
         <nav aria-label="Event sections" className="hidden w-48 shrink-0 flex-col gap-3 lg:sticky lg:top-16 lg:flex">
-          {WORKSPACE.map(([g, items]) => (
+          {menu.map(([g, items]) => (
             <div key={g} className="flex flex-col gap-0.5"><p className="px-2 pb-1 text-xs text-muted-foreground">{g}</p>
               {items.map(([k, l]) => <Button key={k} variant="ghost" size="sm" aria-current={tab === k ? 'page' : undefined} className={`justify-start ${tab === k ? 'bg-muted font-medium' : 'font-normal'}`} onClick={() => go(k)}>{l}</Button>)}</div>
           ))}
@@ -381,12 +385,13 @@ function EventPage({ id }: { id: string }) {
           {tab === 'people' && <EventPeople e={e} admin={admin} onChanged={load} />}
           {tab === 'proposals' && <EventProposals e={e} admin={admin} onChanged={load} />}
           {tab === 'feedback' && <EventFeedback e={e} admin={admin} onChanged={load} />}
-          {tab === 'badges' && <EventBadges e={e} admin={admin} onChanged={load} />}
+          {tab === 'badges' && <EventBadges e={e} admin={admin} onChanged={load} tickets={d.tickets} />}
           {tab === 'messages' && <EventMessages e={e} admin={admin} tickets={d.tickets} />}
           {tab === 'appearance' && <EventAppearance key={e.id + e.page_tabs} e={e} admin={admin} onSaved={load} />}
           {tab === 'promotion' && <EventPromotion e={e} admin={admin} />}
           {tab === 'preview' && <EventPreview e={e} />}
           {tab === 'team' && <EventTeam e={e} onSaved={load} />}
+          {tab === 'reports' && admin && <EventReports id={id} go={go} />}
           {tab === 'credits' && <EventCredits key={e.credit_label + e.credit_rule + e.credit_rate} e={e} admin={admin} onSaved={load} />}
         </div>
       </div>

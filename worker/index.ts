@@ -20,6 +20,7 @@ import './learning';
 import './insights';
 import './assistant';
 import './deals';
+import './reports';
 import { eventWidget, verifyCertificate } from './event-extras';
 import { apiV1, applyRetention, health, publicPage } from './platform';
 import { publicMentors, publicStartups } from './public-directory';

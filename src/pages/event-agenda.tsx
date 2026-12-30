@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, Mail, Mic, Plus, Printer, Star, Users } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Mail, Mic, Plus, Printer, Star } from 'lucide-react';
 import { api, del, patch, post, upload } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { ago, dateTime, num, plural } from '@/lib/format';
@@ -22,7 +22,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { LoadError, useConfirm } from '@/components/app/states';
-import { Barcode } from '@/components/app/barcode';
 import { QrCode } from '@/components/app/qr';
 
 // Organisers' agenda: sessions, rooms, people, proposals, feedback, badges and messages (feature repository: events.agenda,
@@ -515,38 +514,6 @@ export function EventFeedback({ e, admin, onChanged }: { e: AgendaEvent; admin: 
           <Card key={s.title} className="gap-2 py-4"><CardHeader className="px-4"><CardTitle className="text-base">{s.title}</CardTitle><CardDescription>{(s.sum / s.n).toFixed(1)} of 5 from {plural(s.n, 'rating')}</CardDescription></CardHeader>
             {s.comments.length > 0 && <CardContent className="px-4"><ul className="flex flex-col gap-1 text-sm">{s.comments.slice(0, 20).map((c, i) => <li key={i} className="border-s-2 ps-3">{c}</li>)}</ul></CardContent>}</Card>
         ))}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------- badges
-
-export function EventBadges({ e, admin, onChanged }: { e: AgendaEvent; admin: boolean; onChanged: () => void }) {
-  const [d, setD] = useState<{ attendees: { id: string; name: string; organization: string; code: string; ticket: string }[]; people: { id: string; name: string; organization: string; kind: string }[] } | null>(null);
-  const layout = { org: true, ticket: true, barcode: true, ...JSON.parse(e.badge_layout || '{}') };
-  useEffect(() => { api<any>(`/api/events/${e.id}/badges`).then(setD).catch(fail); }, [e.id]);
-  if (!d) return <Loading />;
-  const all = [...d.people.map(p => ({ id: p.id, name: p.name, organization: p.organization, ticket: KIND[p.kind] ?? '', code: '' })), ...d.attendees];
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-4 print:hidden">
-        {admin && ([['org', 'Organisation'], ['ticket', 'Ticket type'], ['barcode', 'Barcode']] as const).map(([k, l]) => (
-          <Field key={k} orientation="horizontal" className="w-auto"><Switch id={`bl-${k}`} checked={!!layout[k]} onCheckedChange={c => setting(e.id, { badge_layout: { ...layout, [k]: c } }, onChanged)} /><FieldLabel htmlFor={`bl-${k}`} className="font-normal">{l}</FieldLabel></Field>
-        ))}
-        <Button className="ms-auto" onClick={() => print()} disabled={!all.length}><Printer /> Print {plural(all.length, 'badge')}</Button>
-      </div>
-      <p className="text-sm text-muted-foreground print:hidden">Confirmed attendees and speakers, A4, eight to a page. The barcode is the ticket code; a scanner at Check-in reads it.</p>
-      {!all.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Users /></EmptyMedia><EmptyTitle>No badges yet</EmptyTitle><EmptyDescription>Badges appear for confirmed attendees and speakers.</EmptyDescription></EmptyHeader></Empty> : (
-        <div className="badge-sheet grid grid-cols-1 gap-3 sm:grid-cols-2 print:grid-cols-2 print:gap-0">{all.map(b => (
-          <div key={b.id} className="flex h-[66mm] flex-col items-center justify-center gap-1 break-inside-avoid rounded-lg border p-4 text-center print:rounded-none">
-            <p className="text-xs text-muted-foreground">{e.title}</p>
-            <p className="text-2xl font-semibold tracking-tight">{b.name}</p>
-            {layout.org && b.organization && <p>{b.organization}</p>}
-            {layout.ticket && b.ticket && <Badge variant="outline" className="font-normal">{b.ticket}</Badge>}
-            {layout.barcode && b.code && <Barcode value={b.code} className="mt-1 h-10 w-[56mm]" />}
-          </div>
-        ))}</div>
-      )}
     </div>
   );
 }

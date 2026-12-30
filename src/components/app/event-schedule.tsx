@@ -65,7 +65,10 @@ export function PublicSchedule({ eventId, me, section = 'all' }: { eventId: stri
   const load = () => api<Data>(`/api/public/event/${eventId}/schedule`).then(setD).catch(() => setD(null));
   useEffect(() => { load(); }, [eventId, me?.id]);
   // Links such as /e/:id#schedule arrive before the section exists; scroll once it renders.
-  useEffect(() => { if (d && /^#(schedule|proposals)$/.test(location.hash)) document.querySelector(location.hash)?.scrollIntoView(); }, [!!d]);
+  useEffect(() => { if (d && /^#(schedule|proposals)$/.test(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    // A session link (/e/:id#session-<id>, from the Session links report) opens that session's details.
+    const sid = d && location.hash.startsWith('#session-') ? location.hash.slice(9) : ''; const hit = sid && d!.sessions.find(s => s.id === sid);
+    if (hit) { document.querySelector('#schedule')?.scrollIntoView(); setOpen(hit); } }, [!!d]);
   const shown = useMemo(() => {
     if (!d) return [];
     const mine = new Set(d.mine.map(m => m.session_id)), term = q.trim().toLowerCase(), who = new Map(d.people.map(p => [p.id, p.name.toLowerCase()]));

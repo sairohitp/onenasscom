@@ -167,7 +167,7 @@ on('PATCH', '/api/events/:id/agenda-settings', async ({ env, req, user, params: 
     schedule_frozen: 'schedule_frozen' in b ? (b.schedule_frozen ? 1 : 0) : e.schedule_frozen, cfp_open: 'cfp_open' in b ? (b.cfp_open ? 1 : 0) : e.cfp_open,
     cfp_deadline: 'cfp_deadline' in b ? (/^\d{4}-\d{2}-\d{2}$/.test(b.cfp_deadline || '') ? b.cfp_deadline : null) : e.cfp_deadline,
     cfp_guidelines: 'cfp_guidelines' in b ? str(b.cfp_guidelines, 4000) : e.cfp_guidelines, feedback_open: 'feedback_open' in b ? (b.feedback_open ? 1 : 0) : e.feedback_open,
-    badge_layout: 'badge_layout' in b ? JSON.stringify({ org: !!b.badge_layout?.org, ticket: !!b.badge_layout?.ticket, barcode: b.badge_layout?.barcode !== false }) : e.badge_layout,
+    badge_layout: 'badge_layout' in b ? JSON.stringify(badgeDesign(b.badge_layout)) : e.badge_layout,
     waitlist_message: 'waitlist_message' in b ? str(b.waitlist_message, 500) : e.waitlist_message,
     schedule_view: 'schedule_view' in b ? (VIEWS.includes(b.schedule_view) ? b.schedule_view : 'simple') : e.schedule_view,
     self_checkin: 'self_checkin' in b ? (b.self_checkin ? 1 : 0) : e.self_checkin,
@@ -357,13 +357,31 @@ on('GET', '/api/events/:id/feedback', async ({ env, user, params: [id] }) => {
   return json({ feedback: results });
 });
 
+// Badge design (Sched S:8.1, S:8.2): template, size, print medium, colour, who gets a badge, and what each side carries.
+export const BADGE = {
+  templates: ['classic', 'banner', 'stripe', 'minimal'], sizes: ['3x4', '4x3', '4x6', 'a6'], media: ['sheet', 'perforated', 'card'], themes: ['black', 'red', 'grey'],
+};
+const pick = <T extends string>(v: unknown, list: readonly T[], d: T): T => list.includes(v as T) ? v as T : d;
+export function badgeDesign(raw: any) {
+  const x = raw && typeof raw === 'object' ? raw : {}, f = x.front && typeof x.front === 'object' ? x.front : x, k = x.back && typeof x.back === 'object' ? x.back : {};
+  const roles = (Array.isArray(x.roles) ? x.roles : []).filter((r: unknown) => typeof r === 'string' && /^(attendees|speakers|ticket:[0-9a-f-]{36})$/.test(r)).slice(0, 50);
+  return {
+    template: pick(x.template, BADGE.templates, 'classic'), size: pick(x.size, BADGE.sizes, '3x4'), medium: pick(x.medium, BADGE.media, 'sheet'), theme: pick(x.theme, BADGE.themes, 'black'),
+    roles: [...new Set(roles)],
+    // Older designs stored org, ticket and barcode at the top level; they read as the front.
+    front: { org: f.org !== false, ticket: f.ticket !== false, event: f.event !== false, qr: !!f.qr, barcode: f.barcode !== false && !f.qr, banner: !!f.banner },
+    back: { on: !!k.on, heading: str(k.heading, 80), text: str(k.text, 600), qr_event: !!k.qr_event, name: k.name !== false },
+  };
+}
+
 on('GET', '/api/events/:id/badges', async ({ env, user, params: [id] }) => {
   requireStaff(user);
   const e = await loadEvent(env, id);
-  const { results } = await env.DB.prepare(`SELECT r.id, r.name, r.organization, r.code, r.status, t.name AS ticket FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id
+  const { results } = await env.DB.prepare(`SELECT r.id, r.name, r.organization, r.code, r.status, r.ticket_type_id, t.name AS ticket FROM registrations r JOIN ticket_types t ON t.id = r.ticket_type_id
     WHERE r.event_id = ? AND r.status IN ('confirmed','checked_in') ORDER BY r.name COLLATE NOCASE`).bind(id).all();
   const { results: people } = await env.DB.prepare("SELECT id, name, company AS organization, kind FROM event_people WHERE event_id = ? AND kind IN ('speaker','moderator','artist') ORDER BY name COLLATE NOCASE").bind(id).all();
-  return json({ attendees: results, people, layout: JSON.parse(e.badge_layout || '{}') });
+  let saved: any = {}; try { saved = JSON.parse(e.badge_layout || '{}'); } catch { /* an unreadable design falls back to the defaults */ }
+  return json({ attendees: results, people, layout: badgeDesign(saved), has_banner: !!e.banner_file });
 });
 
 // ---------------------------------------------------------------------------------------------- messages
