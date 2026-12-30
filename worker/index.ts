@@ -2,6 +2,7 @@ import { handleApi, publicCatalog, publicHome, publicProgram } from './api';
 import './programs';
 import './directory';
 import './intel';
+import './profile';
 import './account';
 import { publicForm, submitForm } from './forms';
 import { paymentReturn, publicBanner, publicEvent } from './events';
@@ -64,7 +65,7 @@ const sameOrigin = (req: Request) => req.headers.get('origin') === new URL(req.u
 // Founders and mentors also reach their own startup and mentoring records; each route checks ownership itself.
 const ID = '[0-9a-f-]{36}';
 const APPLICANT_PATHS = new RegExp(`^/api/(me(/.+)?|portal/.+|files(/${ID})?|items/${ID}/(startup|milestones|tickets|connects|files|funding-requests)|milestones/${ID}|tickets/${ID}(/replies|/status)?`
-  + `|relationships/${ID}/(wall|meetings)|mentoring-meetings/${ID}(/feedback)?)$`);
+  + `|relationships/${ID}/(wall|meetings)|mentoring-meetings/${ID}(/feedback)?|organizations/${ID}/claim)$`);
 
 async function api(env: Env, req: Request, path: string) {
   const program = path.match(/^\/api\/portal\/program\/([A-Za-z0-9]{1,8})$/);

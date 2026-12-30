@@ -86,6 +86,7 @@ function MyApplications({ me }: { me: Me }) {
       <Noticeboard endpoint="/api/portal/notices" />
       <MyOrders />
       <MyStartups />
+      <MyClaims />
       <MyMentoring />
       <PortalDealRoom />
       <PortalDirectoryProfile />
@@ -260,6 +261,40 @@ function MyStartups() {
         </Card>
       ))}
       {connect && <ConnectDialog itemId={connect} onClose={() => setConnect(null)} />}
+    </section>
+  );
+}
+
+type Claim = { id: string; org_id: string; org_name: string; status: string; role_title: string; review_note: string; created_at: number };
+const CLAIM_FIELDS: Record<string, string> = { description: 'About', website: 'Website', linkedin: 'LinkedIn', sector: 'Sector', sub_sector: 'Sub-sector', city: 'City', state: 'State', country: 'Country', legal_name: 'Legal name' };
+/** Company profiles the founder claimed (Tracxn T:8.14.5); approved claimants suggest corrections that staff review. */
+function MyClaims() {
+  const [rows, setRows] = useState<Claim[] | null>(null);
+  const [edit, setEdit] = useState<Claim | null>(null);
+  const [v, setV] = useState({ field: 'description', proposed: '', message: '' });
+  useEffect(() => { api<{ rows: Claim[] }>('/api/me/claims').then(r => setRows(r.rows)).catch(() => setRows([])); }, []);
+  if (!rows?.length) return null;
+  const send = async () => {
+    try { await post(`/api/me/claims/${edit!.id}/edit`, v); ok('Correction sent. Nasscom staff review it before it changes the profile.'); setEdit(null); setV({ field: 'description', proposed: '', message: '' }); } catch (e) { fail(e); }
+  };
+  return (
+    <section className="flex flex-col gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight">Company profiles you claimed</h1>
+      {rows.map(c => (
+        <Card key={c.id}>
+          <CardHeader><CardTitle>{c.org_name}</CardTitle><CardDescription>{c.role_title}, claimed {ago(c.created_at)}{c.review_note ? `. ${c.review_note}` : ''}</CardDescription>
+            <CardAction><Badge variant="secondary" className="font-normal">{c.status === 'pending' ? 'Under review' : c.status === 'approved' ? 'Approved' : 'Not approved'}</Badge></CardAction></CardHeader>
+          {c.status === 'approved' && <CardContent><Button size="sm" variant="outline" onClick={() => setEdit(c)}>Suggest a correction</Button></CardContent>}
+        </Card>
+      ))}
+      <ResponsiveDialog open={!!edit} onOpenChange={o => !o && setEdit(null)} title={`Suggest a correction to ${edit?.org_name ?? ''}`} description="Staff check each correction before it changes the profile. Nothing is emailed."
+        footer={<><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button disabled={!v.proposed.trim()} onClick={send}>Send</Button></>}>
+        <FieldGroup>
+          <Field><FieldLabel htmlFor="cc-field">Detail</FieldLabel><NativeSelect id="cc-field" value={v.field} onChange={e => setV({ ...v, field: e.target.value })}>{Object.entries(CLAIM_FIELDS).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}</NativeSelect></Field>
+          <Field><FieldLabel htmlFor="cc-val">Corrected value</FieldLabel>{v.field === 'description' ? <Textarea id="cc-val" value={v.proposed} maxLength={4000} onChange={e => setV({ ...v, proposed: e.target.value })} /> : <Input id="cc-val" value={v.proposed} maxLength={300} onChange={e => setV({ ...v, proposed: e.target.value })} />}</Field>
+          <Field><FieldLabel htmlFor="cc-msg">Note for staff</FieldLabel><Input id="cc-msg" value={v.message} maxLength={2000} onChange={e => setV({ ...v, message: e.target.value })} /></Field>
+        </FieldGroup>
+      </ResponsiveDialog>
     </section>
   );
 }

@@ -7,6 +7,7 @@ import { useStaff, useTeams } from '@/lib/directory';
 import { date, host, num, PARTNER_STATUS, RELATION } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
+import { useMoney } from '@/lib/money';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
@@ -284,5 +285,23 @@ function OrgPreview({ o }: { o: OrgRow }) {
     ['Website', safeUrl(o.website) ? <a href={safeUrl(o.website)!} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">{host(o.website)}</a> : null],
     ['People', num(o.people_count)], ['Engaged', num(o.engaged_count)], ['Updated', date(o.updated_at)],
   ];
-  return <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">{rows.filter(([, v]) => v != null && v !== '').map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>;
+  return <div className="flex flex-col gap-4">
+    <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">{rows.filter(([, v]) => v != null && v !== '').map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>
+    <PreviewMetrics id={o.id} />
+  </div>;
+}
+
+/** Key metrics of the profile in the list overlay, so the overlay carries the same figures as the page. */
+function PreviewMetrics({ id }: { id: string }) {
+  const [s, setS] = useState<{ key_metrics: { key: string; label: string; value: number | null; currency?: string; text?: string | null; money?: boolean; ratio?: boolean; estimated?: boolean }[]; standing: { score: number; size: number; ranks: { overall: number } } | null } | null>(null);
+  const { fmt } = useMoney();
+  useEffect(() => { setS(null); api<NonNullable<typeof s>>(`/api/organizations/${id}/profile`).then(setS).catch(() => setS(null)); }, [id]);
+  if (!s) return null;
+  const rows = s.key_metrics.filter(m => m.value != null || m.text);
+  if (!rows.length && !s.standing) return null;
+  return <div className="flex flex-col gap-2 border-t pt-3">
+    <h3 className="text-sm font-medium">Key metrics</h3>
+    {s.standing && <p className="text-sm">Score {s.standing.score}, {s.standing.ranks.overall} of {s.standing.size} among competitors</p>}
+    <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-2 text-sm">{rows.map(m => <div key={m.key} className="contents"><dt className="text-muted-foreground">{m.label}</dt><dd className="tabular-nums">{m.value == null ? m.text : m.money ? fmt(m.value, m.currency ?? 'INR').text : m.ratio ? `${m.value.toFixed(1)}x` : num(m.value)}{m.value != null && m.text ? ` (${m.text})` : ''}{m.estimated ? ' est.' : ''}</dd></div>)}</dl>
+  </div>;
 }

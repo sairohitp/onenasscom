@@ -15,8 +15,8 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 72 | 535 |
-| partial | 42 | 467 |
+| have | 74 | 562 |
+| partial | 40 | 440 |
 | build | 0 | 0 |
 | na | 4 | 52 |
 
@@ -578,19 +578,19 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** T:7.17.1, T:7.17.2, T:7.17.3, T:7.17.4, T:7.17.5, T:7.17.6, T:7.17.7, T:7.17.8, T:7.17.9, T:7.17.10, T:7.17.11, T:7.17.14, T:18.6.6, T:19.2.9
 
-### Organisation profile (partial)
+### Organisation profile (have)
 
-**Intent.** Everything about one organisation, traceable to its source.
+**Intent.** Everything about one organisation, traceable to its source, laid out as the Tracxn company profile.
 
-**How it works in onenasscom.** Section navigator lists only sections with data, scrolls to them and marks the one in view; sticky reduced header; sections load as they near view; legal entity and currency named on figures with links to source documents; exclude grants; growth trends; curated switch hides modelled values; dated cap tables with their event.
+**How it works in onenasscom.** Opening view with name, founded year, city and stage, a 0 to 100 score ring from ranks among competitors, and Follow, Add to list, Pipeline and Request actions; the header shrinks to a sticky bar on scroll. Tabs: Profile, Competitive landscape, Market share and retention, All reports, Metrics, Records, My activity, Edit details and Change log. The Profile tab has a left navigator listing only sections with data (key metrics, about, corporate structure, public market fundamentals, coverage areas, IPO, funding and investors, valuation, people, trademarks, competitors, financials, cap tables, documents, investments and acquisitions, comparables, reports, news, similars) that scrolls to each, marks the one in view and reveals empty sections to add data; sections load as they near view; a profile ask bar; currency and number format switch (compact or full figure) applied to every figure. Key metrics customisable with sparklines and a curated-only switch hiding estimates; funding rounds with pre-money, post-money, revenue, EV multiples, linked lead investors, facilitators and an exclude-grants switch; valuation step-ups; financial statements per legal entity with growth trends and chosen rows; dated cap tables tied to their round with grouped holdings and a donut; legal entities with financials and employee filters; employee counts by source; competitors ranked on size, execution, growth and team with relevance votes; future dates refused on rounds, statements and figures. Gap: no automatic data feeds (exchange prices, web traffic, app retention, registry filings); staff enter these figures with their source and the page says so.
 
 **Sources.** A:17.1.3, T:7.17.12, T:7.17.13, T:7.17.15, T:8.11.1, T:8.11.2, T:8.11.3, T:8.11.4, T:8.11.5, T:8.12.1, T:8.12.2, T:8.12.3, T:8.12.4, T:8.12.5, T:8.12.7, T:16.7.1, T:16.7.2, T:16.7.4, T:19.2.13
 
-### Profile actions (partial)
+### Profile actions (have)
 
 **Intent.** Colleagues share what they know and keep records current.
 
-**How it works in onenasscom.** Profile visits recorded and shown to colleagues, with notice to the visitor; request a data update; suggest an edit; ask a question answered from the profile; download the profile; helpful feedback per section; claim a profile by founders after review; add to the CRM pipeline; add to a list.
+**How it works in onenasscom.** Profile visits recorded and shown to colleagues, with notice to the visitor; request a data update for the whole profile or one section, routed to the SPOC; suggest an edit; ask a question answered from the profile; download or print the profile summary; helpful and not-helpful feedback per section; founders claim a publicly listed startup from the public directory, staff approve or reject with a reason, and approved claimants suggest corrections from their portal; add to the CRM pipeline; add to a list. Nothing is emailed. Gap: the profile ask bar answers from fixed rules over the profile data and hands harder questions to the assistant.
 
 **Sources.** T:8.13.1, T:8.13.2, T:8.13.3, T:8.14.1, T:8.14.3, T:8.14.4, T:8.14.5, T:16.4.13, T:18.5.5, T:19.2.14
 

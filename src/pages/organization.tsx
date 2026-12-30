@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Building2, ExternalLink, Merge, MoreHorizontal, Plus, Trash2, UserRound } from 'lucide-react';
 import { api, del, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, recordPath, useApp } from '@/lib/app';
@@ -23,7 +23,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Clamp } from '@/components/app/data-table';
 import { DirectoryPicker, EntityLink, MultiChoice, StaffPicker } from '@/components/app/fields';
 import { EngagementsDialog } from '@/components/app/engagements';
-import { FundingCard, NotesPanel, ProfileActions, ProfileSheet, RelationshipCard, useIntel, ViewedBy } from '@/components/app/org-intel';
+import { NotesPanel, ProfileActions, ProfileSheet, RelationshipCard, useIntel, ViewedBy } from '@/components/app/org-intel';
+import { LandscapeTab, MetricsTab, PrintSummary, ProfileActivity, ProfileNavigator, ReportsTab, ScoreRing, ShareTab, useProfile } from '@/components/app/org-profile';
 import { Activity, Prop, useRecord, type HistoryRow } from '@/components/app/profile';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
@@ -45,65 +46,98 @@ export default function Organization({ id }: { id: string }) {
   const { d, err, load, save } = useRecord<Detail>(`/api/organizations/${id}`, x => x.organization.updated_at);
   const teams = useTeams(), staff = useStaff();
   const { intel, reload: reloadIntel } = useIntel(id);
+  const { s, reload: reloadProfile, version } = useProfile(id);
   const [engaged, setEngaged] = useState(false);
   const [merging, setMerging] = useState(false);
   const [addPerson, setAddPerson] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const [compact, setCompact] = useState(false);
+  const sentinel = useRef<HTMLDivElement>(null);
   const o = d?.organization;
   useCrumbs([{ label: 'Directory' }, { label: 'Organizations', to: '/organizations' }, { label: o?.name ?? 'Organization' }]);
+  useEffect(() => {
+    const el = sentinel.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting), { rootMargin: '-56px 0px 0px 0px' });
+    io.observe(el); return () => io.disconnect();
+  }, [!!o]);
 
   if (err) return err.includes('not found') ? <NotFound what="organization" /> : <Page><LoadError message={err} retry={load} /></Page>;
   if (!d || !o) return <Page><Skeleton className="h-7 w-72" /><Skeleton className="h-4 w-96" /><Skeleton className="h-64 w-full" /></Page>;
 
-  const tab = query.get('tab') || 'overview';
+  const raw = query.get('tab') || 'profile';
+  const tab = raw === 'overview' || raw === 'people' || raw === 'group' ? (raw === 'group' ? 'details' : 'profile') : raw === 'notes' ? 'mine' : raw;
   const set = (k: string) => (v: string) => save({ [k]: v });
   const setStartup = (k: string) => (v: unknown) => save({ startup: { [k]: v } });
   const setCorp = (k: string) => (v: unknown) => save({ corporate: { [k]: v } });
-  const web = safeUrl(o.website), li = safeUrl(o.linkedin);
+  const web = safeUrl(o.website);
+  const reloadAll = () => { reloadProfile(); load(); reloadIntel(); };
+  const ctx = { id, name: o.name, s: s!, version, reloadAll, onAddPerson: () => setAddPerson(true) };
   const remove = async () => {
     if (!await confirm({ title: `Delete ${o.name}?`, description: `It goes to the recycle bin with its links from ${num(d.records.length)} records, where an admin can restore it for 30 days; its people stay in the directory meanwhile. Merge it into another record instead if it is a duplicate.`, action: 'Delete organization', destructive: true })) return;
     try { await del(`/api/organizations/${id}`); navigate('/organizations'); ok(`${o.name} deleted`, () => restoreRecord(id).then(() => { ok(`${o.name} restored`); navigate(`/organizations/${id}`); }).catch(fail)); } catch (e) { fail(e); }
   };
+  const stage = d.startup?.funding_stage || s?.key_metrics.find(m => m.key === 'latest_round')?.text?.split(',')[0];
+  const tags = [d.startup?.founded_year ? `Founded ${d.startup.founded_year}` : null, [o.city, o.country].filter(Boolean).join(', ') || null, stage || null, s?.facts?.status && s.facts.status !== 'active' ? STATUS_LABEL[s.facts.status] : null].filter(Boolean) as string[];
+  const actions = <>
+    <ProfileActions id={id} name={o.name} intel={intel} reload={reloadIntel} onPrint={() => window.print()} context={{ sector: o.sector, city: o.city, country: o.country, people: d.people }} />
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {web && <DropdownMenuItem asChild><a href={web} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open {host(o.website)}</a></DropdownMenuItem>}
+        <DropdownMenuItem onSelect={() => setAddPerson(true)}><Plus /> Add person</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => navigator.clipboard.writeText(location.href.split('?')[0]).then(() => ok('Link copied'))}>Copy link</DropdownMenuItem>
+        {isAdmin(me) && <><DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setMerging(true)}><Merge /> Merge a duplicate into this</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem></>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  </>;
 
   return (
     <Page>
-      <PageHeader
-        title={<span className="flex flex-wrap items-center gap-2">{o.name}{!!o.is_startup && <Badge variant="outline" className="font-normal">Startup</Badge>}{!!o.is_corporate && <Badge variant="outline" className="font-normal">Corporate</Badge>}{o.partner_status && <Badge variant="secondary" className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge>}</span>}
-        description={[o.legal_name && o.legal_name !== o.name ? o.legal_name : null, o.sector, [o.city, o.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || undefined}
-        actions={<>
-          <ProfileActions id={id} name={o.name} intel={intel} reload={reloadIntel} onPrint={() => window.print()} context={{ sector: o.sector, city: o.city, country: o.country, people: d.people }} />
-          {web && <Button variant="outline" size="sm" asChild><a href={web} target="_blank" rel="noopener noreferrer"><ExternalLink /> {host(o.website)}</a></Button>}
-          <Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => navigator.clipboard.writeText(location.href.split('?')[0]).then(() => ok('Link copied'))}>Copy link</DropdownMenuItem>
-              {isAdmin(me) && <><DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setMerging(true)}><Merge /> Merge a duplicate into this</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={remove}><Trash2 /> Delete</DropdownMenuItem></>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </>}>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-sm text-muted-foreground">
-          {o.team_name && <span>Team <span className="text-foreground">{o.team_name}</span></span>}
-          {o.spoc_id && <span>SPOC <EntityLink id={o.spoc_id} type="person" className="font-normal text-foreground">{o.spoc_name}</EntityLink></span>}
-          {o.parent_id && <span>{RELATION[o.relation] ?? 'Entity'} of <EntityLink id={o.parent_id} type="organization" className="font-normal text-foreground">{o.parent_name}</EntityLink></span>}
-          <span className="tabular-nums">{num(o.people_count)} people</span>
-          <span><Button variant="link" className="h-auto p-0 font-normal tabular-nums" disabled={!o.engaged_count} onClick={() => setEngaged(true)}>{num(o.engaged_count)} {o.is_corporate ? 'startups' : 'organizations'} engaged</Button></span>
-        </p>
-      </PageHeader>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <Avatar className="size-12 rounded-lg"><AvatarFallback className="rounded-lg">{initials(o.name)}</AvatarFallback></Avatar>
+          <div className="min-w-0 space-y-1">
+            <h1 className="flex flex-wrap items-center gap-2 text-xl leading-7 font-semibold tracking-tight">{o.name}{!!o.is_startup && <Badge variant="outline" className="font-normal">Startup</Badge>}{!!o.is_corporate && <Badge variant="outline" className="font-normal">Corporate</Badge>}{o.partner_status && <Badge variant="secondary" className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge>}</h1>
+            {tags.length > 0 && <p className="text-sm text-muted-foreground">{tags.join(' | ')}</p>}
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              {o.team_name && <span>Team <span className="text-foreground">{o.team_name}</span></span>}
+              {o.spoc_id && <span>SPOC <EntityLink id={o.spoc_id} type="person" className="font-normal text-foreground">{o.spoc_name}</EntityLink></span>}
+              {o.parent_id && <span>{RELATION[o.relation] ?? 'Entity'} of <EntityLink id={o.parent_id} type="organization" className="font-normal text-foreground">{o.parent_name}</EntityLink></span>}
+              <span><Button variant="link" className="h-auto p-0 font-normal tabular-nums" disabled={!o.engaged_count} onClick={() => setEngaged(true)}>{num(o.engaged_count)} {o.is_corporate ? 'startups' : 'organizations'} engaged</Button></span>
+              {intel && intel.visits.length > 0 && <span>Viewed by {intel.visits.slice(0, 3).map(v => v.name.split(' ')[0]).join(', ')}{intel.visits.length > 3 ? ` and ${intel.visits.length - 3} more` : ''}</span>}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 sm:justify-end">{s && <ScoreRing standing={s.standing} />}{actions}</div>
+      </div>
+      <div ref={sentinel} aria-hidden />
+      {compact && <div className="sticky top-14 z-10 -mx-4 -mt-6 flex items-center justify-between gap-2 border-b bg-background/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:-mx-8 lg:px-8">
+        <span className="flex min-w-0 items-center gap-2"><span className="truncate font-semibold">{o.name}</span>{tags[0] && <span className="hidden truncate text-sm text-muted-foreground md:inline">{tags.join(' | ')}</span>}</span>
+        <span className="flex shrink-0 items-center gap-2">{s && <ScoreRing standing={s.standing} size={32} />}<span className="hidden gap-2 md:flex">{actions}</span></span>
+      </div>}
 
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'overview' ? null : v })}>
+      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'profile' ? null : v })}>
         <TabsList className="max-w-full justify-start overflow-x-auto">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="people">People <span className="text-muted-foreground tabular-nums">{num(d.people.length)}</span></TabsTrigger>
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="landscape">Competitive landscape</TabsTrigger>
+          <TabsTrigger value="share">Market share and retention</TabsTrigger>
+          <TabsTrigger value="reports">All reports</TabsTrigger>
+          <TabsTrigger value="metrics">Metrics</TabsTrigger>
           <TabsTrigger value="records">Records <span className="text-muted-foreground tabular-nums">{num(d.records.length)}</span></TabsTrigger>
-          <TabsTrigger value="notes">Notes {!!intel?.notes.length && <span className="text-muted-foreground tabular-nums">{num(intel.notes.length)}</span>}</TabsTrigger>
-          <TabsTrigger value="group">Group <span className="text-muted-foreground tabular-nums">{num(d.entities.length + (o.parent_id ? 1 : 0))}</span></TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
+          <TabsTrigger value="mine">My activity</TabsTrigger>
+          <TabsTrigger value="details">Edit details</TabsTrigger>
+          <TabsTrigger value="activity">Change log</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <TabsContent value="profile" className="mt-4">{s ? <ProfileNavigator {...ctx} /> : <Skeleton className="h-96 w-full" />}</TabsContent>
+        <TabsContent value="landscape" className="mt-4">{s && tab === 'landscape' && <LandscapeTab {...ctx} />}</TabsContent>
+        <TabsContent value="share" className="mt-4">{s && tab === 'share' && <ShareTab {...ctx} />}</TabsContent>
+        <TabsContent value="reports" className="mt-4">{s && tab === 'reports' && <ReportsTab {...ctx} />}</TabsContent>
+        <TabsContent value="metrics" className="mt-4">{s && tab === 'metrics' && <MetricsTab {...ctx} />}</TabsContent>
+
+        <TabsContent value="details" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-6">
             <Card>
               <CardHeader><CardTitle className="text-lg">Details</CardTitle><CardDescription>Changes save when you leave a field.</CardDescription></CardHeader>
@@ -133,7 +167,7 @@ export default function Organization({ id }: { id: string }) {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Startup profile</CardTitle>
-                <CardDescription>{d.startup ? 'Funding and product details.' : 'Turn on if this organisation is a startup.'}</CardDescription>
+                <CardDescription>{d.startup ? 'Funding and product details. Rounds, valuations and statements are kept in their profile sections.' : 'Turn on if this organisation is a startup.'}</CardDescription>
                 <CardAction><Switch aria-label="Startup profile" checked={!!d.startup} onCheckedChange={v => save({ startup: v ? {} : false }, v ? 'Startup profile added' : 'Startup profile removed')} /></CardAction>
               </CardHeader>
               {d.startup && <CardContent>
@@ -141,11 +175,11 @@ export default function Organization({ id }: { id: string }) {
                   <Prop label="Founded" value={d.startup.founded_year} onSave={setStartup('founded_year')} type="number" />
                   <Prop label="Business model" value={d.startup.business_model} onSave={setStartup('business_model')} placeholder="B2B, B2C, B2B2C" />
                   <Prop label="Funding stage" value={d.startup.funding_stage} onSave={setStartup('funding_stage')} />
-                  <Prop label="Total funding" value={d.startup.total_funding} onSave={setStartup('total_funding')} />
+                  <Prop label="Total funding (as reported)" value={d.startup.total_funding} onSave={setStartup('total_funding')} />
                   <Prop label="Last round" value={d.startup.last_round} onSave={setStartup('last_round')} />
                   <Prop label="Last round date" value={d.startup.last_round_date} onSave={setStartup('last_round_date')} type="date" />
-                  <Prop label="Employees" value={d.startup.employees} onSave={setStartup('employees')} />
-                  <Prop label="Annual revenue" value={d.startup.annual_revenue} onSave={setStartup('annual_revenue')} />
+                  <Prop label="Employees (as reported)" value={d.startup.employees} onSave={setStartup('employees')} />
+                  <Prop label="Annual revenue (as reported)" value={d.startup.annual_revenue} onSave={setStartup('annual_revenue')} />
                   <Prop label="Investors" value={d.startup.investors} onSave={setStartup('investors')} long />
                   <Prop label="Technology" long><MultiChoice id="p-tech" value={d.startup.technology || []} choices={TECH} onChange={setStartup('technology')} /></Prop>
                   <Field orientation="horizontal" className="sm:col-span-2"><Switch id="p-dpiit" checked={!!d.startup.dpiit} onCheckedChange={setStartup('dpiit')} /><FieldLabel htmlFor="p-dpiit" className="font-normal">DPIIT recognised</FieldLabel></Field>
@@ -153,8 +187,6 @@ export default function Organization({ id }: { id: string }) {
                 </FieldGroup>
               </CardContent>}
             </Card>
-
-            {intel && <FundingCard orgId={id} rounds={intel.rounds} reload={reloadIntel} />}
 
             <Card>
               <CardHeader>
@@ -177,41 +209,15 @@ export default function Organization({ id }: { id: string }) {
                 </FieldGroup>
               </CardContent>}
             </Card>
+            <GroupTab d={d} save={save} />
           </div>
-
           <div className="flex min-w-0 flex-col gap-6">
             {intel && <RelationshipCard intel={intel} />}
             <Card>
-              <CardHeader><CardTitle className="text-lg">Key people</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'people' })}>All</Button></CardAction></CardHeader>
-              <CardContent><PeopleList people={d.people.slice(0, 5)} /></CardContent>
-            </Card>
-            <Card>
-              <CardHeader><CardTitle className="text-lg">Latest records</CardTitle><CardAction><Button variant="ghost" size="sm" onClick={() => setQuery({ tab: 'records' })}>All</Button></CardAction></CardHeader>
-              <CardContent>
-                {!d.records.length ? <p className="text-sm text-muted-foreground">No connects, applications or deliverables yet.</p> : (
-                  <ItemGroup>
-                    {d.records.slice(0, 5).map((r, i) => (
-                      <div key={r.id}>
-                        {i > 0 && <ItemSeparator />}
-                        <Item size="sm" asChild className="px-0"><a href={recordPath(r, boot.spaces)} onClick={e => linkClick(e, recordPath(r, boot.spaces))}>
-                          <ItemContent><ItemTitle className="line-clamp-1">{r.title}</ItemTitle><ItemDescription>{r.space_name}{r.date ? ` · ${date(r.date)}` : ''}</ItemDescription></ItemContent>
-                        </a></Item>
-                      </div>
-                    ))}
-                  </ItemGroup>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader><CardTitle className="text-lg">Background</CardTitle><CardDescription>Standing context on the record, visible to Nasscom staff. Dated notes go under the Notes tab.</CardDescription></CardHeader>
+              <CardHeader><CardTitle className="text-lg">Background</CardTitle><CardDescription>Standing context on the record, visible to Nasscom staff. Dated notes go under My activity.</CardDescription></CardHeader>
               <CardContent><Prop label="Notes" value={o.notes} onSave={set('notes')} long /></CardContent>
             </Card>
-            {intel && <ViewedBy intel={intel} />}
           </div>
-        </TabsContent>
-
-        <TabsContent value="people" className="mt-4">
-          <Card><CardContent>{d.people.length ? <PeopleList people={d.people} /> : <Empty><EmptyHeader><EmptyMedia variant="icon"><UserRound /></EmptyMedia><EmptyTitle>No people yet</EmptyTitle><EmptyDescription>Add the contacts you work with at {o.name}.</EmptyDescription></EmptyHeader><Button size="sm" onClick={() => setAddPerson(true)}><Plus /> Add person</Button></Empty>}</CardContent></Card>
         </TabsContent>
 
         <TabsContent value="records" className="mt-4">
@@ -235,12 +241,15 @@ export default function Organization({ id }: { id: string }) {
           )}
         </TabsContent>
 
-        <TabsContent value="notes" className="mt-4">
-          {intel && <NotesPanel orgId={id} notes={intel.notes} reload={reloadIntel} />}
-        </TabsContent>
-
-        <TabsContent value="group" className="mt-4">
-          <GroupTab d={d} save={save} />
+        <TabsContent value="mine" className="mt-4 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-6">
+            {intel && <NotesPanel orgId={id} notes={intel.notes} reload={reloadIntel} />}
+            {tab === 'mine' && <ProfileActivity id={id} version={version} />}
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {intel && <RelationshipCard intel={intel} />}
+            {intel && <ViewedBy intel={intel} />}
+          </div>
         </TabsContent>
 
         <TabsContent value="activity" className="mt-4">
@@ -250,13 +259,15 @@ export default function Organization({ id }: { id: string }) {
 
       {engaged && <EngagementsDialog kind="organization" id={id} name={o.name} onClose={() => setEngaged(false)} />}
       {merging && <MergeDialog into={id} name={o.name} onClose={() => setMerging(false)} onDone={() => { setMerging(false); load(); }} />}
-      <PersonForm open={addPerson} onClose={() => setAddPerson(false)} org={{ id, name: o.name }} onSaved={() => { setAddPerson(false); load(); }} />
+      <PersonForm open={addPerson} onClose={() => setAddPerson(false)} org={{ id, name: o.name }} onSaved={() => { setAddPerson(false); reloadAll(); }} />
       {confirmDialog}
       <ProfileSheet d={d} intel={intel} />
+      <PrintSummary s={s} />
     </Page>
   );
 }
 
+const STATUS_LABEL: Record<string, string> = { acquired: 'Acquired', acqui_hired: 'Acqui-hired', deadpooled: 'Deadpooled', public: 'Public' };
 const TECH = ['AI / ML', 'Generative AI', 'IoT', 'Cybersecurity', 'Cloud / SaaS', 'Blockchain', 'AR / VR', 'Robotics', 'Drones', 'Semiconductors', 'Quantum', 'Biotech', 'Cleantech', 'Space tech', 'Data analytics', 'Computer vision'];
 
 function PeopleList({ people }: { people: Detail['people'] }) {

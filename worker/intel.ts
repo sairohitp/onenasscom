@@ -11,7 +11,7 @@ const q = (env: Env, sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(.
 const J = (v: unknown) => JSON.stringify(v);
 const MAX_LIST = 1000;
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'SGD', 'AED', 'JPY'];
-const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // India date
+export const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // India date
 const isDay = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 const https = (v: unknown) => { const s = str(v, 500); if (!s) return ''; if (!/^https:\/\/[^\s]+$/i.test(s)) throw new HttpError(400, 'Links must start with https://'); return s; };
 const paise = (v: unknown) => { if (v === null || v === '' || v === undefined) return null; const n = Math.round(Number(v) * 100); if (!Number.isFinite(n) || n < 0) throw new HttpError(400, 'Enter a valid amount'); return n; };
@@ -267,7 +267,21 @@ on('DELETE', '/api/org-notes/:id', async ({ env, user, params: [id] }) => {
 function roundValues(b: any, creating: boolean) {
   const out: Record<string, unknown> = {};
   if (creating || 'round' in b) { out.round = str(b.round, 80); if (!out.round) throw new HttpError(400, 'Name the round, for example Seed or Series A'); }
-  if ('announced_on' in b) { if (b.announced_on && !isDay(b.announced_on)) throw new HttpError(400, 'Enter a valid date'); out.announced_on = b.announced_on || null; }
+  if ('announced_on' in b) {
+    if (b.announced_on && !isDay(b.announced_on)) throw new HttpError(400, 'Enter a valid date');
+    if (b.announced_on && b.announced_on > today()) throw new HttpError(400, 'A round that has happened cannot be dated in the future');
+    out.announced_on = b.announced_on || null;
+  }
+  for (const k of ['pre_money', 'post_money', 'revenue_ttm'] as const) if (k in b) {
+    const n = b[k] === '' || b[k] == null ? null : Number(b[k]);
+    if (n !== null && (!Number.isFinite(n) || n < 0)) throw new HttpError(400, 'Enter valid valuation and revenue figures');
+    out[k] = n;
+  }
+  if ('ev_ebitda' in b) { const n = b.ev_ebitda === '' || b.ev_ebitda == null ? null : Number(b.ev_ebitda); if (n !== null && !Number.isFinite(n)) throw new HttpError(400, 'Enter a valid EV/EBITDA'); out.ev_ebitda = n; }
+  if ('lead_investors' in b) out.lead_investors = str(b.lead_investors, 500);
+  if ('facilitators' in b) out.facilitators = str(b.facilitators, 500);
+  if ('is_grant' in b) out.is_grant = b.is_grant ? 1 : 0;
+  if ('file_id' in b) out.file_id = b.file_id ? str(b.file_id, 60) : null;
   if ('amount' in b) { const n = b.amount === '' || b.amount == null ? null : Number(b.amount); if (n !== null && (!Number.isFinite(n) || n < 0)) throw new HttpError(400, 'Enter a valid amount'); out.amount = n; }
   if (creating || 'currency' in b) { const c = str(b.currency || 'INR', 3).toUpperCase(); if (!CURRENCIES.includes(c)) throw new HttpError(400, 'Choose a supported currency'); out.currency = c; }
   if ('estimated' in b) out.estimated = b.estimated ? 1 : 0;
@@ -275,12 +289,23 @@ function roundValues(b: any, creating: boolean) {
   if ('source_url' in b) out.source_url = https(b.source_url);
   return out;
 }
+/** Investors on a round who are in the directory: [{ id, lead }], at most 50, never the company itself. */
+function investorLinks(env: Env, roundId: string, orgId: string, v: unknown) {
+  const seen = new Set<string>();
+  return (Array.isArray(v) ? v : []).slice(0, 50).flatMap((x: any) => {
+    const inv = str(x?.id, 60);
+    if (!inv || inv === orgId || seen.has(inv)) return [];
+    seen.add(inv);
+    return [q(env, 'INSERT INTO org_round_investors (round_id, investor_id, lead) SELECT ?, id, ? FROM organizations WHERE id = ? AND archived = 0', roundId, x?.lead ? 1 : 0, inv)];
+  });
+}
 on('POST', '/api/organizations/:id/rounds', async ({ env, req, user, params: [id] }) => {
   requireStaff(user); await orgExists(env, id);
-  const v = roundValues(await body(req), true), rid = uid(), t = now();
+  const b = await body(req), v = roundValues(b, true), rid = uid(), t = now();
   const cols = ['id', 'org_id', 'created_by', 'created_at', 'updated_at', ...Object.keys(v)];
   await env.DB.batch([
     q(env, `INSERT INTO org_rounds (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')})`, rid, id, user.id, t, t, ...Object.values(v)),
+    ...investorLinks(env, rid, id, b.investor_ids),
     q(env, 'INSERT INTO history (item_id,user_id,at,field,before,after) VALUES (?,?,?,?,?,?)', id, user.id, t, 'funding round', null, J(`${v.round}${v.amount != null ? ` ${v.currency} ${v.amount}` : ''}`)),
   ]);
   await onOrgSaved(env, id, user, false, 1);
@@ -289,8 +314,11 @@ on('POST', '/api/organizations/:id/rounds', async ({ env, req, user, params: [id
 on('PATCH', '/api/org-rounds/:id', async ({ env, req, user, params: [id] }) => {
   requireStaff(user);
   if (!(await q(env, 'SELECT 1 FROM org_rounds WHERE id = ?', id).first())) throw new HttpError(404, 'Round not found');
-  const v = roundValues(await body(req), false);
-  if (Object.keys(v).length) await q(env, `UPDATE org_rounds SET ${Object.keys(v).map(k => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...Object.values(v), now(), id).run();
+  const b = await body(req), v = roundValues(b, false), r = await q(env, 'SELECT org_id FROM org_rounds WHERE id = ?', id).first<any>();
+  await env.DB.batch([
+    ...(Object.keys(v).length ? [q(env, `UPDATE org_rounds SET ${Object.keys(v).map(k => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...Object.values(v), now(), id)] : []),
+    ...('investor_ids' in b ? [q(env, 'DELETE FROM org_round_investors WHERE round_id = ?', id), ...investorLinks(env, id, r.org_id, b.investor_ids)] : []),
+  ].concat([q(env, 'SELECT 1')]));
   return json({ ok: true });
 });
 on('DELETE', '/api/org-rounds/:id', async ({ env, req, user, params: [id] }) => {

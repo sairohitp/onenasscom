@@ -19,6 +19,13 @@ export function compact(amount: number | null | undefined, currency = 'INR') {
   return `${sign}${s}${trim(a)}`;
 }
 
+/** Full figure with grouping: 12500000 INR -> ₹1,25,00,000; 2400000 USD -> $2,400,000. */
+export function full(amount: number | null | undefined, currency = 'INR') {
+  if (amount == null || !Number.isFinite(amount)) return '';
+  const s = SYMBOL[currency] ?? `${currency} `;
+  return `${amount < 0 ? '-' : ''}${s}${Math.abs(amount).toLocaleString(currency === 'INR' ? 'en-IN' : 'en-US', { maximumFractionDigits: 0 })}`;
+}
+
 /** Converts between currencies through rupees; null when a rate is missing. */
 export function convert(amount: number, from: string, to: string, rates: Rate[]) {
   if (from === to) return amount;

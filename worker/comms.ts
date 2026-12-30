@@ -516,7 +516,7 @@ on('DELETE', '/api/me/tasks/:id', async ({ env, user, params: [id] }) => {
 // ---------------------------------------------------------------------------------------------- files
 
 const MAX_FILE = 10 * 1024 * 1024;
-const OWNER_KINDS = ['announcement', 'item', 'library', 'event', 'document', 'resource', 'comment', 'template', 'export'];
+const OWNER_KINDS = ['announcement', 'item', 'library', 'event', 'document', 'resource', 'comment', 'template', 'export', 'organization'];
 const MAX_EXPORT = 30 * 1024 * 1024;  // a large export is one file, so it gets more room than an attachment
 
 on('POST', '/api/files', async ({ env, req, user }) => {

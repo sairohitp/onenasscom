@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PublicFrame } from '@/components/app/public-frame';
+import { ClaimDialog } from '@/components/app/claim-dialog';
 
 // Public mentor and startup directories (feature wave 5): consented entries only, no contact details, endless scroll.
 
@@ -91,6 +92,8 @@ export function StartupDirectory({ me }: { me: Me | null }) {
   const dq = useDebounced(q, 250);
   const params = new URLSearchParams(); if (dq) params.set('q', dq); if (sector) params.set('sector', sector); if (stage) params.set('stage', stage);
   const { rows, total, facets, err, sentinel } = usePaged<Startup>(`/api/public/directory/startups${params.size ? `?${params}` : ''}`);
+  const [claiming, setClaiming] = useState<{ id: string; name: string } | null>(null);
+  const canClaim = !!me && me.role === 'applicant';
   useEffect(() => { document.title = 'Startups - onenasscom'; }, []);
   return (
     <PublicFrame me={me}>
@@ -117,14 +120,16 @@ export function StartupDirectory({ me }: { me: Me | null }) {
                 {(s.city || s.state) && <p className="flex items-center gap-1.5 text-muted-foreground"><MapPin className="size-4" /> {[s.city, s.state].filter(Boolean).join(', ')}</p>}
                 {s.programmes.length > 0 && <p className="text-xs text-muted-foreground">nasscom programmes: {s.programmes.map(p => `${p.name}${p.year ? ` (${p.year})` : ''}`).join(', ')}</p>}
               </CardContent>
-              {(safeUrl(s.website) || safeUrl(s.linkedin)) && <CardFooter className="gap-2">
+              {(safeUrl(s.website) || safeUrl(s.linkedin) || canClaim) && <CardFooter className="flex-wrap gap-2">
                 {safeUrl(s.website) && <Button size="sm" variant="outline" asChild><a href={safeUrl(s.website)!} target="_blank" rel="noopener noreferrer">Website <ExternalLink /></a></Button>}
                 {safeUrl(s.linkedin) && <Button size="sm" variant="outline" asChild><a href={safeUrl(s.linkedin)!} target="_blank" rel="noopener noreferrer">LinkedIn <ExternalLink /></a></Button>}
+                {canClaim && <Button size="sm" variant="ghost" onClick={() => setClaiming({ id: s.id, name: s.name })}>Claim this profile</Button>}
               </CardFooter>}
             </Card>
           ))}</Grid>
           {sentinel}
         </>}
+      {claiming && <ClaimDialog org={claiming} onClose={() => setClaiming(null)} />}
     </PublicFrame>
   );
 }
