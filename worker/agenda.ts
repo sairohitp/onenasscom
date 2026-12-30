@@ -4,13 +4,31 @@ import { notifyUsers } from './comms';
 import { eventTeam, loadEvent, logActivity, nowIn, requireEventAdmin, requireEventAdminOf } from './events';
 import { outboundMail, sendTransactional } from './mail';
 import { on, str } from './router';
-import { body, EMAIL_RE, Env, hmac, HttpError, json, now, safeEqual, uid } from './util';
+import { body, EMAIL_RE, Env, hmac, HttpError, json, now, randomToken, safeEqual, uid } from './util';
 
 // Event agenda and participants (feature repository: events.agenda, venues, people, capacity, checkin, feedback, cfp, badges,
 // messages, public-site, participant). Times are wall-clock YYYY-MM-DDTHH:MM in the event's own zone, as the event's are.
 
 const WHEN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const KINDS = ['speaker', 'moderator', 'sponsor', 'exhibitor', 'partner', 'artist'];
+// Eight sponsor levels, each named by the organiser and drawn at one of four logo sizes on the public page (S:9.3.1, S:9.3.4).
+const SIZES = ['s', 'm', 'l', 'xl'];
+const STANDARD_LEVELS: [string, string][] = [['Platinum', 'xl'], ['Gold', 'l'], ['Silver', 'm'], ['Bronze', 'm'], ['Supporting', 's'], ['Community', 's'], ['Media', 's'], ['In kind', 's']];
+export function sponsorLevels(raw: unknown) {
+  let list: any[] = [];
+  try { list = Array.isArray(raw) ? raw : JSON.parse(String(raw || '[]')); } catch { list = []; }
+  return STANDARD_LEVELS.map(([name, size], i) => ({ name: str(list[i]?.name, 40) || name, size: SIZES.includes(list[i]?.size) ? list[i].size : size }));
+}
+const VIEWS = ['simple', 'expanded', 'grid', 'venue'];
+/** The organiser's wording for the three place labels (S:16.6.3); blanks keep the standard words. */
+export function placeLabels(raw: unknown) {
+  let o: any = {};
+  try { o = typeof raw === 'object' && raw ? raw : JSON.parse(String(raw || '{}')); } catch { o = {}; }
+  return { limited: str(o.limited, 30) || 'Limited', filling: str(o.filling, 30) || 'Filling', full: str(o.full, 30) || 'Full' };
+}
+const SPEAKING = ['speaker', 'moderator', 'artist'];
+/** Minutes added to a YYYY-MM-DDTHH:MM wall-clock time, kept in the same form. */
+const plusMinutes = (t: string, m: number) => new Date(Date.parse(t + ':00Z') + m * 60_000).toISOString().slice(0, 16);
 const httpsOrEmpty = (v: string) => { if (v && !/^https:\/\/\S+$/i.test(v)) throw new HttpError(400, 'Links must start with https://'); return v; };
 
 async function loadSession(env: Env, id: string) {
@@ -149,9 +167,14 @@ on('PATCH', '/api/events/:id/agenda-settings', async ({ env, req, user, params: 
     cfp_deadline: 'cfp_deadline' in b ? (/^\d{4}-\d{2}-\d{2}$/.test(b.cfp_deadline || '') ? b.cfp_deadline : null) : e.cfp_deadline,
     cfp_guidelines: 'cfp_guidelines' in b ? str(b.cfp_guidelines, 4000) : e.cfp_guidelines, feedback_open: 'feedback_open' in b ? (b.feedback_open ? 1 : 0) : e.feedback_open,
     badge_layout: 'badge_layout' in b ? JSON.stringify({ org: !!b.badge_layout?.org, ticket: !!b.badge_layout?.ticket, barcode: b.badge_layout?.barcode !== false }) : e.badge_layout,
+    waitlist_message: 'waitlist_message' in b ? str(b.waitlist_message, 500) : e.waitlist_message,
+    schedule_view: 'schedule_view' in b ? (VIEWS.includes(b.schedule_view) ? b.schedule_view : 'simple') : e.schedule_view,
+    self_checkin: 'self_checkin' in b ? (b.self_checkin ? 1 : 0) : e.self_checkin,
+    sponsor_levels: 'sponsor_levels' in b ? JSON.stringify(sponsorLevels(b.sponsor_levels)) : e.sponsor_levels,
+    place_labels: 'place_labels' in b ? JSON.stringify(placeLabels(b.place_labels)) : e.place_labels,
   };
-  await env.DB.prepare('UPDATE events SET schedule_public=?, allow_overlap=?, schedule_frozen=?, cfp_open=?, cfp_deadline=?, cfp_guidelines=?, feedback_open=?, badge_layout=?, updated_at=? WHERE id=?')
-    .bind(v.schedule_public, v.allow_overlap, v.schedule_frozen, v.cfp_open, v.cfp_deadline, v.cfp_guidelines, v.feedback_open, v.badge_layout, now(), id).run();
+  await env.DB.prepare('UPDATE events SET schedule_public=?, allow_overlap=?, schedule_frozen=?, cfp_open=?, cfp_deadline=?, cfp_guidelines=?, feedback_open=?, badge_layout=?, waitlist_message=?, schedule_view=?, self_checkin=?, sponsor_levels=?, place_labels=?, updated_at=? WHERE id=?')
+    .bind(v.schedule_public, v.allow_overlap, v.schedule_frozen, v.cfp_open, v.cfp_deadline, v.cfp_guidelines, v.feedback_open, v.badge_layout, v.waitlist_message, v.schedule_view, v.self_checkin, v.sponsor_levels, v.place_labels, now(), id).run();
   await logActivity(env, id, user.id, 'Changed agenda settings', Object.keys(b).join(', ').replace(/_/g, ' '));
   return json({ ok: true });
 });
@@ -196,6 +219,9 @@ const cleanPerson = (b: any) => {
     kind: KINDS.includes(b.kind) ? b.kind : 'speaker', name: str(b.name, 120), title: str(b.title, 120), company: str(b.company, 200), bio: str(b.bio, 4000),
     email: str(b.email, 200).toLowerCase(), url: httpsOrEmpty(str(b.url, 500)), photo_file: str(b.photo_file, 60) || null, booth: str(b.booth, 40), public: b.public === false || b.public === 0 ? 0 : 1,
     position: Math.floor(Number(b.position) || 0),
+    // Only speaking roles can be featured, and only sponsors have a level.
+    featured: SPEAKING.includes(b.kind) && (b.featured === true || b.featured === 1) ? 1 : 0,
+    level: b.kind === 'sponsor' && Number(b.level) >= 1 && Number(b.level) <= 8 ? Math.floor(Number(b.level)) : null,
   };
   if (!p.name) throw new HttpError(400, 'Enter the name');
   if (p.email && !EMAIL_RE.test(p.email)) throw new HttpError(400, 'Enter a valid email address');
@@ -205,8 +231,8 @@ on('POST', '/api/events/:id/people', async ({ env, req, user, params: [id] }) =>
   await requireEventAdmin(env, user, id);
   await loadEvent(env, id);
   const p = cleanPerson(await body(req)), pid = uid();
-  await env.DB.prepare('INSERT INTO event_people (id,event_id,kind,name,title,company,bio,email,url,photo_file,booth,public,position,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(pid, id, p.kind, p.name, p.title, p.company, p.bio, p.email, p.url, p.photo_file, p.booth, p.public, p.position, now()).run();
+  await env.DB.prepare('INSERT INTO event_people (id,event_id,kind,name,title,company,bio,email,url,photo_file,booth,public,position,featured,level,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .bind(pid, id, p.kind, p.name, p.title, p.company, p.bio, p.email, p.url, p.photo_file, p.booth, p.public, p.position, p.featured, p.level, now()).run();
   await logActivity(env, id, user.id, `Added a ${p.kind}`, p.name);
   return json({ ok: true, id: pid });
 });
@@ -215,8 +241,8 @@ on('PATCH', '/api/event-people/:id', async ({ env, req, user, params: [id] }) =>
   const old = await env.DB.prepare('SELECT * FROM event_people WHERE id = ?').bind(id).first<any>();
   if (!old) throw new HttpError(404, 'Not found');
   const p = cleanPerson({ ...old, ...(await body(req)) });
-  await env.DB.prepare('UPDATE event_people SET kind=?, name=?, title=?, company=?, bio=?, email=?, url=?, photo_file=?, booth=?, public=?, position=? WHERE id=?')
-    .bind(p.kind, p.name, p.title, p.company, p.bio, p.email, p.url, p.photo_file, p.booth, p.public, p.position, id).run();
+  await env.DB.prepare('UPDATE event_people SET kind=?, name=?, title=?, company=?, bio=?, email=?, url=?, photo_file=?, booth=?, public=?, position=?, featured=?, level=? WHERE id=?')
+    .bind(p.kind, p.name, p.title, p.company, p.bio, p.email, p.url, p.photo_file, p.booth, p.public, p.position, p.featured, p.level, id).run();
   await logActivity(env, old.event_id, user.id, `Changed a ${p.kind}`, p.name);
   return json({ ok: true });
 });
@@ -227,6 +253,19 @@ on('DELETE', '/api/event-people/:id', async ({ env, user, params: [id] }) => {
   await env.DB.prepare('DELETE FROM event_people WHERE id = ?').bind(id).run();
   await logActivity(env, p.event_id, user.id, `Removed a ${p.kind}`, p.name);
   return json({ ok: true });
+});
+
+/** Moves the chosen sponsors to another level in one step (S:9.3.3). */
+on('POST', '/api/events/:id/people/level', async ({ env, req, user, params: [id] }) => {
+  await requireEventAdmin(env, user, id);
+  const b = await body(req), level = Math.floor(Number(b.level));
+  const ids: string[] = Array.isArray(b.ids) ? b.ids.slice(0, 500).map((x: unknown) => str(x, 40)).filter(Boolean) : [];
+  if (!ids.length) throw new HttpError(400, 'Choose the sponsors to move');
+  if (!(level >= 1 && level <= 8)) throw new HttpError(400, 'Choose a level from 1 to 8');
+  const res = await env.DB.prepare("UPDATE event_people SET level = ? WHERE event_id = ? AND kind = 'sponsor' AND id IN (SELECT value FROM json_each(?))").bind(level, id, JSON.stringify(ids)).run();
+  const name = sponsorLevels((await loadEvent(env, id)).sponsor_levels)[level - 1].name;
+  await logActivity(env, id, user.id, 'Moved sponsors to another level', `${res.meta.changes} to ${name}`);
+  return json({ ok: true, moved: res.meta.changes });
 });
 
 // Session attendance: the list, and check-in at the door of the room by ticket code.
@@ -402,7 +441,7 @@ export async function publicSchedule(env: Env, eventId: string, who: User | null
       (SELECT COUNT(*) FROM event_session_attendees a WHERE a.session_id = s.id AND a.status IN ('going','checked_in')) AS going,
       COALESCE(s.capacity, (SELECT capacity FROM event_venues v WHERE v.id = s.venue_id)) AS limit_
       FROM event_sessions s WHERE s.event_id = ? AND s.status IN ('published','cancelled') ORDER BY s.starts_at, s.title`).bind(eventId).all<any>() : Promise.resolve({ results: [] as any[] }),
-    env.DB.prepare("SELECT id, kind, name, title, company, bio, url, booth, CASE WHEN photo_file IS NULL THEN '' ELSE '/api/public/event/' || event_id || '/person/' || id END AS photo FROM event_people WHERE event_id = ? AND public = 1 ORDER BY kind, position, name").bind(eventId).all(),
+    env.DB.prepare("SELECT id, kind, name, title, company, bio, url, booth, featured, level, CASE WHEN photo_file IS NULL THEN '' ELSE '/api/public/event/' || event_id || '/person/' || id END AS photo FROM event_people WHERE event_id = ? AND public = 1 ORDER BY kind, position, name").bind(eventId).all(),
     env.DB.prepare('SELECT id, name, address FROM event_venues WHERE event_id = ? ORDER BY position, name').bind(eventId).all(),
     who ? env.DB.prepare('SELECT a.session_id, a.status, (SELECT rating FROM session_feedback f WHERE f.session_id = a.session_id AND f.user_id = a.user_id) AS rated FROM event_session_attendees a JOIN event_sessions s ON s.id = a.session_id WHERE s.event_id = ? AND a.user_id = ?').bind(eventId, who.id).all()
       : Promise.resolve({ results: [] }),
@@ -411,7 +450,8 @@ export async function publicSchedule(env: Env, eventId: string, who: User | null
   const proposals = who ? (await env.DB.prepare("SELECT id, title, status, created_at FROM event_proposals WHERE event_id = ? AND user_id = ? AND status != 'withdrawn' ORDER BY created_at DESC").bind(eventId, who.id).all()).results : [];
   const today = nowIn(e.timezone);
   return json({
-    sessions: sessions.results.map(s => ({ ...s, people: s.people ? String(s.people).split(',') : [], left: s.limit_ == null ? null : Math.max(0, s.limit_ - s.going), limit_: undefined, capacity: undefined })),
+    sessions: sessions.results.map(s => ({ ...s, people: s.people ? String(s.people).split(',') : [], left: s.limit_ == null ? null : Math.max(0, s.limit_ - s.going), limit: s.limit_, limit_: undefined, capacity: undefined })),
+    view: VIEWS.includes(e.schedule_view) ? e.schedule_view : 'simple', waitlist_message: e.waitlist_message || '', sponsor_levels: sponsorLevels(e.sponsor_levels), self_checkin: !!e.self_checkin, place_labels: placeLabels(e.place_labels),
     people: people.results, venues: venues.results, mine: mine.results, has_ticket: ticket || staff, now: today, timezone: e.timezone, feedback_open: !!e.feedback_open,
     cfp: { open: !!e.cfp_open && (!e.cfp_deadline || e.cfp_deadline >= today.slice(0, 10)), deadline: e.cfp_deadline, guidelines: e.cfp_guidelines },
     proposals, ical: `/api/public/event/${eventId}/ical`,
@@ -462,6 +502,43 @@ export async function personalIcal(env: Env, path: string) {
 // ---------------------------------------------------------------------------------------------- participants
 
 /** Reserve a place in a session (or join its waitlist when full). Needs a confirmed ticket for the event. */
+// Self check-in (S:12.1.3, S:11.12.1): each room has a code to scan at its door; an attendee with a ticket who scans it while a
+// session is running there, or in the 15 minutes before it starts, is checked in to that session.
+on('GET', '/api/events/:id/checkin-codes', async ({ env, req, user, params: [id] }) => {
+  await requireEventAdmin(env, user, id);
+  const e = await loadEvent(env, id), origin = env.APP_ORIGIN || new URL(req.url).origin;
+  const venues = (await env.DB.prepare('SELECT id, name, address, checkin_key FROM event_venues WHERE event_id = ? ORDER BY position, name').bind(id).all<any>()).results;
+  const missing = venues.filter(v => !v.checkin_key).map(v => ({ ...v, checkin_key: randomToken(12) }));
+  if (missing.length) await env.DB.batch(missing.map(v => env.DB.prepare('UPDATE event_venues SET checkin_key = ? WHERE id = ? AND checkin_key IS NULL').bind(v.checkin_key, v.id)));
+  const keys = new Map(missing.map(v => [v.id, v.checkin_key]));
+  return json({ enabled: !!e.self_checkin, codes: venues.map(v => ({ venue_id: v.id, name: v.name, address: v.address, url: `${origin}/e/${id}/checkin?v=${v.id}&k=${keys.get(v.id) ?? v.checkin_key}` })) });
+});
+
+on('POST', '/api/portal/venues/:id/checkin', async ({ env, req, user, params: [id] }) => {
+  const k = str((await body(req)).k, 64);
+  const v = await env.DB.prepare('SELECT * FROM event_venues WHERE id = ?').bind(id).first<any>();
+  if (!v || !v.checkin_key || !k || !safeEqual(v.checkin_key, k)) throw new HttpError(404, 'This check-in code is not valid. Ask a member of the event team.');
+  const e = await loadEvent(env, v.event_id);
+  if (!e.self_checkin) throw new HttpError(409, 'Self check-in is off for this event. Show your ticket at the door.');
+  const r = await env.DB.prepare("SELECT * FROM registrations WHERE event_id = ? AND (user_id = ? OR email = ?) AND status IN ('confirmed','checked_in') ORDER BY created_at LIMIT 1").bind(e.id, user.id, user.email).first<any>();
+  if (!r) throw new HttpError(403, 'You need a ticket for this event to check in');
+  const t = nowIn(e.timezone);
+  const s = await env.DB.prepare("SELECT * FROM event_sessions WHERE venue_id = ? AND status = 'published' AND starts_at <= ? AND ends_at > ? ORDER BY starts_at LIMIT 1").bind(id, plusMinutes(t, 15), t).first<any>();
+  if (!s) throw new HttpError(409, `No session is running in ${v.name} right now`);
+  const key = r.user_id ?? 'reg:' + r.id, at = now();
+  const cur = await env.DB.prepare('SELECT status FROM event_session_attendees WHERE session_id = ? AND user_id = ?').bind(s.id, key).first<any>();
+  if (cur?.status === 'checked_in') return json({ ok: true, already: true, session: s.title, starts_at: s.starts_at, room: v.name, event: e.title });
+  if (s.rsvp && cur?.status !== 'going') {
+    const cap = await limitOf(env, s), taken = (await env.DB.prepare("SELECT COUNT(*) AS n FROM event_session_attendees WHERE session_id = ? AND status IN ('going','checked_in')").bind(s.id).first<any>()).n;
+    if (cap != null && taken >= cap) throw new HttpError(409, `${s.title} is full and you have no reserved place`);
+  }
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO event_session_attendees (session_id,user_id,status,at,checked_in_at) VALUES (?,?,'checked_in',?,?) ON CONFLICT(session_id,user_id) DO UPDATE SET status='checked_in', checked_in_at=excluded.checked_in_at").bind(s.id, key, at, at),
+    env.DB.prepare("UPDATE registrations SET status = 'checked_in', checked_in_at = COALESCE(checked_in_at, ?) WHERE id = ? AND status = 'confirmed'").bind(at, r.id),
+  ]);
+  return json({ ok: true, session: s.title, starts_at: s.starts_at, room: v.name, event: e.title });
+});
+
 on('POST', '/api/portal/sessions/:id/rsvp', async ({ env, user, params: [id] }) => {
   const s = await loadSession(env, id);
   if (s.status !== 'published') throw new HttpError(409, 'This session is not taking places');

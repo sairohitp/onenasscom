@@ -362,7 +362,7 @@ function EventPage({ id }: { id: string }) {
           {tab === 'details' && <Details key={e.id + e.status} e={e} admin={admin} onSaved={load} />}
           {tab === 'activity' && <EventActivity key={String(d.registrations.length) + e.status} id={id} />}
           {tab === 'agenda' && <EventAgenda e={e} admin={admin} onChanged={load} />}
-          {tab === 'people' && <EventPeople e={e} admin={admin} />}
+          {tab === 'people' && <EventPeople e={e} admin={admin} onChanged={load} />}
           {tab === 'proposals' && <EventProposals e={e} admin={admin} onChanged={load} />}
           {tab === 'feedback' && <EventFeedback e={e} admin={admin} onChanged={load} />}
           {tab === 'badges' && <EventBadges e={e} admin={admin} onChanged={load} />}

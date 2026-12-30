@@ -3194,8 +3194,8 @@
   "module": "Events",
   "title": "Capacity and waitlists",
   "intent": "Full sessions fill fairly and people know where they stand.",
-  "how": "Capacity per session with places taken; limited places noted at 75%; waitlist when full with an editable message; custom status labels.",
-  "status": "partial",
+  "how": "Capacity per session with places taken; labels Limited, Filling from 75% and Full, each reworded by the organiser; waitlist when full, first come first served, with an editable message; waiting count on each session.",
+  "status": "have",
   "requirements": [
    {
     "id": "S:11.6.4",

@@ -26,7 +26,8 @@ type ReceiptData = {
   tickets: { id: string; name: string; email: string; status: string; amount: number; code: string; seat: string; bib: string; ticket: string }[]; seller: { name?: string } | null;
 };
 /** The order receipt: buyer, tickets with their codes, amounts and tax details. Prints cleanly from the browser. */
-export function Receipt({ url }: { url: string }) {
+/** An order's receipt; `inline` drops the event line, status and number when it sits under a header that already shows them. */
+export function Receipt({ url, inline }: { url: string; inline?: boolean }) {
   const [r, setR] = useState<ReceiptData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api<ReceiptData>(url).then(setR).catch(e => setErr(e.message)); }, [url]);
@@ -35,12 +36,12 @@ export function Receipt({ url }: { url: string }) {
   const o = r.order;
   return (
     <div className="flex flex-col gap-4 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      {!inline && <div className="flex flex-wrap items-start justify-between gap-2">
         <div><p className="font-medium">{r.event.title}</p><p className="text-muted-foreground">{r.event.starts_at ? `${dateTime(r.event.starts_at)} ${r.event.timezone}` : 'Date to be announced'}{r.event.venue ? `, ${r.event.venue}` : ''}</p></div>
         {pill(o.status, ORDER[o.status] ?? o.status)}
-      </div>
+      </div>}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-        <dt className="text-muted-foreground">Order</dt><dd className="tabular-nums">{o.number}</dd>
+        {!inline && <><dt className="text-muted-foreground">Order</dt><dd className="tabular-nums">{o.number}</dd></>}
         <dt className="text-muted-foreground">Placed</dt><dd>{dateTime(new Date(o.created_at).toISOString())}</dd>
         <dt className="text-muted-foreground">Buyer</dt><dd>{o.buyer_name}<br /><span className="text-muted-foreground">{o.buyer_email}</span></dd>
         <dt className="text-muted-foreground">Payment</dt><dd>{o.method === 'free' ? (o.payment_ref === 'complimentary' ? 'Complimentary' : 'Free') : o.method === 'offline' ? `Offline${o.offline_ref ? `, reference ${o.offline_ref}` : ''}` : `Online${o.payment_id ? `, ${o.payment_id}` : ''}`}</dd>

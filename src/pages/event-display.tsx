@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Printer, ShieldCheck, ShieldX } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, post } from '@/lib/api';
 import type { Me } from '@/lib/app';
 import { date, num } from '@/lib/format';
 import { useLocation } from '@/lib/router';
@@ -155,6 +155,26 @@ export function VerifyCertificate({ token, me }: { token: string; me: Me | null 
             <dt className="text-muted-foreground">Name</dt><dd>{c.name}</dd><dt className="text-muted-foreground">Event</dt><dd>{c.event}</dd>
             {c.starts_at && <><dt className="text-muted-foreground">Date</dt><dd>{date(c.starts_at.slice(0, 10))}</dd></>}
             <dt className="text-muted-foreground">Credits</dt><dd>{num(c.credits)} {c.label}</dd></dl></CardContent></Card>}
+    </PublicFrame>
+  );
+}
+
+/** The page a room's self check-in code opens: checks the signed-in attendee in to the session running there (S:12.1.3). */
+export function SelfCheckin({ id, me }: { id: string; me: Me }) {
+  const p = new URLSearchParams(location.search), venue = p.get('v') ?? '', key = p.get('k') ?? '';
+  const [r, setR] = useState<{ ok?: { session: string; room: string; event: string; starts_at: string; already?: boolean }; error?: string } | null>(null);
+  const run = () => { setR(null); post(`/api/portal/venues/${encodeURIComponent(venue)}/checkin`, { k: key }).then(ok => setR({ ok })).catch(e => setR({ error: (e as Error).message })); };
+  useEffect(() => { document.title = 'Check in - onenasscom'; if (venue && key) run(); else setR({ error: 'This check-in link is incomplete. Scan the code at the door again.' }); }, []);
+  return (
+    <PublicFrame me={me} narrow>
+      <Card aria-live="polite">
+        {!r ? <CardHeader><CardTitle>Checking you in</CardTitle><CardDescription>One moment.</CardDescription></CardHeader>
+          : r.ok ? <CardHeader className="items-center text-center"><ShieldCheck className="size-10" aria-hidden />
+            <CardTitle>{r.ok.already ? 'You were already checked in' : 'You are checked in'}</CardTitle>
+            <CardDescription>{r.ok.session}, {r.ok.room}, {r.ok.starts_at.slice(11, 16)}. {r.ok.event}.</CardDescription></CardHeader>
+          : <><CardHeader className="items-center text-center"><ShieldX className="size-10" aria-hidden /><CardTitle>Not checked in</CardTitle><CardDescription>{r.error}</CardDescription></CardHeader>
+            <CardContent className="flex justify-center gap-2"><Button variant="outline" onClick={run}>Try again</Button><Button variant="ghost" asChild><a href={`/e/${id}#schedule`}>See the schedule</a></Button></CardContent></>}
+      </Card>
     </PublicFrame>
   );
 }

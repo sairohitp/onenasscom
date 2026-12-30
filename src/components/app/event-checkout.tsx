@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, Flag, MapPin, MessageSquare, Minus, Plus, Share2, Ticket } from 'lucide-react';
+import { Flag, MapPin, MessageSquare, Minus, Plus, Ticket } from 'lucide-react';
 import { api, ApiError, post } from '@/lib/api';
 import { fail, ok, type Me } from '@/lib/app';
 import { money, plural } from '@/lib/format';
@@ -9,7 +9,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -227,7 +226,7 @@ export function MyEventOrders({ eventId, me, version }: { eventId: string; me: M
               <Button variant="outline" size="sm" onClick={() => setOpen(o)}>Receipt</Button>
               {o.status !== 'cancelled' && <Button variant="ghost" size="sm" onClick={() => setCancel(o)}>Request cancellation</Button>}
             </div></div>
-          {i === 0 && o.status !== 'cancelled' && <Receipt url={`/api/portal/orders/${o.id}`} />}
+          {i === 0 && o.status !== 'cancelled' && <Receipt url={`/api/portal/orders/${o.id}`} inline />}
         </div>
       ))}</CardContent>
       {open && <ResponsiveDialog open onOpenChange={() => setOpen(null)} title={`Order ${open.number}`} className="sm:max-w-xl"><Receipt url={`/api/portal/orders/${open.id}`} /></ResponsiveDialog>}
@@ -260,19 +259,11 @@ export function AccessGate({ e, me, onChanged }: { e: CheckoutEvent; me: Me | nu
   );
 }
 
-/** Share links, the map link for in-person venues, and the ask-the-organiser and report-a-problem forms. */
+/** The map link for in-person venues, and the ask-the-organiser and report-a-problem forms (sharing is ShareMenu, beside them). */
 export function EventActions({ e, me }: { e: { id: string; title: string; venue: string; mode: string }; me: Me | null }) {
   const [dialog, setDialog] = useState<'question' | 'issue' | null>(null);
-  const url = `${location.origin}/e/${e.id}`, text = encodeURIComponent(e.title), link = encodeURIComponent(url);
-  const shares: [string, string][] = [['WhatsApp', `https://wa.me/?text=${text}%20${link}`], ['LinkedIn', `https://www.linkedin.com/sharing/share-offsite/?url=${link}`],
-    ['X', `https://twitter.com/intent/tweet?text=${text}&url=${link}`], ['Email', `mailto:?subject=${text}&body=${link}`]];
   return (
     <div className="flex flex-wrap gap-2">
-      <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" size="sm"><Share2 /> Share</Button></DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => navigator.clipboard.writeText(url).then(() => ok('Link copied'))}><Copy /> Copy link</DropdownMenuItem>
-          {shares.map(([l, h]) => <DropdownMenuItem key={l} asChild><a href={h} target="_blank" rel="noopener noreferrer"><ExternalLink /> {l}</a></DropdownMenuItem>)}
-        </DropdownMenuContent></DropdownMenu>
       {e.venue && e.mode !== 'online' && <Button variant="outline" size="sm" asChild><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.venue)}`} target="_blank" rel="noopener noreferrer"><MapPin /> Map</a></Button>}
       <Button variant="outline" size="sm" onClick={() => setDialog('question')}><MessageSquare /> Ask the organiser</Button>
       <Button variant="ghost" size="sm" onClick={() => setDialog('issue')}><Flag /> Report a problem</Button>

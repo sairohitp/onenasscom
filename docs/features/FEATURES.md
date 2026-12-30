@@ -15,8 +15,8 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 | Status | Features | Requirements |
 |---|---|---|
-| have | 74 | 562 |
-| partial | 40 | 440 |
+| have | 75 | 569 |
+| partial | 39 | 433 |
 | build | 0 | 0 |
 | na | 4 | 52 |
 
@@ -444,11 +444,11 @@ Withdrawn requirements and acceptance tests are kept in the catalogue but not co
 
 **Sources.** E:6.6.2, E:19.2.1, E:19.2.2, E:19.3.1, E:19.3.2, E:19.3.3, E:19.3.4, E:19.3.5, S:9.1.1, S:9.1.2, S:9.1.3, S:9.1.4, S:9.1.5, S:9.3.1, S:9.3.2, S:9.3.3, S:9.3.4, S:9.3.5, S:9.4.1, S:9.4.2, S:9.5.1, S:9.5.2, S:9.5.4, S:9.5.5, S:9.5.6, S:9.6.1, S:9.6.2, S:9.7.1, S:9.8.1, S:9.8.2, S:9.8.3, S:9.9.1, S:9.9.2, S:9.10.1, S:9.12.1, S:9.2.1, S:9.2.2
 
-### Capacity and waitlists (partial)
+### Capacity and waitlists (have)
 
 **Intent.** Full sessions fill fairly and people know where they stand.
 
-**How it works in onenasscom.** Capacity per session with places taken; limited places noted at 75%; waitlist when full with an editable message; custom status labels.
+**How it works in onenasscom.** Capacity per session with places taken; labels Limited, Filling from 75% and Full, each reworded by the organiser; waitlist when full, first come first served, with an editable message; waiting count on each session.
 
 **Sources.** S:11.6.4, S:16.5.1, S:16.5.2, S:17.5.3, S:16.6.1, S:16.6.2, S:16.6.3
 

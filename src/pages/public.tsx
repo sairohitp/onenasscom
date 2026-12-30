@@ -397,8 +397,8 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
       {query.get('payment') === 'ok' && <Alert><AlertTitle>Payment received</AlertTitle><AlertDescription>Your tickets are below.</AlertDescription></Alert>}
       {split ? <div className="grid items-center gap-6 md:grid-cols-2">{title}{banner}</div> : <>{banner}{title}</>}
       <div className="flex flex-wrap items-start gap-2">
-        <div className="me-auto"><EventActions e={e} me={me} /></div>
         <ShareMenu title={e.title} url={`${location.origin}/e/${id}`} />
+        <EventActions e={e} me={me} />
       </div>
       {participant && <ParticipantActions eventId={id} data={participant} onChanged={changed} />}
       {e.tabs.length > 1 ? <Tabs value={tab || e.landing_tab} onValueChange={setTab} className="gap-6">

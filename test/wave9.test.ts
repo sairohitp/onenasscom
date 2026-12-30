@@ -47,3 +47,16 @@ test('downloads never carry a type a browser would run', () => {
   assert.equal(servedType('image/png'), 'image/png');
   assert.equal(servedType('application/pdf'), 'application/pdf');
 });
+
+test('event wall-clock times are shown as written, whatever the saved time zone', async () => {
+  const { setZone, time, dateTime } = await import('../src/lib/format');
+  for (const tz of ['Asia/Kolkata', 'America/New_York', 'Pacific/Auckland']) {
+    setZone(tz);
+    assert.equal(time('2026-12-30T18:37'), '18:37', tz);
+    assert.equal(dateTime('2026-12-31T00:07'), '31 Dec 2026, 00:07', tz);
+  }
+  setZone('Asia/Kolkata');
+  assert.equal(time(Date.UTC(2026, 11, 30, 13, 7)), '18:37');           // a timestamp moves into the zone
+  assert.equal(time('2026-12-30T13:07:00Z'), '18:37');
+  setZone();
+});

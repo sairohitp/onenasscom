@@ -24,6 +24,7 @@ const Portal = lazy(() => import('@/pages/portal'));
 const EventSignage = lazy(() => import('@/pages/event-display').then(m => ({ default: m.EventSignage })));
 const EventPrint = lazy(() => import('@/pages/event-display').then(m => ({ default: m.EventPrint })));
 const Certificate = lazy(() => import('@/pages/event-display').then(m => ({ default: m.Certificate })));
+const SelfCheckin = lazy(() => import('@/pages/event-display').then(m => ({ default: m.SelfCheckin })));
 const VerifyCertificate = lazy(() => import('@/pages/event-display').then(m => ({ default: m.VerifyCertificate })));
 const StatusPage = lazy(() => import('@/pages/site-pages').then(m => ({ default: m.StatusPage })));
 const SitePage = lazy(() => import('@/pages/site-pages').then(m => ({ default: m.SitePage })));
@@ -100,6 +101,10 @@ function App() {
   if ((m = path.match(new RegExp(`^/e/${UUID}$`)))) return shell(<Public page="event" id={m[1]} me={me} />);
   if ((m = path.match(new RegExp(`^/e/${UUID}/signage$`)))) return shell(<EventSignage id={m[1]!} />);
   if ((m = path.match(new RegExp(`^/e/${UUID}/print$`)))) return shell(<EventPrint id={m[1]!} />);
+  if ((m = path.match(new RegExp(`^/e/${UUID}/checkin$`)))) {
+    if (!me) { navigate(`/login?next=${encodeURIComponent(path + location.search)}`, true); return null; }
+    return shell(<SelfCheckin id={m[1]!} me={me} />);
+  }
   if ((m = path.match(/^\/verify\/([0-9a-f-]{36}\.[0-9a-f]{20})$/))) return shell(<VerifyCertificate token={m[1]!} me={me} />);
   if ((m = path.match(/^\/p\/([a-z0-9-]{1,60})$/))) return shell(<SitePage key={m[1]} slug={m[1]!} me={me} />);
   if (path === '/status') return shell(<StatusPage me={me} />);

@@ -17,7 +17,10 @@ export function setZone(tz?: string) {
 function parts(v: string | number) {
   const d = typeof v === 'number' ? new Date(v) : toDate(v);
   if (isNaN(d.getTime())) return null;
-  if (!zone || (typeof v === 'string' && v.length <= 10)) return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), hh: d.getHours(), mm: d.getMinutes() };
+  // Calendar dates and wall-clock times without a zone ("2026-12-30T18:37", an event's own local time) are shown as written;
+  // only real moments (timestamps, or strings ending in Z or an offset) move into the person's zone.
+  const wall = typeof v === 'string' && !/(Z|[+-]\d{2}:?\d{2})$/.test(v);
+  if (!zone || wall) return { y: d.getFullYear(), m: d.getMonth(), d: d.getDate(), hh: d.getHours(), mm: d.getMinutes() };
   const o: Record<string, number> = {};
   for (const p of zone.formatToParts(d)) if (p.type !== 'literal') o[p.type] = Number(p.value);
   return { y: o.year, m: o.month - 1, d: o.day, hh: o.hour % 24, mm: o.minute };
