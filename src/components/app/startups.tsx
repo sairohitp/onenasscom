@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { useConfirm } from '@/components/app/states';
 import { NewTicketDialog, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 
@@ -83,23 +83,23 @@ export function CohortBulk({ space, ids, clear, onDone }: { space: Space; ids: s
     <Button variant="outline" size="sm" onClick={() => run('freeze', {}, 'Milestones frozen')}><Lock /> Freeze scope</Button>
     <Button variant="outline" size="sm" onClick={() => run('unfreeze', {}, 'Milestones unfrozen')}><LockOpen /> Unfreeze scope</Button>
     {dialog === 'move' && (
-      <ResponsiveDialog open onOpenChange={o => !o && setDialog(null)} title="Move to another startup pipeline" description={`${n} move with their milestones, files and history.`} className="sm:max-w-md">
-        <FieldGroup className="pb-4 sm:pb-0">
+      <ResponsiveDialog open onOpenChange={o => !o && setDialog(null)} title="Move to another startup pipeline" description={`${n}, with their milestones, files and history`} className="sm:max-w-md">
+        <FieldGroup>
           <Field><FieldLabel htmlFor="mv-t">Pipeline</FieldLabel>
             <Select value={target} onValueChange={setTarget}><SelectTrigger id="mv-t" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
               <SelectContent>{targets.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
           </Field>
-          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={busy || !target} onClick={() => run('transfer', { target }, `Moved ${n}`)}>{busy && <Spinner />} Move</Button></div>
+          <DialogActions><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={busy || !target} onClick={() => run('transfer', { target }, `Moved ${n}`)}>{busy && <Spinner over />} Move</Button></DialogActions>
         </FieldGroup>
       </ResponsiveDialog>
     )}
     {dialog === 'tags' && (
-      <ResponsiveDialog open onOpenChange={o => !o && setDialog(null)} title="Update tags" description={`For ${n}. Separate tags with commas.`} className="sm:max-w-md">
-        <FieldGroup className="pb-4 sm:pb-0">
+      <ResponsiveDialog open onOpenChange={o => !o && setDialog(null)} title="Update tags" description={n} className="sm:max-w-md">
+        <FieldGroup>
           <Field><FieldLabel htmlFor="ct-add">Add tags</FieldLabel><Input id="ct-add" value={add} onChange={e => setAdd(e.target.value)} /></Field>
           <Field><FieldLabel htmlFor="ct-rm">Remove tags</FieldLabel><Input id="ct-rm" value={remove} onChange={e => setRemove(e.target.value)} /></Field>
-          <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
-            <Button disabled={busy || (!add.trim() && !remove.trim())} onClick={() => run('tags', { add: splitTags(add), remove: splitTags(remove) }, 'Tags updated')}>{busy && <Spinner />} Update tags</Button></div>
+          <DialogActions><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button>
+            <Button disabled={busy || (!add.trim() && !remove.trim())} onClick={() => run('tags', { add: splitTags(add), remove: splitTags(remove) }, 'Tags updated')}>{busy && <Spinner over />} Update tags</Button></DialogActions>
         </FieldGroup>
       </ResponsiveDialog>
     )}
@@ -236,7 +236,7 @@ export function Milestones({ id, can }: { id: string; can: boolean }) {
         {frozen && <Badge variant="outline" className="font-normal"><Lock /> Scope frozen{founder ? ': only the program team can change milestones' : ''}</Badge>}
         {editable && <Button size="sm" className="ms-auto" onClick={() => setEditing('new')}><Plus /> Add milestone</Button>}
       </div>
-      {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No milestones yet</EmptyTitle><EmptyDescription>Milestones set the goals this startup works towards during the program.</EmptyDescription></EmptyHeader></Empty> : (
+      {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No milestones yet</EmptyTitle></EmptyHeader></Empty> : (
         <ul className="divide-y rounded-lg border">{rows.map(m => (
           <li key={m.id} className="flex flex-wrap items-start gap-3 px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -267,11 +267,11 @@ function MilestoneDialog({ id, m, onClose, onSaved }: { id: string; m: Milestone
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={m ? 'Edit milestone' : 'Add milestone'} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="ms-t">Title</FieldLabel><Input id="ms-t" required autoFocus maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="ms-d">Description</FieldLabel><Textarea id="ms-d" rows={3} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="ms-due">Due on</FieldLabel><Input id="ms-due" type="date" value={v.due_on} onChange={e => setV({ ...v, due_on: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim()}>{busy && <Spinner />} Save</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim()}>{busy && <Spinner over />} Save</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -310,7 +310,7 @@ export function Tickets({ id }: { id: string }) {
           </button></li>
         ))}</ul>
       )}
-      {creating && <NewTicketDialog endpoint={`/api/items/${id}/tickets`} title="Raise a ticket" description="The program team is notified and replies here." onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
+      {creating && <NewTicketDialog endpoint={`/api/items/${id}/tickets`} title="Raise a ticket" onClose={() => setCreating(false)} onSaved={() => { setCreating(false); load(); }} />}
       {open && <TicketThread id={open} onClose={() => { setOpen(null); load(); }} />}
     </div>
   );
@@ -327,13 +327,13 @@ export function ConnectDialog({ itemId, onClose }: { itemId: string; onClose: ()
     try { await post(`/api/items/${itemId}/connects`, { kind, message }); ok('Request sent to the program team'); onClose(); } catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request a connect" description="Ask the program team for an introduction." className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request a connect" className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="cn-k">Type</FieldLabel>
           <Select value={kind} onValueChange={setKind}><SelectTrigger id="cn-k" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{Object.entries(CONNECT_KINDS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
         <Field><FieldLabel htmlFor="cn-m">What are you looking for?</FieldLabel><Textarea id="cn-m" required rows={4} value={message} onChange={e => setMessage(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !message.trim()}>{busy && <Spinner />} Send request</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !message.trim()}>{busy && <Spinner over />} Send request</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -352,7 +352,7 @@ export function FundingRequests({ id }: { id: string }) {
   if (!rows) return <Skeleton className="h-24 w-full" />;
   return (
     <div className="flex flex-col gap-3">
-      {!rows.length ? <p className="text-muted-foreground">No funding requests yet. Ask the program team for funding from one of the open funds.</p> : (
+      {!rows.length ? <p className="text-muted-foreground">No funding requests yet</p> : (
         <ul className="flex flex-col gap-2">{rows.map(r => (
           <li key={r.id} className="rounded-lg border px-3 py-2">
             <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.fund ?? 'Any fund'}</span>
@@ -382,8 +382,8 @@ function FundingRequestDialog({ itemId, onClose, onDone }: { itemId: string; onC
     catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request funding" description="The program team reviews the request and replies here." className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request funding" className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="fr-f">Fund</FieldLabel>
           <Select value={v.fund_id} onValueChange={fund_id => setV({ ...v, fund_id })} disabled={!funds}><SelectTrigger id="fr-f" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="any">Any fund the team suggests</SelectItem>{funds?.map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent></Select></Field>
@@ -392,7 +392,7 @@ function FundingRequestDialog({ itemId, onClose, onDone }: { itemId: string; onC
           {fund.closes_on && <p>Closes {date(fund.closes_on)}</p>}</div>}
         <Field><FieldLabel htmlFor="fr-a">Amount sought (INR)</FieldLabel><Input id="fr-a" inputMode="decimal" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
         <Field><FieldLabel htmlFor="fr-p">What is the funding for?</FieldLabel><Textarea id="fr-p" required rows={4} maxLength={2000} value={v.purpose} onChange={e => setV({ ...v, purpose: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.purpose.trim()}>{busy && <Spinner />} Send request</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.purpose.trim()}>{busy && <Spinner over />} Send request</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );

@@ -39,7 +39,7 @@ export function PinnedReports() {
           </CardHeader>
           <CardContent>{result
             ? <ReportChart result={report.spec.dims.length === 1 ? { ...result, rows: result.rows.slice(0, 8) } : result} spec={report.spec.chart === 'table' ? { ...report.spec, chart: 'bar' } : report.spec} height={220} compactView />
-            : <p className="text-sm text-muted-foreground">This report could not run. Open it to see why.</p>}</CardContent>
+            : <p className="text-sm text-muted-foreground">This report could not run</p>}</CardContent>
         </Card>
       ))}
     </section>

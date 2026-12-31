@@ -44,7 +44,7 @@ export function PortalLearning() {
           <TabsTrigger value="library">Library {d.items.length ? num(d.items.length) : ''}</TabsTrigger>
         </TabsList>
         <TabsContent value="sessions">
-          {!d.sessions.length ? <p className="text-muted-foreground">No sessions scheduled right now.</p> : (
+          {!d.sessions.length ? <p className="text-muted-foreground">No sessions scheduled</p> : (
             <ul className="divide-y rounded-lg border">{d.sessions.map(s => {
               const full = s.capacity != null && s.registered >= s.capacity;
               return (
@@ -80,7 +80,7 @@ export function PortalLearning() {
           )}
         </TabsContent>
         <TabsContent value="library" className="flex flex-col gap-3">
-          {!groups.length ? <p className="text-muted-foreground">Nothing in the library yet.</p> : groups.map(g => (
+          {!groups.length ? <p className="text-muted-foreground">Nothing in the library yet</p> : groups.map(g => (
             <div key={g.name} className="flex flex-col gap-1">
               {groups.length > 1 && <h3 className="font-medium text-muted-foreground">{g.name}</h3>}
               <ul className="divide-y rounded-lg border">{g.items.map(i => (

@@ -9,7 +9,7 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Message, MessageContent } from '@/components/ui/message';
@@ -144,7 +144,7 @@ function Starter({ info, onPick }: { info: Info | null; onPick: (t: string) => v
   return (
     <Empty className="flex-1 border">
       <EmptyHeader><EmptyTitle>Ask about the records</EmptyTitle>
-        <EmptyDescription>Counts, breakdowns and lists across organisations, people, applications, events, orders, funding, meetings and tickets. Type @ to ask about one record, or / for prepared tasks. Answers come only from what is recorded here.</EmptyDescription></EmptyHeader>
+        </EmptyHeader>
       <div className="flex max-w-xl flex-wrap justify-center gap-2">
         {examples.map(e => <Button key={e} variant="outline" size="sm" onClick={() => onPick(e)}>{e}</Button>)}
         {info?.skills.slice(0, 3).map(s => <Button key={s.key} variant="outline" size="sm" onClick={() => onPick(`/${s.key}`)}>{s.label}</Button>)}
@@ -347,7 +347,7 @@ function Files() {
         actions={<Button variant="outline" onClick={() => navigate('/assistant')}>Back to the assistant</Button>} />
       <Tabs value={fmt} onValueChange={setFmt}><TabsList>{formats.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList></Tabs>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-24" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>No files yet</EmptyTitle><EmptyDescription>Use Keep in Files under an answer with a table to keep it here.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No files yet</EmptyTitle></EmptyHeader></Empty>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm"><thead className="bg-muted"><tr><th className="px-3 py-2 text-left font-medium">File</th><th className="px-3 py-2 text-left font-medium">From chat</th><th className="px-3 py-2 text-right font-medium">Rows</th><th className="px-3 py-2 text-left font-medium">Kept</th><th className="w-24" /></tr></thead>

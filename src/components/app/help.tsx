@@ -42,7 +42,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
     setBusy(false);
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Rate onenasscom" description="It goes to the onenasscom administrators and helps decide what to improve next.">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Rate onenasscom">
       <div className="flex flex-col gap-4">
         <Field>
           <FieldLabel id="nps-l">How likely are you to recommend onenasscom to a colleague?</FieldLabel>
@@ -51,8 +51,8 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
           </ToggleGroup>
           <FieldDescription className="flex justify-between"><span>0 not at all likely</span><span>10 extremely likely</span></FieldDescription>
         </Field>
-        <Field><FieldLabel htmlFor="nps-c">What would make it better? (optional)</FieldLabel><Textarea id="nps-c" rows={4} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></Field>
-        <div className="flex gap-2"><Button onClick={send} disabled={busy || score === ''}>{busy && <Spinner />} Send</Button><Button variant="ghost" onClick={onClose}>Not now</Button></div>
+        <Field><FieldLabel htmlFor="nps-c">What would make it better?</FieldLabel><Textarea id="nps-c" rows={4} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)} /></Field>
+        <div className="flex gap-2"><Button onClick={send} disabled={busy || score === ''}>{busy && <Spinner over />} Send</Button><Button variant="ghost" onClick={onClose}>Not now</Button></div>
       </div>
     </ResponsiveDialog>
   );

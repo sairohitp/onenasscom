@@ -1,28 +1,24 @@
-import { useEffect, useState } from 'react';
-import { FilePlus2, FileText, Link2, Plus, Search, Settings2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { FilePlus2, FileText, Link2, Plus, Settings2 } from 'lucide-react';
 import { api, post } from '@/lib/api';
-import { fail, isAdmin, ok, useApp, type Space, type Stage } from '@/lib/app';
+import { fail, isAdmin, ok, useApp, type Stage } from '@/lib/app';
 import { num, plural } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { cn } from '@/lib/utils';
-import { useDebounced } from '@/hooks/use-debounced';
 import { useLive } from '@/hooks/use-live';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CampaignTable } from '@/components/app/campaign-table';
-import { FacetFilter, ResetFilters } from '@/components/app/filters';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { SpaceView } from '@/components/app/space-view';
 import { StageChart } from '@/components/app/stage-chart';
@@ -30,7 +26,7 @@ import { NotFound } from '@/components/app/states';
 import { EditRequests, MailLog, MarketingLink, PipelineAnalytics, PipelineMeetings, tabLabel, useCount } from '@/components/app/pipeline';
 import { CampaignSettings } from '@/components/app/campaign-settings';
 import { EntityIcon } from '@/components/app/entity-icon';
-import { PickerTitle, PipelinePicker } from '@/components/app/picker';
+import { CampaignField, PickerTitle, PipelinePicker, ProgramField } from '@/components/app/picker';
 
 type FormRow = { id: string; title: string; type: string; status: string; space_id: string | null; responses: number };
 
@@ -42,38 +38,20 @@ export default function Campaigns({ path }: { path: string }) {
 function CampaignList() {
   const { boot, me, reload } = useApp();
   const { query } = useLocation();
-  const [q, setQ] = useState('');
-  const [adding, setAdding] = useState(false);
-  const dq = useDebounced(q, 150).toLowerCase();
-  const prog = query.get('program'), status = query.get('status');
   useCrumbs([{ label: 'Work' }, { label: 'Campaigns' }]);
-  const all = boot.spaces.filter(s => s.role === 'campaign');
-  const list = all.filter(s => (!prog || s.program_id === prog) && (!status || (status === 'open') === !!s.settings.open) && (!dq || s.name.toLowerCase().includes(dq)));
+  const list = useMemo(() => boot.spaces.filter(s => s.role === 'campaign'), [boot.spaces]);
   return (
     <Page>
-      <PageHeader title="Campaigns" actions={isAdmin(me) && <Button size="sm" onClick={() => setAdding(true)}><Plus /> New campaign</Button>} />
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-8 w-full sm:w-72">
-          <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'campaign')}`} aria-label="Search campaigns" />
-        </InputGroup>
-        <FacetFilter title="Program" value={prog} onChange={v => setQuery({ program: v })}
-          options={boot.programs.map(p => ({ value: p.id, label: p.short, count: all.filter(s => s.program_id === p.id).length }))} />
-        <FacetFilter title="Applications" value={status} onChange={v => setQuery({ status: v })}
-          options={[{ value: 'open', label: 'Open', count: all.filter(s => s.settings.open).length }, { value: 'closed', label: 'Closed', count: all.filter(s => !s.settings.open).length }]} />
-        <ResetFilters show={!!(prog || status)} onClick={() => setQuery({ program: null, status: null })} />
-      </div>
-      {!list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>{all.length ? 'No campaigns match' : 'No campaigns'}</EmptyTitle></EmptyHeader></Empty>
-      ) : <CampaignTable list={list} />}
-      {adding && <NewCampaign programId={prog} onClose={() => setAdding(false)} onCreated={async nid => { await reload(); navigate(`/campaigns/${nid}?settings=1`); }} />}
+      <PageHeader title="Campaigns" actions={isAdmin(me) && <Button onClick={() => setQuery({ new: '1' })}><Plus /> New campaign</Button>} />
+      <CampaignTable list={list} />
+      {query.get('new') === '1' && <NewCampaign programId={query.get('program')} onClose={() => setQuery({ new: null })} onCreated={async nid => { await reload(); navigate(`/campaigns/${nid}?settings=1`); }} />}
     </Page>
   );
 }
 
 /** One campaign: rounds with their counts across the top, then applications, the funnel, and its forms. */
 function CampaignPage({ id }: { id: string }) {
-  const { boot, me, reload } = useApp();
+  const { boot, me } = useApp();
   const { query } = useLocation();
   const space = boot.spaces.find(s => s.id === id && s.role === 'campaign');
   const program = boot.programs.find(p => p.id === space?.program_id);
@@ -145,7 +123,7 @@ function CampaignPage({ id }: { id: string }) {
         <TabsContent value="mails" className="min-w-0"><MailLog space={space} /></TabsContent>
         <TabsContent value="forms" className="flex max-w-3xl flex-col gap-4">
           {!forms ? <Skeleton className="h-24 w-full" /> : !forms.length ? (
-            <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><FileText /></EmptyMedia><EmptyTitle>No forms for this campaign</EmptyTitle><EmptyDescription>Create the application form first; applicants use it from the application link.</EmptyDescription></EmptyHeader>
+            <Empty className="border"><EmptyHeader><EmptyTitle>No forms for this campaign</EmptyTitle></EmptyHeader>
               {admin && <EmptyContent><div className="flex gap-2"><Button onClick={() => createForm('application')}><FilePlus2 /> Application form</Button><Button variant="outline" onClick={() => createForm('evaluation')}>Evaluation form</Button></div></EmptyContent>}</Empty>
           ) : <>
             <ItemGroup className="gap-2">{forms.map(f => (
@@ -189,8 +167,7 @@ function RoundCard({ label, count, active, onClick }: { label: string; count: nu
  */
 export function NewCampaign({ programId, onClose, onCreated }: { programId?: string | null; onClose: () => void; onCreated: (id: string) => void }) {
   const { boot } = useApp();
-  const campaigns = boot.spaces.filter(s => s.role === 'campaign');
-  const [program, setProgram] = useState(programId || boot.programs[0]?.id || '');
+  const [program, setProgram] = useState(programId || (boot.programs.length === 1 ? boot.programs[0]!.id : ''));
   const [name, setName] = useState('');
   const [from, setFrom] = useState('standard');
   const [busy, setBusy] = useState(false);
@@ -205,14 +182,11 @@ export function NewCampaign({ programId, onClose, onCreated }: { programId?: str
   };
   return (
     <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title="New campaign" className="sm:max-w-lg">
-      <form onSubmit={submit} className="pb-4 sm:pb-0">
+      <form onSubmit={submit}>
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="nc-program">Program</FieldLabel>
-            <Select value={program} onValueChange={setProgram} required>
-              <SelectTrigger id="nc-program" className="w-full"><SelectValue placeholder="Choose a program" /></SelectTrigger>
-              <SelectContent>{boot.programs.map(p => <SelectItem key={p.id} value={p.id}>{p.short} · {p.name}</SelectItem>)}</SelectContent>
-            </Select>
+            <ProgramField id="nc-program" value={program} onChange={p => setProgram(p ?? '')} />
           </Field>
           <Field>
             <FieldLabel htmlFor="nc-name">Name</FieldLabel>
@@ -220,18 +194,13 @@ export function NewCampaign({ programId, onClose, onCreated }: { programId?: str
           </Field>
           <Field>
             <FieldLabel htmlFor="nc-from">Rounds and fields</FieldLabel>
-            <Select value={from} onValueChange={v => { setFrom(v); const c = campaigns.find(x => x.id === v); if (c && !name) setName(c.name.replace(/20\d\d/, y => String(+y + 1))); }}>
-              <SelectTrigger id="nc-from" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="standard">Standard rounds</SelectItem>
-                {campaigns.length > 0 && <SelectGroup><SelectLabel>Copy from a campaign</SelectLabel>{campaigns.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectGroup>}
-              </SelectContent>
-            </Select>
+            <CampaignField id="nc-from" value={from === 'standard' ? null : from} none="Standard rounds" title="Copy from a campaign"
+              onChange={(c, picked) => { setFrom(c ?? 'standard'); if (picked && !name) setName(picked.replace(/20\d\d/, y => String(+y + 1))); }} />
           </Field>
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || !name.trim() || !program}>{busy && <Spinner />} Create</Button>
-          </div>
+            <Button type="submit" disabled={busy || !name.trim() || !program}>{busy && <Spinner over />} Create</Button>
+          </DialogActions>
         </FieldGroup>
       </form>
     </ResponsiveDialog>

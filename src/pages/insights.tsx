@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ChartColumn, Download, Pin, PinOff, Plus, Printer, Save, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Download, Pin, PinOff, Plus, Printer, Save, Trash2, X } from 'lucide-react';
 import { api, del, patch, post, put } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { download, downloadXlsx, toCsv } from '@/lib/csv';
@@ -12,8 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -81,8 +81,8 @@ function Reports() {
         </div>
       </section>
       {err ? <LoadError message={err} retry={load} /> : !d ? <div className="flex flex-col gap-2">{[0, 1, 2].map(i => <Skeleton key={i} className="h-11" />)}</div> : !d.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><ChartColumn /></EmptyMedia><EmptyTitle>No saved reports yet</EmptyTitle>
-          <EmptyDescription>Build one from New report or a question above. Reports you share appear here for every colleague.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No saved reports yet</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
@@ -154,13 +154,13 @@ function Builder({ id }: { id?: string }) {
     } catch (e) { fail(e); }
   };
   const remove = async () => {
-    if (!report || !(await confirm({ title: `Delete ${report.name}?`, description: 'The report and its pins on Home are removed for everyone. The records it reads are not changed.', action: 'Delete report', destructive: true }))) return;
+    if (!report || !(await confirm({ title: `Delete ${report.name}?`, description: 'The report and its pins on Home are removed for everyone.', action: 'Delete report', destructive: true }))) return;
     try { await del(`/api/insights/reports/${report.id}`); ok('Report deleted'); navigate('/insights'); } catch (e) { fail(e); }
   };
 
   return (
     <Page>
-      <PageHeader title={title} description={report?.description || undefined}
+      <PageHeader title={title}
         actions={<>
           <Button variant="outline" onClick={() => navigate('/insights')}><ArrowLeft /> Reports</Button>
           {report && <Button variant="outline" onClick={togglePin}>{report.pinned ? <><PinOff /> Unpin</> : <><Pin /> Pin to Home</>}</Button>}
@@ -222,7 +222,6 @@ function Builder({ id }: { id?: string }) {
                   <Input type="date" aria-label="From" value={spec.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} />
                   <Input type="date" aria-label="To" value={spec.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} />
                 </div>
-                <FieldDescription>Leave blank for all time.</FieldDescription>
               </Field>
               {spec.dims.length > 0 && <>
                 <Field>
@@ -265,7 +264,6 @@ function Builder({ id }: { id?: string }) {
                 : <>
                   <ReportChart result={result} spec={spec} />
                   {spec.dims.length > 0 && spec.chart !== 'table' && <ReportTable result={result} />}
-                  {spec.dims.length === 2 && spec.chart !== 'table' && <p className="text-xs text-muted-foreground">The chart names the three largest values of {dimLabel(spec.dims[1]).toLowerCase()} and folds the rest into Other; the table lists every one.</p>}
                 </>}
             </CardContent>
           </Card>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MoreHorizontal, Plus, UsersRound } from 'lucide-react';
+import { MoreHorizontal, Plus } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { loadTeams, type Team } from '@/lib/directory';
@@ -9,7 +9,7 @@ import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -57,7 +57,7 @@ export default function Teams() {
       <PageHeader title="Teams"
         actions={isAdmin(me) && <Button onClick={() => setEdit({ name: '', description: '' })}><Plus /> New team</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !teams ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-44" />)}</div>
-        : !teams.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><UsersRound /></EmptyMedia><EmptyTitle>No teams yet</EmptyTitle><EmptyDescription>Add NIPP, Membership, GTM and the others.</EmptyDescription></EmptyHeader></Empty>
+        : !teams.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No teams yet</EmptyTitle></EmptyHeader></Empty>
         : (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {teams.map(t => {
@@ -84,11 +84,11 @@ export default function Teams() {
                         {list.length > 6 && <AvatarGroupCount className="size-8 text-xs">+{list.length - 6}</AvatarGroupCount>}
                       </AvatarGroup>
                       <p className="text-sm leading-6">{list.map((m, i) => <span key={m.id}>{i > 0 && ', '}<EntityLink id={m.id} type="person" className="font-normal">{m.full_name}</EntityLink></span>)}</p>
-                    </> : <p className="text-sm text-muted-foreground">No Nasscom staff on this team yet. Set the team on a person's profile.</p>}
+                    </> : <p className="text-sm text-muted-foreground">No one on this team yet</p>}
                   </CardContent>
                   <CardFooter className="gap-4 border-t text-sm text-muted-foreground tabular-nums">
                     <a className="hover:text-foreground hover:underline" href={`/organizations?tab=all&team=${t.id}`} onClick={e => linkClick(e, `/organizations?tab=all&team=${t.id}`)}>{num(t.organizations ?? 0)} organisations</a>
-                    <a className="hover:text-foreground hover:underline" href={`/people?team=${t.id}`} onClick={e => linkClick(e, `/people?team=${t.id}`)}>{num(t.contacts ?? 0)} people</a>
+                    <a className="hover:text-foreground hover:underline" href={`/people?f.team=${t.id}`} onClick={e => linkClick(e, `/people?f.team=${t.id}`)}>{num(t.contacts ?? 0)} people</a>
                   </CardFooter>
                 </Card>
               );
@@ -100,7 +100,7 @@ export default function Teams() {
           footer={<><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button onClick={save} disabled={!edit.name?.trim()}>{edit.id ? 'Save team' : 'Add team'}</Button></>}>
           <FieldGroup className="gap-4">
             <Field><FieldLabel htmlFor="t-name">Name</FieldLabel><Input id="t-name" autoFocus value={edit.name ?? ''} maxLength={80} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <Field><FieldLabel htmlFor="t-desc">What the team does <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="t-desc" rows={2} maxLength={300} value={edit.description ?? ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
+            <Field><FieldLabel htmlFor="t-desc">What the team does</FieldLabel><Textarea id="t-desc" rows={2} maxLength={300} value={edit.description ?? ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
           </FieldGroup>
         </ResponsiveDialog>
       )}

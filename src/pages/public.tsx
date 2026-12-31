@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ExternalLink, MapPin, Search, Ticket } from 'lucide-react';
+import { CalendarDays, ExternalLink, MapPin, Search } from 'lucide-react';
 import { api, ApiError, post } from '@/lib/api';
-import { fail, ok, type Me } from '@/lib/app';
-import { date, dateTime, money, num, plural, time } from '@/lib/format';
+import { fail, type Me } from '@/lib/app';
+import { date, dateTime, num, plural, time } from '@/lib/format';
 import { linkClick, refParam, useLocation } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
 import { useDebounced } from '@/hooks/use-debounced';
@@ -12,11 +12,10 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
@@ -60,7 +59,6 @@ function Home({ me }: { me: Me | null }) {
     <PublicFrame me={me}>
       <section className="max-w-3xl space-y-3">
         <h1 className="text-3xl font-semibold tracking-tight text-balance md:text-4xl">Grants, industry use cases and open calls for startups</h1>
-        <p className="text-lg text-muted-foreground">Search government schemes, read problem statements from industry, and apply to nasscom programs and challenges.</p>
       </section>
       {error ? <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert> : !d ? <Loading /> : <>
         {showSection(d, 'repositories') && d.repositories.length > 0 && <section className="grid gap-4 md:grid-cols-2">
@@ -88,7 +86,7 @@ function Home({ me }: { me: Me | null }) {
         </section>}
         {showSection(d, 'calls') && <section id="calls" className="flex scroll-mt-20 flex-col gap-3">
           <h2 className="text-lg font-semibold">Open calls</h2>
-          {!d.calls.length ? <p className="text-sm text-muted-foreground">No open calls right now. Check back soon.</p> : (
+          {!d.calls.length ? <p className="text-sm text-muted-foreground">No open calls right now</p> : (
             <ItemGroup className="gap-2">{d.calls.map(c => (
               <Item key={c.key} variant="outline" asChild><a href={`/apply/${c.key}`} onClick={e => linkClick(e as any, `/apply/${c.key}`)}>
                 <ItemContent><ItemTitle>{c.name}</ItemTitle>{c.description && <ItemDescription>{c.description}</ItemDescription>}</ItemContent>
@@ -225,7 +223,7 @@ function PublicCalendar({ me }: { me: Me | null }) {
   return (
     <PublicFrame me={me}>
       <div className="flex flex-col gap-1"><h1 className="text-2xl font-semibold tracking-tight">Calendar</h1>
-        <p className="text-muted-foreground">Working days, holidays and public events{d ? ` at ${d.org_name}` : ''}.</p></div>
+        </div>
       {err ? <Empty className="border"><EmptyHeader><EmptyTitle>Calendar not available</EmptyTitle><EmptyDescription>{err}</EmptyDescription></EmptyHeader></Empty> : <>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setMonth(shiftMonth(month, -1))}>Previous</Button>
@@ -256,7 +254,7 @@ function Support({ me }: { me: Me | null }) {
         <p className="text-muted-foreground">Report a problem, raise a grievance or ask the nasscom team a question. The team replies by email.{mail ? <> You can also write to <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${mail}`}>{mail}</a>.</> : null}</p></div>
       {sent ? (
         <Alert><AlertTitle>Your request is with the team</AlertTitle><AlertDescription>
-          A reply will come to {v.email}.{me ? ' You can also follow your requests from the portal.' : ''}
+          Reply address: {v.email}
           <Button variant="outline" size="sm" className="mt-2" onClick={() => { setSent(false); setV({ ...v, subject: '', body: '' }); }}>Send another request</Button>
         </AlertDescription></Alert>
       ) : (
@@ -273,7 +271,7 @@ function Support({ me }: { me: Me | null }) {
           <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
             <label htmlFor="sp-w">Leave this empty</label><input id="sp-w" tabIndex={-1} autoComplete="off" value={v.website} onChange={e => setV({ ...v, website: e.target.value })} />
           </div>
-          <Button type="submit" className="self-start" disabled={busy || !v.name.trim() || !v.email.trim() || !v.subject.trim() || !v.body.trim()}>{busy && <Spinner />} Send request</Button>
+          <Button type="submit" className="self-start" disabled={busy || !v.name.trim() || !v.email.trim() || !v.subject.trim() || !v.body.trim()}>{busy && <Spinner over />} Send request</Button>
         </form>
       )}
     </PublicFrame>
@@ -305,7 +303,7 @@ function PublicForm({ id, me }: { id: string; me: Me | null }) {
       {f.description && <p className="whitespace-pre-line text-muted-foreground">{f.description}</p>}
       {f.settings.closes_at && <p className="text-sm text-muted-foreground">Closes after {date(f.settings.closes_at)}.</p>}</header>
     {f.settings.login_required && !me ? (
-      <Card><CardHeader><CardTitle>Sign in to continue</CardTitle><CardDescription>It takes a minute, and lets you see what you submitted later.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Sign in to continue</CardTitle></CardHeader>
         <CardFooter><Button asChild><a href={`/login?next=/f/${id}`}>Sign in</a></Button></CardFooter></Card>
     ) : <Card><CardContent><FormFill questions={f.questions} onSubmit={submit} busy={busy} disabled={f.preview} draftKey={`form:${id}`} /></CardContent></Card>}
   </>;
@@ -412,7 +410,7 @@ function PublicEvent({ id, me }: { id: string; me: Me | null }) {
       {!me && <JoinPrompt eventId={id} community={e.chat_on || e.directory_on} />}
       <MyEventOrders eventId={id} me={me} version={version} />
       {e.registration === 'external' ? (!e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
-        : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>This event takes registrations on the organiser's own site.</CardDescription></CardHeader>
+        : <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>Registration is on the organizer's own site</CardDescription></CardHeader>
           <CardFooter><Button asChild><a href={e.external_url} target="_blank" rel="noopener noreferrer">Register on the organiser's site</a></Button></CardFooter></Card>)
       : !e.open ? <Unavailable title="Registrations are closed" text="This event is not taking registrations." />
       : e.access !== 'open' && e.access !== 'invited' ? <AccessGate e={e} me={me} onChanged={load} />

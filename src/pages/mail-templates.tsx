@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Mail, Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { dateTime } from '@/lib/format';
 import { navigate } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -47,7 +47,7 @@ function List() {
     <Page>
       <PageHeader title="Mail templates" actions={<Button onClick={create}><Plus /> New template</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Mail /></EmptyMedia><EmptyTitle>No templates yet</EmptyTitle><EmptyDescription>Write a message once and start announcements from it.</EmptyDescription></EmptyHeader>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No templates yet</EmptyTitle></EmptyHeader>
           <EmptyContent><Button onClick={create}><Plus /> New template</Button></EmptyContent></Empty>
       ) : (
         <div className="flex flex-col gap-3">

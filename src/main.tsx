@@ -12,6 +12,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AppSidebar, CommandPalette, Page, SiteHeader } from '@/components/app/shell';
 import { NoAccess, NotFound } from '@/components/app/states';
+import { showFullTextOnHover } from '@/lib/full-text';
 import { seedListPrefs } from '@/lib/list-prefs';
 import './index.css';
 
@@ -201,6 +202,7 @@ function BootFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+showFullTextOnHover();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <DirectionProvider dir="ltr">

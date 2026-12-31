@@ -141,7 +141,7 @@ export function PipelineDialog({ org, onClose, onDone }: { org: { id: string; na
     try { await post('/api/crm/deals', { org_id: org.id, ...v, value: v.value || null }); ok(`${org.name} added to ${p?.name}`); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Add ${org.name} to a pipeline`} description="Track the conversation through its stages. You become its owner; change that on the pipeline board."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Add ${org.name} to a pipeline`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy || !p}>Add to pipeline</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="pd-pipe">Pipeline</FieldLabel>
@@ -154,8 +154,8 @@ export function PipelineDialog({ org, onClose, onDone }: { org: { id: string; na
           <Select value={v.stage} onValueChange={stage => setV({ ...v, stage })}><SelectTrigger id="pd-stage" className="w-full"><SelectValue /></SelectTrigger><SelectContent>{p.stages.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent></Select>
         </Field>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field><FieldLabel htmlFor="pd-value">Value in rupees <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="pd-value" type="number" min={0} inputMode="decimal" value={v.value} onChange={e => setV({ ...v, value: e.target.value })} /></Field>
-          <Field><FieldLabel htmlFor="pd-next">Next step <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="pd-next" value={v.next_step} maxLength={300} onChange={e => setV({ ...v, next_step: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="pd-value">Value in rupees</FieldLabel><Input id="pd-value" type="number" min={0} inputMode="decimal" value={v.value} onChange={e => setV({ ...v, value: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="pd-next">Next step</FieldLabel><Input id="pd-next" value={v.next_step} maxLength={300} onChange={e => setV({ ...v, next_step: e.target.value })} /></Field>
         </div>
       </FieldGroup>
     </ResponsiveDialog>
@@ -170,13 +170,8 @@ export function RequestDialog({ kind: initial, org, onClose, onDone }: { kind: s
     setBusy(true);
     try { await post('/api/org-requests', { ...v, org_id: org?.id ?? null }); ok('Request sent. You will be notified when it is answered.'); onDone(); } catch (e) { fail(e); } finally { setBusy(false); }
   };
-  const help: Record<string, string> = {
-    update: 'Ask the profile owner to refresh details that look out of date.', edit: 'Propose a corrected value. The reviewer can apply it to the profile in one step.',
-    question: 'Ask the team that owns this relationship.', membership: 'Record that this organization wants to join or change its Nasscom membership.',
-    research: 'Ask the research desk for analysis. Track it under Directory, Requests.', coverage: 'Ask for a sector or theme the directory does not cover yet.',
-  };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${REQUEST_KIND[v.kind]}${org ? `: ${org.name}` : ''}`} description={help[v.kind]}
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${REQUEST_KIND[v.kind]}${org ? `: ${org.name}` : ''}`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy || (edit ? !v.proposed.trim() : v.kind !== 'membership' && !v.message.trim())}>Send request</Button></>}>
       <FieldGroup>
         {!org && <Field><FieldLabel htmlFor="rq-kind">Kind</FieldLabel>
@@ -190,7 +185,7 @@ export function RequestDialog({ kind: initial, org, onClose, onDone }: { kind: s
           </Field>
           <Field><FieldLabel htmlFor="rq-value">Correct value</FieldLabel><Input id="rq-value" value={v.proposed} maxLength={300} onChange={e => setV({ ...v, proposed: e.target.value })} /></Field>
         </div>}
-        <Field><FieldLabel htmlFor="rq-msg">{edit ? 'Source or reason' : v.kind === 'membership' ? 'Notes' : 'What do you need?'}{(edit || v.kind === 'membership') && <span className="font-normal text-muted-foreground"> (optional)</span>}</FieldLabel>
+        <Field><FieldLabel htmlFor="rq-msg">{edit ? 'Source or reason' : v.kind === 'membership' ? 'Notes' : 'What do you need?'}</FieldLabel>
           <Textarea id="rq-msg" rows={4} maxLength={4000} value={v.message} onChange={e => setV({ ...v, message: e.target.value })} />
         </Field>
       </FieldGroup>
@@ -231,7 +226,7 @@ export function FundingCard({ orgId, rounds, reload }: { orgId: string; rounds: 
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Funding rounds</CardTitle>
-        <CardDescription>{rounds.length ? `${plural(rounds.length, 'round')} on record. Estimates are marked est.` : 'Record each round with its source, so totals and sector rankings are traceable.'}</CardDescription>
+        <CardDescription>{plural(rounds.length, 'round')}</CardDescription>
         <CardAction className="flex items-center gap-2"><MoneySwitch /><Button size="sm" variant="outline" onClick={() => setEdit({ currency: 'INR' })}><Plus /> Add round</Button></CardAction>
       </CardHeader>
       {!!rounds.length && <CardContent>
@@ -275,7 +270,7 @@ function RoundDialog({ orgId, round, onClose, onDone }: { orgId: string; round: 
   };
   const preview = v.amount !== '' && Number.isFinite(Number(v.amount)) ? compact(Number(v.amount), v.currency) : '';
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={round.id ? `Edit ${round.round}` : 'Add a funding round'} description="Enter the full amount in the round's own currency, for example 25000000 for 2.5 crore."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={round.id ? `Edit ${round.round}` : 'Add a funding round'}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy || !v.round.trim()}>{round.id ? 'Save' : 'Add round'}</Button></>}>
       <FieldGroup>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -290,7 +285,7 @@ function RoundDialog({ orgId, round, onClose, onDone }: { orgId: string; round: 
         </div>
         <Field orientation="horizontal"><Switch id="rd-est" checked={v.estimated} onCheckedChange={estimated => setV({ ...v, estimated })} /><FieldLabel htmlFor="rd-est" className="font-normal">The amount is an estimate, not a disclosed figure</FieldLabel></Field>
         <Field><FieldLabel htmlFor="rd-inv">Investors</FieldLabel><Input id="rd-inv" value={v.investors} maxLength={1000} onChange={e => setV({ ...v, investors: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="rd-src">Source link</FieldLabel><Input id="rd-src" type="url" value={v.source_url} placeholder="https://" onChange={e => setV({ ...v, source_url: e.target.value })} /><FieldDescription>A filing, press release or news report.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="rd-src">Source link</FieldLabel><Input id="rd-src" type="url" value={v.source_url} placeholder="https://" onChange={e => setV({ ...v, source_url: e.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -315,7 +310,7 @@ export function NotesPanel({ orgId, notes, reload }: { orgId: string; notes: Int
     <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <Card>
         <CardContent className="flex flex-col gap-4">
-          {!notes.length ? <p className="text-sm text-muted-foreground">No notes yet. What you learn about this organisation stays with its record.</p> : (
+          {!notes.length ? <p className="text-sm text-muted-foreground">No notes yet</p> : (
             <ItemGroup>{notes.map((n, i) => (
               <div key={n.id}>
                 {i > 0 && <ItemSeparator />}
@@ -376,7 +371,7 @@ export function ViewedBy({ intel }: { intel: Intel }) {
     <Card>
       <CardHeader><CardTitle className="text-lg">Recently viewed by</CardTitle></CardHeader>
       <CardContent>
-        {!intel.visits.length ? <p className="text-sm text-muted-foreground">No other colleague has opened it lately.</p> : (
+        {!intel.visits.length ? <p className="text-sm text-muted-foreground">No recent visits by colleagues</p> : (
           <ItemGroup>{intel.visits.slice(0, 8).map(v => <Item key={v.user_id} size="sm" className="px-0"><ItemContent><ItemTitle>{v.name}</ItemTitle><ItemDescription>{ago(v.at)}{v.visits > 1 ? ` · ${plural(v.visits, 'visit')}` : ''}</ItemDescription></ItemContent></Item>)}</ItemGroup>
         )}
       </CardContent>
@@ -427,15 +422,15 @@ function MessageDialog({ org, context, onClose }: { org: string; context: MsgCon
   const subject = t ? fill(t.subject) : '', text = t ? fill(t.body) : '';
   const emails = people.map(p => p.email).filter(Boolean) as string[];
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Write to ${org}`} description="Filled from your message templates. Copy it, or open it in your own email app; onenasscom sends nothing." className="sm:max-w-xl">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Write to ${org}`} className="sm:max-w-xl">
       {!tpls ? <Skeleton className="h-40" /> : !tpls.length ? (
-        <div className="flex flex-col gap-3"><p className="text-sm text-muted-foreground">You have no message templates yet.</p><Button asChild><a href="/account?tab=templates" onClick={e => linkClick(e, '/account?tab=templates')}>Create a template</a></Button></div>
+        <div className="flex flex-col gap-3"><p className="text-sm text-muted-foreground">No message templates yet</p><Button asChild><a href="/account?tab=templates" onClick={e => linkClick(e, '/account?tab=templates')}>Create a template</a></Button></div>
       ) : (
         <div className="flex flex-col gap-4">
           <Field><FieldLabel htmlFor="mt-pick">Template</FieldLabel>
             <Select value={pick} onValueChange={setPick}><SelectTrigger id="mt-pick"><SelectValue /></SelectTrigger><SelectContent>{tpls.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select></Field>
           {emails.length > 0 && <Field><FieldLabel htmlFor="mt-to">To</FieldLabel>
-            <Select value={to} onValueChange={setTo}><SelectTrigger id="mt-to"><SelectValue placeholder="Choose a contact (optional)" /></SelectTrigger><SelectContent>{people.filter(p => p.email).map(p => <SelectItem key={p.email} value={p.email!}>{p.full_name}, {p.email}</SelectItem>)}</SelectContent></Select></Field>}
+            <Select value={to} onValueChange={setTo}><SelectTrigger id="mt-to"><SelectValue placeholder="Choose a contact" /></SelectTrigger><SelectContent>{people.filter(p => p.email).map(p => <SelectItem key={p.email} value={p.email!}>{p.full_name}, {p.email}</SelectItem>)}</SelectContent></Select></Field>}
           {subject && <p className="text-sm"><span className="text-muted-foreground">Subject: </span>{subject}</p>}
           <pre className="max-h-72 overflow-auto rounded-md border bg-muted/40 p-3 font-sans text-sm whitespace-pre-wrap">{text}</pre>
           <div className="flex flex-wrap gap-2">

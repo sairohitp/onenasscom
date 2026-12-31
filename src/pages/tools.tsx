@@ -1,29 +1,24 @@
-import { useEffect, useState } from 'react';
-import { Download, MessageSquareWarning, Pencil, Pin, Plus, Search, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
-import { download, toCsv } from '@/lib/csv';
-import { AUDIENCE, ago, date, dateTime, num, plural } from '@/lib/format';
+import { AUDIENCE, date, num, plural } from '@/lib/format';
 import { setQuery, useLocation } from '@/lib/router';
-import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { FacetFilter, ResetFilters } from '@/components/app/filters';
+import { TwoPart } from '@/components/app/data-table';
+import { RowsTable, type Col } from '@/components/app/rows-table';
 import { NoticeTitle, type Notice } from '@/components/app/notices';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
-import { LoadError, useConfirm } from '@/components/app/states';
+import { useConfirm } from '@/components/app/states';
 import { ISSUE, NewTicketDialog, StatusBadge, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
 import { Resources } from '@/components/app/resources';
 
@@ -33,90 +28,53 @@ export default function Tools({ path }: { path: string }) {
 
 // ---------------------------------------------------------------------------------------------- grievances
 
-const SOURCE = (t: Ticket) => t.source === 'public' ? 'Support form' : TICKET_KIND[t.kind] ?? 'Ticket';
+const typeOf = (t: Ticket) => t.source === 'public' ? 'public' : t.kind;
+const GRIEVANCE_TABS = [['open', 'Open'], ['closed', 'Closed'], ['all', 'All']] as const;
 
 function Grievances() {
   const { me, boot } = useApp();
   const { query } = useLocation();
-  const [d, setD] = useState<{ rows: Ticket[]; counts: { all: number; open: number; closed: number } } | null>(null);
+  const [d, setD] = useState<{ rows: Ticket[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState('');
   const [raising, setRaising] = useState(false);
-  const dq = useDebounced(q, 150).toLowerCase();
-  const status = query.get('status') ?? 'open', type = query.get('type'), issue = query.get('issue'), who = query.get('assignee'), open = query.get('ticket');
-  const staff = boot.users.filter(u => u.role !== 'applicant').sort((a, b) => a.name.localeCompare(b.name));
+  const status = query.get('status') ?? 'open', open = query.get('ticket');
+  const staff = useMemo(() => boot.users.filter(u => u.role !== 'applicant').sort((a, b) => a.name.localeCompare(b.name)), [boot.users]);
   useCrumbs([{ label: 'Tools' }, { label: 'Grievances' }]);
   const load = () => { setErr(null); api<NonNullable<typeof d>>('/api/grievances').then(setD).catch(e => setErr(e.message)); };
   useEffect(() => { load(); }, []);
 
-  const all = d?.rows ?? [];
-  const typeOf = (t: Ticket) => t.source === 'public' ? 'public' : t.kind;
-  const base = all.filter(t => (!type || typeOf(t) === type) && (!issue || t.issue_type === issue)
-    && (!who || (who === 'me' ? t.assignee_id === me.id : who === 'none' ? !t.assignee_id : t.assignee_id === who))
-    && (!dq || `${t.subject} ${t.body} ${t.user_name ?? ''} ${t.email ?? ''} ${t.startup ?? ''}`.toLowerCase().includes(dq)));
-  const list = base.filter(t => status === 'all' || t.status === status);
-  const assignMe = (t: Ticket) => post(`/api/tickets/${t.id}/assign`, { assignee_id: 'me' }).then(() => { ok('Assigned to you'); load(); }).catch(fail);
-  const exportCsv = () => download(`grievances-${new Date().toISOString().slice(0, 10)}.csv`, toCsv([
-    ['Subject', 'Type', 'Issue', 'Status', 'Raised by', 'Email', 'Startup', 'Pipeline', 'Assigned to', 'Raised', 'Last update', 'Replies', 'Description'],
-    ...list.map(t => [t.subject, SOURCE(t), ISSUE[t.issue_type] ?? t.issue_type, t.status, t.user_name ?? '', t.email ?? '', t.startup ?? '', t.pipeline ?? '', t.assignee_name ?? '',
-      dateTime(t.at), dateTime(t.updated_at ?? t.at), t.replies ?? 0, t.body]),
-  ]));
+  const rows = useMemo(() => d && d.rows.filter(t => status === 'all' || t.status === status), [d, status]);
+  const count = (s: string) => d ? ` (${num(d.rows.filter(t => s === 'all' || t.status === s).length)})` : '';
+  const assignMe = async (ids: string[]) => {
+    try { for (const id of ids) await post(`/api/tickets/${id}/assign`, { assignee_id: 'me' }); ok(ids.length > 1 ? `${plural(ids.length, 'ticket')} assigned to you` : 'Assigned to you'); load(); } catch (e) { fail(e); }
+  };
+  const cols = useMemo<Col<Ticket>[]>(() => [
+    { id: 'subject', label: 'Ticket', value: t => t.subject, cell: t => <TwoPart main={t.subject} sub={t.body} /> },
+    { id: 'type', label: 'Type', kind: 'choice', value: typeOf, names: { ...TICKET_KIND, public: 'Support form' } },
+    { id: 'issue', label: 'Issue', kind: 'choice', value: t => t.issue_type, names: ISSUE },
+    { id: 'raised_by', label: 'Raised by', value: t => t.user_name ?? t.name ?? t.email },
+    { id: 'startup', label: 'Startup', value: t => t.startup },
+    { id: 'pipeline', label: 'Pipeline', kind: 'choice', value: t => t.pipeline, hidden: true },
+    { id: 'assignee', label: 'Assigned to', kind: 'choice', value: t => t.assignee_name,
+      cell: t => t.assignee_name ?? (t.status === 'open' ? <Button variant="outline" size="xs" onClick={e => { e.stopPropagation(); assignMe([t.id]); }}>Assign to me</Button> : null) },
+    { id: 'replies', label: 'Replies', kind: 'number', value: t => t.replies ?? 0 },
+    { id: 'status', label: 'Status', kind: 'choice', value: t => t.status, names: { open: 'Open', closed: 'Closed' }, cell: t => <StatusBadge s={t.status} />, hidden: status !== 'all' },
+    { id: 'raised', label: 'Raised', kind: 'moment', value: t => t.at },
+    { id: 'updated', label: 'Last update', kind: 'moment', value: t => t.updated_at ?? t.at },
+  ], [status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Page>
-      <PageHeader title="Grievances"
-        actions={<div className="flex gap-2">
-          <Button variant="outline" onClick={exportCsv} disabled={!list.length}><Download /> Export</Button>
-          <Button onClick={() => setRaising(true)}><Plus /> Raise a ticket</Button>
-        </div>} />
-      <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setQuery({ status: v === 'open' ? null : v })} aria-label="Status">
-          <ToggleGroupItem value="open">Open {d ? num(base.filter(t => t.status === 'open').length) : ''}</ToggleGroupItem>
-          <ToggleGroupItem value="closed">Closed {d ? num(base.filter(t => t.status === 'closed').length) : ''}</ToggleGroupItem>
-          <ToggleGroupItem value="all">All {d ? num(base.length) : ''}</ToggleGroupItem>
-        </ToggleGroup>
-        <InputGroup className="h-8 w-full sm:w-64">
-          <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'ticket')}`} aria-label="Search tickets" />
-        </InputGroup>
-        <FacetFilter title="Type" value={type} onChange={v => setQuery({ type: v })} options={[['grievance', 'Grievance'], ['help', 'Help request'], ['public', 'Support form']].map(([value, label]) => ({ value: value!, label: label!, count: all.filter(t => typeOf(t) === value).length }))} />
-        <FacetFilter title="Issue" value={issue} onChange={v => setQuery({ issue: v })} options={Object.entries(ISSUE).map(([value, label]) => ({ value, label, count: all.filter(t => t.issue_type === value).length }))} />
-        <FacetFilter title="Assigned to" value={who} onChange={v => setQuery({ assignee: v })} options={[
-          { value: 'me', label: 'Me', count: all.filter(t => t.assignee_id === me.id).length }, { value: 'none', label: 'Nobody', count: all.filter(t => !t.assignee_id).length },
-          ...staff.filter(u => u.id !== me.id && all.some(t => t.assignee_id === u.id)).map(u => ({ value: u.id, label: u.name, count: all.filter(t => t.assignee_id === u.id).length })),
-        ]} />
-        <ResetFilters show={!!(type || issue || who)} onClick={() => setQuery({ type: null, issue: null, assignee: null })} />
-      </div>
-      {err ? <LoadError message={err} retry={load} /> : !d ? <Skeleton className="h-64 w-full" /> : !list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><MessageSquareWarning /></EmptyMedia>
-          <EmptyTitle>{all.length ? (status === 'open' ? 'No open tickets match' : 'No tickets match') : 'No tickets yet'}</EmptyTitle>
-          <EmptyDescription>{all.length ? 'Change the status, search or filters.' : 'Tickets raised by founders, users and the public support form appear here.'}</EmptyDescription></EmptyHeader></Empty>
-      ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader className="bg-muted/50"><TableRow>
-              <TableHead className="ps-4">Ticket</TableHead><TableHead className="hidden md:table-cell">Raised by</TableHead><TableHead className="hidden lg:table-cell">Issue</TableHead>
-              <TableHead className="hidden sm:table-cell">Assigned to</TableHead><TableHead className="hidden md:table-cell">Last update</TableHead><TableHead>Status</TableHead><TableHead className="pe-4" />
-            </TableRow></TableHeader>
-            <TableBody>{list.map(t => (
-              <TableRow key={t.id} className="cursor-pointer align-top" onClick={() => setQuery({ ticket: t.id })}>
-                <TableCell className="max-w-md ps-4">
-                  <button type="button" className="text-start font-medium hover:underline" onClick={e => { e.stopPropagation(); setQuery({ ticket: t.id }); }}>{t.subject}</button>
-                  <p className="line-clamp-1 text-muted-foreground">{SOURCE(t)}{t.replies ? `, ${plural(t.replies, 'reply', 'replies')}` : ''}: {t.body}</p>
-                </TableCell>
-                <TableCell className="hidden md:table-cell">{t.user_name ?? 'Unknown'}{(t.startup || t.pipeline) && <p className="text-muted-foreground">{t.startup ?? t.pipeline}</p>}</TableCell>
-                <TableCell className="hidden lg:table-cell">{ISSUE[t.issue_type] ?? 'Other'}</TableCell>
-                <TableCell className="hidden sm:table-cell">{t.assignee_name ?? <span className="text-muted-foreground">Nobody</span>}</TableCell>
-                <TableCell className="hidden whitespace-nowrap md:table-cell">{ago(t.updated_at ?? t.at)}</TableCell>
-                <TableCell><StatusBadge s={t.status} /></TableCell>
-                <TableCell className="pe-4 text-end">{t.status === 'open' && t.assignee_id !== me.id &&
-                  <Button variant="outline" size="sm" onClick={e => { e.stopPropagation(); assignMe(t); }}>Assign to me</Button>}</TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
-        </div>
-      )}
-      {raising && <NewTicketDialog endpoint="/api/grievances" title="Raise a ticket" description="Record a request that reached you another way, such as by phone." extra={{ assign_me: true }}
+      <PageHeader title="Grievances" actions={<Button onClick={() => setRaising(true)}><Plus /> New ticket</Button>}
+        tabs={<Tabs value={status} onValueChange={v => setQuery({ status: v === 'open' ? null : v })}>
+          <TabsList>{GRIEVANCE_TABS.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}{count(k)}</TabsTrigger>)}</TabsList>
+        </Tabs>} />
+      <RowsTable key={status} id="grievances" rows={rows} cols={cols} noun={['ticket', 'tickets']} error={err} reload={load} sort="-updated" saved text={t => `${t.body} ${t.email ?? ''}`}
+        onOpen={t => setQuery({ ticket: t.id })} activeId={open} empty={{ title: status === 'open' ? 'No open tickets' : status === 'closed' ? 'No closed tickets' : 'No tickets yet' }}
+        selectable bulk={(ids, clear) => <Button size="sm" variant="outline" onClick={() => assignMe(ids).then(clear)}>Assign to me</Button>}
+        rowActions={t => [{ label: 'Open', run: () => setQuery({ ticket: t.id }) }, t.status === 'open' && t.assignee_id !== me.id && { label: 'Assign to me', run: () => assignMe([t.id]) },
+          t.email && { label: 'Copy email', run: () => navigator.clipboard.writeText(t.email!).then(() => ok('Email copied')) }]} />
+      {raising && <NewTicketDialog endpoint="/api/grievances" title="New ticket" extra={{ assign_me: true }}
         onClose={() => setRaising(false)} onSaved={() => { setRaising(false); load(); }} />}
       {open && <TicketThread key={open} id={open} staff={staff} onClose={() => { setQuery({ ticket: null }); load(); }} />}
     </Page>
@@ -142,43 +100,26 @@ function NoticeboardPage() {
     patch(`/api/notices/${n.id}`, { active }).then(() => ok(active ? 'Notice shown' : 'Notice hidden')).catch(e => { fail(e); load(); });
   };
   const remove = async (n: NoticeRow) => {
-    if (await confirm({ title: `Delete "${n.title}"?`, description: 'To hide it for now, switch it off instead.', action: 'Delete', destructive: true }))
+    if (await confirm({ title: `Delete "${n.title}"?`, action: 'Delete', destructive: true }))
       del(`/api/notices/${n.id}`).then(() => { ok('Notice deleted'); load(); }).catch(fail);
   };
-  const expired = (n: NoticeRow) => !!(d && n.ends_on && n.ends_on < d.today);
+  const today = d?.today ?? '';
+  const cols = useMemo<Col<NoticeRow>[]>(() => [
+    { id: 'title', label: 'Notice', value: n => n.title, cell: n => <TwoPart main={<NoticeTitle n={n} />} sub={n.body} /> },
+    { id: 'category', label: 'Category', kind: 'choice', value: n => n.category },
+    { id: 'audience', label: 'Shown to', kind: 'choice', value: n => n.audience, names: AUDIENCE },
+    { id: 'until', label: 'Until', kind: 'date', value: n => n.ends_on, cell: n => n.ends_on ? <span className="inline-flex items-center gap-2">{date(n.ends_on)}{n.ends_on < today && <Badge variant="outline" className="font-normal">Ended</Badge>}</span> : null },
+    { id: 'by', label: 'Posted by', kind: 'choice', value: n => n.user_name },
+    { id: 'posted', label: 'Posted', kind: 'moment', value: n => n.at },
+    { id: 'active', label: 'Shown', kind: 'bool', value: n => !!n.active, priority: true, cell: n => <Switch checked={!!n.active} disabled={!admin} onCheckedChange={v => toggle(n, v)} aria-label={`Show ${n.title}`} /> },
+  ], [admin, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Page>
       <PageHeader title="Noticeboard"
         actions={admin && <Button onClick={() => setEditing('new')}><Plus /> New notice</Button>} />
-      {err ? <LoadError message={err} retry={load} /> : !d ? <Skeleton className="h-64 w-full" /> : !d.notices.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Pin /></EmptyMedia><EmptyTitle>No notices yet</EmptyTitle>
-          <EmptyDescription>Post a notice to show it on Home, in the portal, or both.</EmptyDescription></EmptyHeader></Empty>
-      ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader className="bg-muted/50"><TableRow>
-              <TableHead className="ps-4">Notice</TableHead><TableHead className="hidden sm:table-cell">Category</TableHead><TableHead className="hidden md:table-cell">Shown to</TableHead>
-              <TableHead className="hidden lg:table-cell">Until</TableHead><TableHead>Active</TableHead><TableHead className="pe-4" />
-            </TableRow></TableHeader>
-            <TableBody>{d.notices.map(n => (
-              <TableRow key={n.id} className="align-top">
-                <TableCell className="max-w-lg ps-4"><span className="font-medium"><NoticeTitle n={n} /></span>
-                  {n.body && <p className="line-clamp-2 text-muted-foreground">{n.body}</p>}
-                  <p className="text-muted-foreground">{n.user_name ?? 'Someone'}, {date(n.at)}</p></TableCell>
-                <TableCell className="hidden sm:table-cell">{n.category}</TableCell>
-                <TableCell className="hidden md:table-cell">{AUDIENCE[n.audience]}</TableCell>
-                <TableCell className="hidden whitespace-nowrap lg:table-cell">{n.ends_on ? <>{date(n.ends_on)}{expired(n) && <Badge variant="outline" className="ms-2 font-normal">Ended</Badge>}</> : 'Until switched off'}</TableCell>
-                <TableCell><Switch checked={!!n.active} disabled={!admin} onCheckedChange={v => toggle(n, v)} aria-label={`Show ${n.title}`} /></TableCell>
-                <TableCell className="pe-4 text-end whitespace-nowrap">{admin && <>
-                  <Button variant="ghost" size="icon-sm" aria-label="Edit" onClick={() => setEditing(n)}><Pencil /></Button>
-                  <Button variant="ghost" size="icon-sm" aria-label="Delete" onClick={() => remove(n)}><Trash2 /></Button>
-                </>}</TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
-        </div>
-      )}
+      <RowsTable id="notices" rows={d && d.notices} cols={cols} noun={['notice', 'notices']} error={err} reload={load} sort="-posted" onOpen={admin ? n => setEditing(n) : undefined}
+        rowActions={admin ? n => [{ label: 'Edit', run: () => setEditing(n) }, { label: 'Delete', run: () => remove(n), destructive: true }] : undefined} />
       {editing && <NoticeDialog notice={editing === 'new' ? undefined : editing} categories={[...new Set([...(boot.settings?.notice_categories ?? ['Promotion', 'Event', 'Deadline', 'Others']), ...(d?.notices ?? []).map(n => n.category)])]}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {dialog}
@@ -196,7 +137,7 @@ function NoticeDialog({ notice, categories, onClose, onSaved }: { notice?: Notic
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={notice ? 'Edit notice' : 'New notice'} className="sm:max-w-lg">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="nb-t">Title</FieldLabel><Input id="nb-t" required autoFocus maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="nb-c">Category</FieldLabel><Input id="nb-c" list="nb-cats" maxLength={60} value={v.category} onChange={e => setV({ ...v, category: e.target.value })} />
@@ -208,8 +149,8 @@ function NoticeDialog({ notice, categories, onClose, onSaved }: { notice?: Notic
         <Field><FieldLabel htmlFor="nb-u">Link</FieldLabel><Input id="nb-u" maxLength={500} placeholder="https://... or a page in onenasscom, such as /events" value={v.url} onChange={e => setV({ ...v, url: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="nb-b">Description</FieldLabel><Textarea id="nb-b" rows={3} maxLength={2000} value={v.body} onChange={e => setV({ ...v, body: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="nb-e">Show until</FieldLabel><Input id="nb-e" type="date" value={v.ends_on} onChange={e => setV({ ...v, ends_on: e.target.value })} />
-          <FieldDescription>Leave empty to show it until it is switched off.</FieldDescription></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim()}>{busy && <Spinner />} {notice ? 'Save' : 'Post notice'}</Button></div>
+          </Field>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim()}>{busy && <Spinner over />} {notice ? 'Save' : 'Post notice'}</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );

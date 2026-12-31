@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Mail } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { ago } from '@/lib/format';
@@ -11,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { UserPicker } from '@/components/app/fields';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { useConfirm } from '@/components/app/states';
 
 export const ISSUE: Record<string, string> = {
@@ -53,24 +53,22 @@ export function TicketThread({ id, staff, onClose }: { id: string; staff?: Staff
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={t?.subject ?? 'Ticket'} className="sm:max-w-lg"
       description={t ? `${TICKET_KIND[t.kind] ?? 'Ticket'}, ${ISSUE[t.issue_type] ?? 'Other'}, ${t.status === 'open' ? 'open' : 'closed'}, raised ${ago(t.at).toLowerCase()}` : undefined}>
       {!d || !t ? <Skeleton className="h-40 w-full" /> : (
-        <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+        <div className="flex flex-col gap-3">
           {staff && <div className="grid gap-3 sm:grid-cols-2">
             <div><p className="text-muted-foreground">Raised by</p><p>{t.user_name ?? 'Unknown'}{t.source === 'public' && <span className="text-muted-foreground"> (support form)</span>}</p>
               {t.email && <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${t.email}?subject=${encodeURIComponent('Re: ' + t.subject)}`}>{t.email}</a>}
               {t.startup && <p className="text-muted-foreground">{t.startup}</p>}</div>
             <Field><FieldLabel htmlFor="tt-a">Assigned to</FieldLabel>
-              <Select value={t.assignee_id ?? 'none'} onValueChange={assign}><SelectTrigger id="tt-a" size="sm" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="none">Nobody</SelectItem>{staff.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent></Select></Field>
+              <UserPicker id="tt-a" value={t.assignee_id ?? null} onChange={v => assign(v ?? 'none')} users={staff} /></Field>
           </div>}
           <div className="rounded-lg border p-3"><p className="text-muted-foreground">{t.user_name ?? 'Someone'}</p><p className="whitespace-pre-line">{t.body}</p></div>
           {d.replies.map(r => <div key={r.id} className="rounded-lg bg-muted/50 p-3"><p className="text-muted-foreground">{r.user_name ?? 'Someone'}, {ago(r.at)}</p><p className="whitespace-pre-line">{r.body}</p></div>)}
-          {staff && !t.user_id && <p className="flex items-center gap-2 text-muted-foreground"><Mail className="size-4" /> This person has no account, so replies here are not sent to them. Reply by email from the address above.</p>}
           <form onSubmit={reply} className="flex flex-col gap-2">
             <Textarea aria-label="Reply" rows={3} maxLength={5000} value={text} onChange={e => setText(e.target.value)} placeholder={staff && !t.user_id ? 'Add an internal note' : 'Write a reply'} />
-            <div className="flex justify-end gap-2">
+            <DialogActions>
               <Button type="button" variant="outline" onClick={toggle}>{t.status === 'open' ? 'Close ticket' : 'Reopen ticket'}</Button>
-              <Button type="submit" disabled={busy || !text.trim()}>{busy && <Spinner />} {staff && !t.user_id ? 'Add note' : 'Reply'}</Button>
-            </div>
+              <Button type="submit" disabled={busy || !text.trim()}>{busy && <Spinner over />} {staff && !t.user_id ? 'Add note' : 'Reply'}</Button>
+            </DialogActions>
           </form>
         </div>
       )}
@@ -80,8 +78,8 @@ export function TicketThread({ id, staff, onClose }: { id: string; staff?: Staff
 }
 
 /** Raise a ticket at any endpoint that takes subject, body, kind and issue type. */
-export function NewTicketDialog({ endpoint, title, description, kinds = true, extra, onClose, onSaved }: {
-  endpoint: string; title: string; description?: string; kinds?: boolean; extra?: Record<string, unknown>; onClose: () => void; onSaved: () => void;
+export function NewTicketDialog({ endpoint, title, kinds = true, extra, onClose, onSaved }: {
+  endpoint: string; title: string; kinds?: boolean; extra?: Record<string, unknown>; onClose: () => void; onSaved: () => void;
 }) {
   const [v, setV] = useState({ kind: 'grievance', issue_type: 'other', subject: '', body: '' });
   const [busy, setBusy] = useState(false);
@@ -90,8 +88,8 @@ export function NewTicketDialog({ endpoint, title, description, kinds = true, ex
     try { await post(endpoint, { ...v, ...extra }); ok('Ticket raised'); onSaved(); } catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title} description={description} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title} className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-2">
           {kinds && <Field><FieldLabel htmlFor="nt-k">Type</FieldLabel>
             <Select value={v.kind} onValueChange={kind => setV({ ...v, kind })}><SelectTrigger id="nt-k" className="w-full"><SelectValue /></SelectTrigger>
@@ -102,8 +100,8 @@ export function NewTicketDialog({ endpoint, title, description, kinds = true, ex
         </div>
         <Field><FieldLabel htmlFor="nt-s">Subject</FieldLabel><Input id="nt-s" required autoFocus maxLength={200} value={v.subject} onChange={e => setV({ ...v, subject: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="nt-b">Describe the issue</FieldLabel><Textarea id="nt-b" required rows={5} maxLength={5000} value={v.body} onChange={e => setV({ ...v, body: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={busy || !v.subject.trim() || !v.body.trim()}>{busy && <Spinner />} Raise ticket</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" disabled={busy || !v.subject.trim() || !v.body.trim()}>{busy && <Spinner over />} Raise ticket</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );

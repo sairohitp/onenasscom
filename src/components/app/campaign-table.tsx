@@ -1,30 +1,20 @@
+import { useMemo, type ReactNode } from 'react';
 import { useApp, type Space } from '@/lib/app';
-import { num } from '@/lib/format';
-import { linkClick, navigate } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { EntityIcon } from '@/components/app/entity-icon';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { RowsTable, type Col } from '@/components/app/rows-table';
 
-/** Campaigns as a short table: name, program, whether applications are open, and how many came in. */
-export function CampaignTable({ list, showProgram = true }: { list: Space[]; showProgram?: boolean }) {
+/** Campaigns: name, program, whether applications are open, and how many came in. */
+export function CampaignTable({ list, showProgram = true, actions, scope }: { list: Space[]; showProgram?: boolean; actions?: ReactNode; scope?: string }) {
   const { boot } = useApp();
-  if (!list.length) return <p className="text-sm text-muted-foreground">No campaigns yet.</p>;
-  return (
-    <div className="overflow-x-auto rounded-lg border">
-      <Table>
-        <TableHeader><TableRow><TableHead>Campaign</TableHead>{showProgram && <TableHead>Program</TableHead>}<TableHead>Applications</TableHead><TableHead className="text-end">Received</TableHead></TableRow></TableHeader>
-        <TableBody>{list.map(s => {
-          const p = boot.programs.find(x => x.id === s.program_id);
-          return (
-            <TableRow key={s.id} className="cursor-pointer" onClick={e => { if (!(e.target as HTMLElement).closest('a')) navigate(`/campaigns/${s.id}`); }}>
-              <TableCell className="font-medium"><a className="inline-flex items-center gap-2 hover:underline" href={`/campaigns/${s.id}`} onClick={e => linkClick(e, `/campaigns/${s.id}`)}>{s.settings.icon && <EntityIcon name={s.settings.icon} className="size-3.5" />}{s.name}</a></TableCell>
-              {showProgram && <TableCell>{p?.short ?? <span className="text-muted-foreground">None</span>}</TableCell>}
-              <TableCell><Badge variant={s.settings.open ? 'secondary' : 'outline'} className="font-normal">{s.settings.open ? 'Open' : 'Closed'}</Badge></TableCell>
-              <TableCell className="text-end tabular-nums">{num(s.total ?? 0)}</TableCell>
-            </TableRow>
-          );
-        })}</TableBody>
-      </Table>
-    </div>
-  );
+  const cols = useMemo<Col<Space>[]>(() => [
+    { id: 'name', label: 'Campaign', value: s => s.name, size: 360, cell: s => s.settings.icon ? <span className="inline-flex items-center gap-2"><EntityIcon name={s.settings.icon} className="size-3.5 shrink-0" />{s.name}</span> : s.name },
+    ...(showProgram ? [{ id: 'program', label: 'Program', kind: 'choice', value: (s: Space) => s.program_id, names: Object.fromEntries(boot.programs.map(p => [p.id, p.short || p.name])), size: 180 } as Col<Space>] : []),
+    { id: 'status', label: 'Applications', kind: 'choice', value: s => s.settings.open ? 'open' : 'closed', names: { open: 'Open', closed: 'Closed' }, size: 130, priority: true,
+      cell: s => <Badge variant={s.settings.open ? 'secondary' : 'outline'} className="font-normal">{s.settings.open ? 'Open' : 'Closed'}</Badge> },
+    { id: 'received', label: 'Received', kind: 'number', value: s => s.total ?? 0 },
+    { id: 'created', label: 'Created', kind: 'moment', value: s => s.created_at },
+  ], [boot, showProgram]);
+  return <RowsTable id={showProgram ? 'campaigns' : 'program-campaigns'} rows={list} cols={cols} noun={['campaign', 'campaigns']} scope={scope} sort="-created" href={s => `/campaigns/${s.id}`} actions={actions} saved={showProgram}
+    empty={{ title: 'No campaigns yet', action: actions }} />;
 }

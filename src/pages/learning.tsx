@@ -10,11 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -83,7 +83,7 @@ function Hub() {
       {!d ? <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-40" />)}</div> : <>
         <section aria-labelledby="pin-h" className="flex flex-col gap-2">
           <h2 id="pin-h" className="text-sm font-medium text-muted-foreground">Pinned</h2>
-          {!d.pins.length ? <p className="text-sm text-muted-foreground">Nothing pinned. Use the star on a session, course or library item to keep it here.</p> : (
+          {!d.pins.length ? <p className="text-sm text-muted-foreground">Nothing pinned</p> : (
             <ItemGroup className="gap-2">{d.pins.map(p => (
               <Item key={p.kind + p.ref_id} variant="outline" size="sm" asChild><a href={pinTo(p)} onClick={go(pinTo(p))}>
                 <ItemMedia variant="icon">{p.kind === 'session' ? <CalendarClock /> : p.kind === 'course' ? <GraduationCap /> : p.item_kind === 'link' ? <Link2 /> : <FileText />}</ItemMedia>
@@ -142,8 +142,8 @@ function Sessions() {
           <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'session')}`} aria-label="Search sessions" /></InputGroup>
       </div>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>{all.length ? 'No sessions match' : 'No sessions yet'}</EmptyTitle>
-          <EmptyDescription>{all.length ? 'Clear the search or pick another status.' : 'Add a session; people register from their portal or you add them.'}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>{all.length ? 'No sessions match' : 'No sessions yet'}</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -205,7 +205,7 @@ function SessionPage({ id }: { id: string }) {
   return (
     <Page>
       <PageHeader title={s.title}
-        description={<span className="flex flex-wrap gap-x-4 gap-y-1"><span>{dateTime(s.starts_at)} IST, {duration(s.duration_min)}</span><span>{MODE[s.mode]}{s.venue ? `, ${s.venue}` : ''}</span>{s.host && <span>Host: {s.host}</span>}<span>{AUDIENCE[s.audience]}</span></span>}
+        meta={<span className="flex flex-wrap gap-x-4 gap-y-1"><span>{dateTime(s.starts_at)} IST, {duration(s.duration_min)}</span><span>{MODE[s.mode]}{s.venue ? `, ${s.venue}` : ''}</span>{s.host && <span>Host: {s.host}</span>}<span>{AUDIENCE[s.audience]}</span></span>}
         actions={<>
           <PhaseBadge p={s.phase} />
           <PinButton kind="session" id={id} pinned={s.pinned} onChange={load} />
@@ -232,8 +232,8 @@ function SessionPage({ id }: { id: string }) {
           <span className="me-auto">{plural(picked.size, 'person', 'people')} selected</span>
           <Button size="sm" onClick={() => mark([...picked], 1)}>Mark present</Button><Button size="sm" variant="outline" onClick={() => mark([...picked], 0)}>Mark absent</Button>
           <Button size="sm" variant="ghost" onClick={() => mark([...picked], null)}>Clear mark</Button></div>}
-        {!open && !s.cancelled && d.attendees.length > 0 && <p className="text-muted-foreground">Attendance opens when the session starts.</p>}
-        {!d.attendees.length ? <Empty className="border"><EmptyHeader><EmptyTitle>Nobody registered yet</EmptyTitle><EmptyDescription>People register from their portal, or add them by email.</EmptyDescription></EmptyHeader></Empty> : (
+        {!open && !s.cancelled && d.attendees.length > 0 && <p className="text-muted-foreground">Attendance opens when the session starts</p>}
+        {!d.attendees.length ? <Empty className="border"><EmptyHeader><EmptyTitle>Nobody registered yet</EmptyTitle></EmptyHeader></Empty> : (
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader className="bg-muted/50"><TableRow>
@@ -281,7 +281,7 @@ function SessionDialog({ session, onClose, onSaved }: { session?: Session; onClo
     setBusy(false);
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={session ? 'Edit session' : 'New session'} description={session ? 'Moving the time notifies everyone registered.' : 'Times are in IST.'} className="sm:max-w-xl"
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={session ? 'Edit session' : 'New session'} description={session ? 'Moving the time notifies everyone registered' : undefined} className="sm:max-w-xl"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={busy || !v.title?.trim() || !v.starts_at}>{session ? 'Save' : 'Create session'}</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="ls-title">Title</FieldLabel><Input id="ls-title" maxLength={200} value={v.title ?? ''} onChange={e => set({ title: e.target.value })} /></Field>
@@ -295,8 +295,7 @@ function SessionDialog({ session, onClose, onSaved }: { session?: Session; onClo
               <SelectContent>{Object.entries(MODE).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
           <Field><FieldLabel htmlFor="ls-cap">Seats</FieldLabel><Input id="ls-cap" type="number" min={1} placeholder="No limit" value={v.capacity ?? ''} onChange={e => set({ capacity: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
         </div>
-        <Field><FieldLabel htmlFor="ls-venue">{v.mode === 'online' ? 'Meeting link' : 'Venue'}</FieldLabel><Input id="ls-venue" maxLength={500} placeholder={v.mode === 'online' ? 'https://...' : ''} value={v.venue ?? ''} onChange={e => set({ venue: e.target.value })} />
-          {v.mode === 'online' && <FieldDescription>Shown only to people who registered.</FieldDescription>}</Field>
+        <Field><FieldLabel htmlFor="ls-venue">{v.mode === 'online' ? 'Meeting link' : 'Venue'}</FieldLabel><Input id="ls-venue" maxLength={500} placeholder={v.mode === 'online' ? 'https://...' : ''} value={v.venue ?? ''} onChange={e => set({ venue: e.target.value })} /></Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="ls-host">Host or speaker</FieldLabel><Input id="ls-host" maxLength={200} value={v.host ?? ''} onChange={e => set({ host: e.target.value })} /></Field>
           <Field><FieldLabel htmlFor="ls-aud">Shown to</FieldLabel>
@@ -341,8 +340,8 @@ function Courses() {
           <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'course')}`} aria-label="Search courses" /></InputGroup>
       </div>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><GraduationCap /></EmptyMedia><EmptyTitle>{all.length ? 'No courses here' : 'No courses yet'}</EmptyTitle>
-          <EmptyDescription>{all.length ? 'Clear the search or pick another status.' : 'Add a course, write its lessons, then publish it.'}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>{all.length ? 'No courses here' : 'No courses yet'}</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -391,7 +390,7 @@ function CoursePage({ id }: { id: string }) {
   };
   return (
     <Page>
-      <PageHeader title={c.title} description={<span className="flex flex-wrap gap-x-4"><span>{plural(total, 'lesson')}</span><span>{plural(c.learners, 'learner')}, {num(c.completed)} completed</span><span>{AUDIENCE[c.audience]}</span></span>}
+      <PageHeader title={c.title} meta={<span className="flex flex-wrap gap-x-4"><span>{plural(total, 'lesson')}</span><span>{plural(c.learners, 'learner')}, {num(c.completed)} completed</span><span>{AUDIENCE[c.audience]}</span></span>}
         actions={<>
           <CourseBadge s={c.status} />
           <PinButton kind="course" id={id} pinned={c.pinned} onChange={load} />
@@ -409,7 +408,7 @@ function CoursePage({ id }: { id: string }) {
         <TabsList><TabsTrigger value="lessons">Lessons</TabsTrigger><TabsTrigger value="learners">Learners {d.learners.length ? num(d.learners.length) : ''}</TabsTrigger></TabsList>
         <TabsContent value="lessons"><Lessons key={c.updated_at} course={c} initial={d.lessons} admin={admin} onSaved={load} /></TabsContent>
         <TabsContent value="learners">
-          {!d.learners.length ? <Empty className="border"><EmptyHeader><EmptyTitle>Nobody has started yet</EmptyTitle><EmptyDescription>{c.status === 'published' ? 'Learners appear here once they mark a lesson done.' : 'Publish the course so users can find it in their portal.'}</EmptyDescription></EmptyHeader></Empty> : (
+          {!d.learners.length ? <Empty className="border"><EmptyHeader><EmptyTitle>Nobody has started yet</EmptyTitle></EmptyHeader></Empty> : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Learner</TableHead><TableHead className="hidden md:table-cell">Email</TableHead><TableHead className="w-48">Progress</TableHead><TableHead className="hidden sm:table-cell">Started</TableHead><TableHead className="pe-4">Last activity</TableHead></TableRow></TableHeader>
@@ -455,7 +454,7 @@ function Lessons({ course, initial, admin, onSaved }: { course: Course; initial:
   if (!admin && !list.length) return <Empty className="border"><EmptyHeader><EmptyTitle>No lessons yet</EmptyTitle></EmptyHeader></Empty>;
   return (
     <div className="flex max-w-3xl flex-col gap-3">
-      {!list.length && <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><GraduationCap /></EmptyMedia><EmptyTitle>No lessons yet</EmptyTitle><EmptyDescription>Each lesson has notes, and optionally a link (a video, an article) or a file.</EmptyDescription></EmptyHeader></Empty>}
+      {!list.length && <Empty className="border"><EmptyHeader><EmptyTitle>No lessons yet</EmptyTitle></EmptyHeader></Empty>}
       {list.map((l, i) => (
         <Card key={l.id ?? `new-${i}`} className="gap-3 py-4">
           <CardHeader className="px-4">
@@ -499,7 +498,7 @@ function CourseDialog({ course, onClose, onSaved }: { course?: Course; onClose: 
     } catch (e) { fail(e); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={course ? 'Edit course' : 'New course'} description={course ? undefined : 'It stays a draft until you publish it.'}
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={course ? 'Edit course' : 'New course'}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!v.title.trim()}>{course ? 'Save' : 'Create course'}</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="lc-title">Title</FieldLabel><Input id="lc-title" maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
@@ -558,8 +557,8 @@ function Library() {
               <InputGroup className="h-8 w-full sm:w-64"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(items.length, 'item')}`} aria-label="Search the library" /></InputGroup>
               {current && admin && <div className="ms-auto flex gap-1"><Button variant="ghost" size="sm" onClick={() => setDialog({ folder: current })}><Pencil /> Rename folder</Button><Button variant="ghost" size="sm" onClick={() => removeFolder(current)}><Trash2 /> Delete folder</Button></div>}
             </div>
-            {!list.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><BookOpen /></EmptyMedia><EmptyTitle>{items.length ? 'Nothing here' : 'The library is empty'}</EmptyTitle>
-              <EmptyDescription>{items.length ? 'Pick another folder or clear the search.' : 'Upload files or add links: guides, templates, recordings, policies.'}</EmptyDescription></EmptyHeader></Empty> : (
+            {!list.length ? <Empty className="border"><EmptyHeader><EmptyTitle>{items.length ? 'Nothing here' : 'The library is empty'}</EmptyTitle>
+              </EmptyHeader></Empty> : (
               <div className="overflow-hidden rounded-lg border">
                 <Table>
                   <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Item</TableHead><TableHead className="hidden md:table-cell">Folder</TableHead><TableHead className="hidden lg:table-cell">Shown to</TableHead><TableHead className="hidden sm:table-cell">Added</TableHead><TableHead className="w-20 pe-4"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>

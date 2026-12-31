@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -58,11 +58,10 @@ export function MentorDirectory({ me }: { me: Me | null }) {
     <PublicFrame me={me}>
       <section className="max-w-3xl space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Mentors</h1>
-        <p className="text-lg text-muted-foreground">Practitioners who mentor startups in nasscom programmes. Each listed themselves here. Sign in to request a mentor through your programme.</p>
       </section>
       <SearchBox value={q} onChange={setQ} label="Search mentors by name or expertise" />
       {err ? <Unavailable text={err} /> : !rows ? <Grid><Skeleton className="h-40" /><Skeleton className="h-40" /><Skeleton className="h-40" /></Grid> : !rows.length
-        ? <Empty className="border"><EmptyHeader><EmptyTitle>{dq ? 'No mentor matches' : 'No mentors listed yet'}</EmptyTitle><EmptyDescription>{dq ? 'Try another word.' : 'Mentors appear here once they choose to be listed.'}</EmptyDescription></EmptyHeader></Empty>
+        ? <Empty className="border"><EmptyHeader><EmptyTitle>{dq ? 'No mentor matches' : 'No mentors listed yet'}</EmptyTitle></EmptyHeader></Empty>
         : <>
           {total != null && <p className="text-sm text-muted-foreground tabular-nums">{num(total)} mentor{total === 1 ? '' : 's'}</p>}
           <Grid>{rows.map(m => (
@@ -99,7 +98,6 @@ export function StartupDirectory({ me }: { me: Me | null }) {
     <PublicFrame me={me}>
       <section className="max-w-3xl space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Startups</h1>
-        <p className="text-lg text-muted-foreground">Startups that have taken part in nasscom programmes and agreed to be listed. Use the filters to find one by sector or stage.</p>
       </section>
       <div className="flex flex-wrap gap-2">
         <SearchBox value={q} onChange={setQ} label="Search startups by name, sector or description" />
@@ -108,7 +106,7 @@ export function StartupDirectory({ me }: { me: Me | null }) {
         {(sector || stage) && <Button variant="ghost" onClick={() => { setSector(''); setStage(''); }}>Reset</Button>}
       </div>
       {err ? <Unavailable text={err} /> : !rows ? <Grid><Skeleton className="h-40" /><Skeleton className="h-40" /><Skeleton className="h-40" /></Grid> : !rows.length
-        ? <Empty className="border"><EmptyHeader><EmptyTitle>{dq || sector || stage ? 'No startup matches' : 'No startups listed yet'}</EmptyTitle><EmptyDescription>{dq || sector || stage ? 'Try another word or clear the filters.' : 'Startups appear here once they agree to be listed.'}</EmptyDescription></EmptyHeader></Empty>
+        ? <Empty className="border"><EmptyHeader><EmptyTitle>{dq || sector || stage ? 'No startup matches' : 'No startups listed yet'}</EmptyTitle></EmptyHeader></Empty>
         : <>
           {total != null && <p className="text-sm text-muted-foreground tabular-nums">{num(total)} startup{total === 1 ? '' : 's'}</p>}
           <Grid>{rows.map(s => (

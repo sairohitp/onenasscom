@@ -27,7 +27,7 @@ export function ExportsPanel() {
       <PopoverContent align="end" className="w-80 p-0">
         <div className="flex items-center gap-2 border-b px-3 py-2"><p className="me-auto text-sm font-medium">Exports</p>
           <Button variant="link" size="xs" className="px-0" asChild><a href="/account?tab=exports" onClick={e => { setOpen(false); linkClick(e, '/account?tab=exports'); }}>All exports</a></Button></div>
-        {!rows.length ? <p className="px-3 py-4 text-sm text-muted-foreground">No exports yet. Export any list from its Export button.</p> : (
+        {!rows.length ? <p className="px-3 py-4 text-sm text-muted-foreground">No exports yet</p> : (
           <ul className="max-h-80 divide-y overflow-y-auto">{rows.map(r => (
             <li key={r.id} className="flex items-center gap-2 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1"><p className="truncate">{r.label}</p>
@@ -36,7 +36,7 @@ export function ExportsPanel() {
             </li>
           ))}</ul>
         )}
-        <p className="border-t px-3 py-2 text-xs text-muted-foreground">Files prepared in the background are kept for 30 days.</p>
+        <p className="border-t px-3 py-2 text-xs text-muted-foreground">Kept for 30 days</p>
       </PopoverContent>
     </Popover>
   );

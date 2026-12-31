@@ -165,7 +165,7 @@ export default function Home() {
           <CardHeader><CardTitle>Team activity</CardTitle>
             <CardAction><ToggleGroup type="single" variant="outline" size="sm" value={chip} onValueChange={v => v && setChip(v)} aria-label="Show" className="flex-wrap">
               {CHIPS.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}</ToggleGroup></CardAction></CardHeader>
-          <CardContent>{!d ? <Skeleton className="h-32" /> : !d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).length ? <p className="text-sm text-muted-foreground">Nothing of this kind in the last two weeks.</p> : (
+          <CardContent>{!d ? <Skeleton className="h-32" /> : !d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).length ? <p className="text-sm text-muted-foreground">Nothing in the last two weeks</p> : (
             <ol className="flex flex-col divide-y">{d.activity.filter(a => CHIPS.find(c => c[0] === chip)![2](a.field)).map((a, i) => (
               <li key={i} className="flex items-baseline gap-3 py-2 text-sm">
                 <span className="min-w-0 flex-1"><span className="font-medium">{a.user_name || 'Someone'}</span> {a.field === 'created' ? 'added' : a.field === 'applied' ? 'received an application:' : 'updated'}{' '}

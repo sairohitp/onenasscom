@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { isAdmin, useApp } from '@/lib/app';
 import { linkClick } from '@/lib/router';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { navGroups, Page, PageHeader, useCrumbs } from '@/components/app/shell';
@@ -30,7 +30,7 @@ export default function Functions() {
         <InputGroupAddon><Search /></InputGroupAddon>
         <InputGroupInput autoFocus placeholder="Find a function" value={q} onChange={e => setQ(e.target.value)} aria-label="Find a function" />
       </InputGroup>
-      {!groups.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No function matches “{q}”</EmptyTitle><EmptyDescription>Try another word, or search records with Ctrl or Cmd and K.</EmptyDescription></EmptyHeader></Empty> : (
+      {!groups.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No function matches “{q}”</EmptyTitle></EmptyHeader></Empty> : (
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
           {groups.map(g => (
             <section key={g.label} className="flex flex-col gap-2" aria-labelledby={`fn-${g.label}`}>

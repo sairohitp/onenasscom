@@ -8,7 +8,7 @@ import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { restoreRecord } from '@/components/app/recycle-bin';
@@ -65,7 +65,7 @@ export default function Person({ id }: { id: string }) {
           {staffMember && <Badge variant="secondary" className="font-normal">Nasscom team</Badge>}
           {!!p.is_signatory && <Badge variant="outline" className="font-normal">Signatory</Badge>}{!!p.is_speaker && <Badge variant="outline" className="font-normal">Speaker</Badge>}
         </span>}
-        description={<>{p.designation}{p.designation && p.organization_id ? ', ' : ''}{p.organization_id && <EntityLink id={p.organization_id} type="organization" className="font-normal text-foreground">{p.organization_name}</EntityLink>}</>}
+        meta={<>{p.designation}{p.designation && p.organization_id ? ', ' : ''}{p.organization_id && <EntityLink id={p.organization_id} type="organization" className="font-normal text-foreground">{p.organization_name}</EntityLink>}</>}
         actions={<>
           {p.email && <Button variant="outline" size="sm" asChild><a href={`mailto:${p.email}`}><Mail /> Email</a></Button>}
           {p.phone && <Button variant="outline" size="sm" asChild><a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`}><Phone /> Call</a></Button>}
@@ -125,7 +125,7 @@ export default function Person({ id }: { id: string }) {
           <Card>
             <CardHeader><CardTitle className="text-lg">Colleagues at {p.organization_name ?? 'the same organisation'}</CardTitle></CardHeader>
             <CardContent>
-              {!d.colleagues.length ? <p className="text-sm text-muted-foreground">No one else from this organisation yet.</p> : (
+              {!d.colleagues.length ? <p className="text-sm text-muted-foreground">No one else from this organization yet</p> : (
                 <ItemGroup>{d.colleagues.map(c => <Item key={c.id} size="sm" className="px-0"><ItemContent><ItemTitle><EntityLink id={c.id} type="person">{c.full_name}</EntityLink></ItemTitle><ItemDescription>{c.designation}</ItemDescription></ItemContent></Item>)}</ItemGroup>
               )}
             </CardContent>
@@ -133,7 +133,7 @@ export default function Person({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="records" className="mt-4">
-          {!d.records.length ? <p className="text-sm text-muted-foreground">No records name {p.full_name} yet.</p> : (
+          {!d.records.length ? <p className="text-sm text-muted-foreground">No linked records yet</p> : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader className="bg-muted"><TableRow><TableHead className="w-[40%]">Record</TableHead><TableHead>Where</TableHead><TableHead>With</TableHead><TableHead>Date</TableHead></TableRow></TableHeader>
@@ -152,7 +152,7 @@ export default function Person({ id }: { id: string }) {
 
         {staffMember && <TabsContent value="handles" className="mt-4">
           <Card><CardContent>
-            {!d.handles.length ? <p className="text-sm text-muted-foreground">Not the SPOC for anyone yet.</p> : (
+            {!d.handles.length ? <p className="text-sm text-muted-foreground">Not the SPOC for anyone yet</p> : (
               <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">{d.handles.map(h => <li key={h.id} className="min-w-0 truncate text-sm"><EntityLink id={h.id} type={h.type} className="font-normal">{h.name}</EntityLink><span className="text-muted-foreground"> · {h.type === 'organization' ? 'Organization' : 'Person'}</span></li>)}</ul>
             )}
           </CardContent></Card>

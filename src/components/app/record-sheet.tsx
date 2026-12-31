@@ -80,7 +80,7 @@ export function RecordSheet({ id, space, version, onClose, onChanged }: { id: st
   };
 
   const remove = async () => {
-    if (!d || !await confirm({ title: `Delete "${d.item.title}"?`, description: 'It goes to the recycle bin with its history, where it can be restored for 30 days. Archive keeps it in place instead.', action: 'Delete record', destructive: true })) return;
+    if (!d || !await confirm({ title: `Delete "${d.item.title}"?`, description: 'It can be restored from the recycle bin for 30 days.', action: 'Delete record', destructive: true })) return;
     try {
       await del(`/api/items/${id}`); onChanged(null); onClose();
       ok('Record deleted', () => restoreRecord(id).then(() => { ok(`${d.item.title} restored`); onChanged(d.item); }).catch(fail));
@@ -246,7 +246,7 @@ function Scores({ id, criteria, evals, stage, meId, can, onSaved }: {
           </Field>
         ))}
         <Field>
-          <FieldLabel htmlFor="s-comment">Comment <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
+          <FieldLabel htmlFor="s-comment">Comment</FieldLabel>
           <Textarea id="s-comment" rows={3} value={comment} disabled={!can} maxLength={2000} onChange={e => setComment(e.target.value)} />
         </Field>
         <div className="flex items-center justify-between gap-3">
@@ -257,7 +257,7 @@ function Scores({ id, criteria, evals, stage, meId, can, onSaved }: {
 
       <section className="space-y-2" aria-labelledby="s-all">
         <h3 id="s-all" className="text-sm font-medium">All evaluators</h3>
-        {!evals.length ? <p className="text-sm text-muted-foreground">No one has scored this application yet.</p> : (
+        {!evals.length ? <p className="text-sm text-muted-foreground">No scores yet</p> : (
           <div className="rounded-lg border">
             <Table>
               <TableHeader><TableRow><TableHead>Evaluator</TableHead><TableHead>Round</TableHead><TableHead className="text-end">Total</TableHead></TableRow></TableHeader>

@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -126,7 +126,7 @@ function Hub() {
           <section aria-labelledby="pin-h" className="flex flex-col gap-2">
             <h2 id="pin-h" className="text-sm font-medium text-muted-foreground">Pinned</h2>
             {d.pins.length ? <ItemGroup className="gap-2">{ALL.filter(c => d.pins.includes(c.key)).map(short)}</ItemGroup>
-              : <p className="text-sm text-muted-foreground">Nothing pinned. Use the star on a card to keep it here.</p>}
+              : <p className="text-sm text-muted-foreground">Nothing pinned</p>}
           </section>
           <section aria-labelledby="rec-h" className="flex flex-col gap-2">
             <h2 id="rec-h" className="text-sm font-medium text-muted-foreground">Recently visited</h2>
@@ -138,7 +138,7 @@ function Hub() {
                   <ItemContent><ItemTitle>{c.title}</ItemTitle><ItemDescription>{ago(r.at)}</ItemDescription></ItemContent>
                 </a></Item>
               );
-            })}</ItemGroup> : <p className="text-sm text-muted-foreground">Pages you open from here appear in this list, on this browser.</p>}
+            })}</ItemGroup> : <p className="text-sm text-muted-foreground">Nothing opened yet</p>}
           </section>
         </div>
         {GROUPS.map(g => (
@@ -222,7 +222,7 @@ function Site() {
 
   return (
     <Page>
-      <PageHeader title="Site settings" description={d?.last ? `Last changed ${ago(d.last.updated_at).replace(/^Just/, 'just')}${d.last.name ? ` by ${d.last.name}` : ''}.` : 'Identity, contact details, defaults, custom options and integrations.'} />
+      <PageHeader title="Site settings" meta={d?.last ? `Last changed ${ago(d.last.updated_at).replace(/^Just/, 'just')}${d.last.name ? ` by ${d.last.name}` : ''}` : undefined} />
       {!v ? <Skeleton className="h-80" /> : (
         <Tabs value={tab} onValueChange={t => setQuery({ tab: t === 'details' ? null : t })}>
           <TabsList><TabsTrigger value="details">Details</TabsTrigger><TabsTrigger value="preferences">Preferences</TabsTrigger>
@@ -242,12 +242,12 @@ function Site() {
               <Field><FieldLabel htmlFor="s-tz">Time zone</FieldLabel>
                 <Select value={v.timezone} onValueChange={z => set({ timezone: z })}><SelectTrigger id="s-tz" className="w-72"><SelectValue /></SelectTrigger>
                   <SelectContent>{ZONES.map(z => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}</SelectItem>)}</SelectContent></Select>
-                <FieldDescription>The default for new events. Event and session times are entered as wall-clock times in this zone.</FieldDescription></Field>
-              {text('currency', 'Currency', 'Three-letter code used as the default for funds and amounts.', 'text', 'INR')}
+                </Field>
+              {text('currency', 'Currency', undefined, 'text', 'INR')}
               <Field><FieldLabel>Working days</FieldLabel>
                 <ToggleGroup type="multiple" variant="outline" className="justify-start" value={v.working_days.map(String)} onValueChange={x => set({ working_days: x.map(Number).sort() })}>
                   {DAYS.map((w, i) => <ToggleGroupItem key={w} value={String(i + 1)} aria-label={w}>{w}</ToggleGroupItem>)}</ToggleGroup>
-                <FieldDescription>Other days are shaded on the calendar.</FieldDescription></Field>
+                </Field>
               {saveBar(['timezone', 'currency', 'working_days'])}
             </FieldGroup>
           </TabsContent>
@@ -255,27 +255,26 @@ function Site() {
             <FieldGroup>
               <Field><FieldLabel htmlFor="s-ev">Event categories</FieldLabel>
                 <Textarea id="s-ev" rows={8} value={lists.event_categories} onChange={e => setLists(l => ({ ...l, event_categories: e.target.value }))} />
-                <FieldDescription>One per line. Suggested when creating an event; organisers can still type their own.</FieldDescription></Field>
+                <FieldDescription>One per line</FieldDescription></Field>
               <Field><FieldLabel htmlFor="s-nb">Notice categories</FieldLabel>
                 <Textarea id="s-nb" rows={5} value={lists.notice_categories} onChange={e => setLists(l => ({ ...l, notice_categories: e.target.value }))} />
-                <FieldDescription>One per line. Suggested on the noticeboard.</FieldDescription></Field>
+                <FieldDescription>One per line</FieldDescription></Field>
               {saveBar(['event_categories', 'notice_categories'])}
             </FieldGroup>
           </TabsContent>
           <TabsContent value="directories" className="max-w-2xl">
             <FieldGroup>
               <Field orientation="horizontal"><Switch id="s-dm" checked={v.directory_mentors} onCheckedChange={x => set({ directory_mentors: x })} />
-                <div><FieldLabel htmlFor="s-dm">Publish the mentor directory</FieldLabel><FieldDescription>At /explore/mentors. Lists only mentors who turned on their own listing in the portal; never shows email or phone.</FieldDescription></div></Field>
+                <div><FieldLabel htmlFor="s-dm">Publish the mentor directory</FieldLabel><FieldDescription>/explore/mentors</FieldDescription></div></Field>
               <Field orientation="horizontal"><Switch id="s-ds" checked={v.directory_startups} onCheckedChange={x => set({ directory_startups: x })} />
-                <div><FieldLabel htmlFor="s-ds">Publish the startup directory</FieldLabel><FieldDescription>At /explore/startups. Lists only startups whose founder listed them, or whose agreement staff recorded on the organisation page.</FieldDescription></div></Field>
+                <div><FieldLabel htmlFor="s-ds">Publish the startup directory</FieldLabel><FieldDescription>/explore/startups</FieldDescription></div></Field>
               <Field><FieldLabel htmlFor="s-dd">Deal room disclaimer</FieldLabel>
                 <Textarea id="s-dd" rows={6} value={v.deal_disclaimer} onChange={e => set({ deal_disclaimer: e.target.value })} maxLength={2000} />
-                <FieldDescription>Investors accept this before they see any listing. Changing it does not ask those who accepted to accept again.</FieldDescription></Field>
+                </Field>
               {saveBar(['directory_mentors', 'directory_startups', 'deal_disclaimer'])}
             </FieldGroup>
           </TabsContent>
           <TabsContent value="integrations">
-            <p className="mb-3 max-w-3xl text-sm text-muted-foreground">Keys are stored as Cloudflare Worker secrets by the superadmin. This page shows only whether each one is present; it never shows a key.</p>
             {!integrations ? <Skeleton className="h-48" /> : (
               <div className="rounded-lg border"><Table>
                 <TableHeader><TableRow><TableHead>Integration</TableHead><TableHead>Used for</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
@@ -356,7 +355,7 @@ function CalendarPage() {
           <MonthGrid month={month} workingDays={d.working_days} entries={entries} />
           <section aria-labelledby="hol-h" className="flex flex-col gap-2">
             <h2 id="hol-h" className="text-base font-semibold">Holidays in {monthLabel(month)}</h2>
-            {!d.holidays.length ? <p className="text-sm text-muted-foreground">No holidays this month.</p> : (
+            {!d.holidays.length ? <p className="text-sm text-muted-foreground">No holidays this month</p> : (
               <div className="rounded-lg border"><Table>
                 <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Holiday</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Added by</TableHead><TableHead className="w-10"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
                 <TableBody>{d.holidays.map(h => (
@@ -398,7 +397,7 @@ function HolidayDialog({ holiday, month, onClose, onSaved }: { holiday?: Holiday
     } catch (err) { fail(err); } finally { setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={holiday ? 'Edit holiday' : 'Add holidays'} description={holiday ? undefined : 'Add one day, or paste a year of holidays at once.'}
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={holiday ? 'Edit holiday' : 'Add holidays'}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" form="hol-form" disabled={busy || (mode === 'many' && !holiday && (!parsed.length || bad >= 0))}>{holiday ? 'Save' : 'Add'}</Button></>}>
       <form id="hol-form" onSubmit={submit}>
         <FieldGroup>
@@ -415,7 +414,7 @@ function HolidayDialog({ holiday, month, onClose, onSaved }: { holiday?: Holiday
           </> : (
             <Field data-invalid={bad >= 0 || undefined}><FieldLabel htmlFor="h-many">Holidays</FieldLabel>
               <Textarea id="h-many" rows={10} value={many} onChange={e => setMany(e.target.value)} placeholder={'2027-01-26, Republic Day\n2027-03-22, Holi, optional\n2027-08-15, Independence Day'} aria-invalid={bad >= 0} />
-              <FieldDescription>{bad >= 0 ? `Line ${bad + 1} is not in the form "YYYY-MM-DD, Name".` : `One per line: date, name, and "optional" where it applies. ${parsed.length ? `${plural(parsed.length, 'holiday')} ready.` : ''}`}</FieldDescription></Field>
+              <FieldDescription>{bad >= 0 ? `Line ${bad + 1} is not in the form "YYYY-MM-DD, Name".` : `One per line${parsed.length ? `, ${plural(parsed.length, 'holiday')} ready` : ''}`}</FieldDescription></Field>
           )}
         </FieldGroup>
       </form>
@@ -486,7 +485,7 @@ function Feedback() {
           <Card key={k} className="gap-1 py-4"><CardHeader className="px-4"><CardDescription>{k}</CardDescription><CardTitle className="text-2xl tabular-nums">{v}</CardTitle></CardHeader></Card>
         ))}
       </div>
-      {!d.rows.length ? <p className="text-sm text-muted-foreground">No ratings yet. People rate onenasscom from the Help menu.</p> : (
+      {!d.rows.length ? <p className="text-sm text-muted-foreground">No ratings yet</p> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted"><TableRow><TableHead>When</TableHead><TableHead>By</TableHead><TableHead className="text-end">Score</TableHead><TableHead>Comment</TableHead></TableRow></TableHeader>
           <TableBody>{d.rows.map((r, i) => (
@@ -518,8 +517,8 @@ function Resources() {
       <div className="flex flex-col gap-6">
         <section aria-labelledby="sto-h" className="flex flex-col gap-2">
           <h2 id="sto-h" className="flex items-center gap-2 text-base font-semibold"><FileText className="size-4" /> Storage</h2>
-          {!d.storage.ready && <p className="text-sm text-muted-foreground">File storage is not set up, so uploads are switched off. Counts below are what was stored before.</p>}
-          {!d.storage.kinds.length ? <p className="text-sm text-muted-foreground">No files stored yet.</p> : <>
+          {!d.storage.ready && <p className="text-sm text-muted-foreground">File storage is not set up: uploads are off</p>}
+          {!d.storage.kinds.length ? <p className="text-sm text-muted-foreground">No files stored yet</p> : <>
             <div className="rounded-lg border"><Table>
               <TableHeader><TableRow><TableHead>Used by</TableHead><TableHead className="text-end">Files</TableHead><TableHead className="text-end">Size</TableHead></TableRow></TableHeader>
               <TableBody>
@@ -560,10 +559,9 @@ function Logins() {
         <InputGroup className="w-72"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label="Search by name or email" placeholder="Search by name or email" value={q} onChange={e => setQ(e.target.value)} /></InputGroup>
         <Select value={limit} onValueChange={l => setQuery({ limit: l === '50' ? null : l })}><SelectTrigger className="w-40" aria-label="How many"><SelectValue /></SelectTrigger>
           <SelectContent>{['50', '100', '200', '500'].map(l => <SelectItem key={l} value={l}>Show last {l}</SelectItem>)}</SelectContent></Select>
-        <p className="text-sm text-muted-foreground">The most recent sign-ins across every account, newest first.</p>
       </div>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-80" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>No sign-ins found</EmptyTitle><EmptyDescription>{dq ? 'Try another name or email.' : 'Sign-ins appear here as people use the site.'}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No sign-ins found</EmptyTitle></EmptyHeader></Empty>
       ) : (
         <div className="rounded-lg border"><Table>
           <TableHeader><TableRow><TableHead>Person</TableHead><TableHead className="hidden md:table-cell">Role</TableHead><TableHead>Sign-in method</TableHead><TableHead className="hidden lg:table-cell">Browser</TableHead><TableHead>Signed in</TableHead></TableRow></TableHeader>

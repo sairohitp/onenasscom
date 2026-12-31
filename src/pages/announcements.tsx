@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowLeft, Megaphone, Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { api, del, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { dateTime, num } from '@/lib/format';
@@ -70,7 +70,7 @@ function List() {
           <ContextMenuItem onSelect={() => resend(a)}>Resend content</ContextMenuItem>
           {a.status !== 'draft' && <ContextMenuItem onSelect={() => navigate(`/announcements/${a.id}`)}>View report</ContextMenuItem>}
         </>}
-        empty={{ title: 'No announcements yet', description: 'Send one to everyone holding a role, to a group, or to a pipeline.', icon: <Megaphone />, action: <Button onClick={() => navigate('/announcements/new')}><Plus /> Send new</Button> }} />
+        empty={{ title: 'No announcements yet', action: <Button onClick={() => navigate('/announcements/new')}><Plus /> Send new</Button> }} />
     </Page>
   );
 }
@@ -114,7 +114,7 @@ function Report({ id }: { id: string }) {
   return (
     <Page>
       <div><Button variant="ghost" size="sm" onClick={() => navigate('/announcements')}><ArrowLeft /> Announcements</Button></div>
-      <PageHeader title={a.subject || 'No subject'} description={`${ANN_STATUS[a.status]}${a.audience?.label ? ` to ${a.audience.label}` : ''}${a.sent_at ? `, ${dateTime(a.sent_at)}` : ''}${a.attachment_name ? `. Attachment: ${a.attachment_name}` : ''}`}
+      <PageHeader title={a.subject || 'No subject'} meta={`${ANN_STATUS[a.status]}${a.audience?.label ? ` to ${a.audience.label}` : ''}${a.sent_at ? `, ${dateTime(a.sent_at)}` : ''}${a.attachment_name ? `. Attachment: ${a.attachment_name}` : ''}`}
         actions={<>
           {a.status === 'sending' && <Button variant="outline" onClick={cancel}>Stop sending</Button>}
           {a.status === 'draft' ? <><Button variant="outline" onClick={remove}>Delete</Button><Button onClick={() => navigate(`/announcements/${id}?edit=1`)}>Edit draft</Button></>
@@ -133,7 +133,7 @@ function Report({ id }: { id: string }) {
           <ToggleGroupItem value="suppressed">Suppressed</ToggleGroupItem><ToggleGroupItem value="failed">Failed</ToggleGroupItem>
         </ToggleGroup>}
         exportName={`report-${a.subject.slice(0, 40)}`} exportRow={r => ({ Name: r.name, Email: r.email, Status: REC_STATUS[r.status], 'Delivered at': dateTime(r.sent_at), 'Opened at': dateTime(r.opened_at), 'Clicked at': dateTime(r.clicked_at), Error: r.error || '' })}
-        empty={{ title: a.status === 'draft' ? 'Not sent yet' : 'No recipients here', description: a.status === 'draft' ? 'Recipients are listed once the announcement is sent.' : 'Try another filter.' }} />
+        empty={{ title: a.status === 'draft' ? 'Not sent yet' : 'No recipients here' }} />
       {confirmDialog}
     </Page>
   );

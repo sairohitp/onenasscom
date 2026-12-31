@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
@@ -92,7 +92,7 @@ function Profile({ me }: { me: Me }) {
           <form onSubmit={save}>
             <FieldGroup>
               <Field><FieldLabel htmlFor="ac-name">Name</FieldLabel><Input id="ac-name" value={name} onChange={e => setName(e.target.value)} maxLength={80} autoComplete="name" /></Field>
-              <Field><FieldLabel htmlFor="ac-email">Email</FieldLabel><Input id="ac-email" value={me.email} readOnly disabled /><FieldDescription>Your sign-in address. An administrator can change it.</FieldDescription></Field>
+              <Field><FieldLabel htmlFor="ac-email">Email</FieldLabel><Input id="ac-email" value={me.email} readOnly disabled /></Field>
               <Field><FieldLabel>Access</FieldLabel><p className="text-sm">{ROLE_LABEL[me.role]}</p></Field>
               <Field>
                 <FieldLabel htmlFor="ac-zone">Time zone</FieldLabel>
@@ -114,15 +114,14 @@ function Profile({ me }: { me: Me }) {
                     </Command>
                   </PopoverContent>
                 </Popover>
-                <FieldDescription>Times across onenasscom show in this zone. Event times keep the event's own zone.</FieldDescription>
               </Field>
-              <div><Button type="submit" disabled={busy || !changed || !name.trim()}>{busy && <Spinner />} Save profile</Button></div>
+              <div><Button type="submit" disabled={busy || !changed || !name.trim()}>{busy && <Spinner over />} Save profile</Button></div>
             </FieldGroup>
           </form>
         </CardContent>
       </Card>
       <Card className="h-fit">
-        <CardHeader><CardTitle className="text-lg">Appearance</CardTitle><CardDescription>Saved at once, on this account.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="text-lg">Appearance</CardTitle></CardHeader>
         <CardContent>
           <RadioGroup value={mode} onValueChange={v => pickTheme(v as Theme)} aria-label="Appearance">
             {([['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow this device']] as const).map(([v, l]) => (
@@ -202,7 +201,7 @@ function Security({ me }: { me: Me }) {
       <Card className="lg:col-span-2">
         <CardHeader><CardTitle className="text-lg">Recent sign-ins</CardTitle></CardHeader>
         <CardContent>
-          {!logins ? <Skeleton className="h-20" /> : !logins.length ? <p className="text-sm text-muted-foreground">No sign-ins recorded yet.</p> : (
+          {!logins ? <Skeleton className="h-20" /> : !logins.length ? <p className="text-sm text-muted-foreground">No sign-ins recorded yet</p> : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader className="bg-muted"><TableRow><TableHead>When</TableHead><TableHead>How</TableHead><TableHead>Browser</TableHead><TableHead>Address</TableHead></TableRow></TableHeader>
@@ -230,7 +229,7 @@ function RecoveryCodes({ codes }: { codes: string[] }) {
   const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([`onenasscom recovery codes\n\n${text}\n`], { type: 'text/plain' })); a.download = 'onenasscom-recovery-codes.txt'; a.click(); URL.revokeObjectURL(a.href); };
   return (
     <div className="flex flex-col gap-3">
-      <Alert><AlertTitle>Save these recovery codes now</AlertTitle><AlertDescription>Each signs you in once if you lose your phone. They will not be shown again.</AlertDescription></Alert>
+      <Alert><AlertTitle>Save these recovery codes now</AlertTitle><AlertDescription>Each works once. They will not be shown again.</AlertDescription></Alert>
       <ul className="grid grid-cols-2 gap-1 rounded-lg border p-3 font-mono text-sm tabular-nums">{codes.map(c => <li key={c}>{c}</li>)}</ul>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(text).then(() => ok('Codes copied'), fail)}><Copy /> Copy</Button>
@@ -259,21 +258,21 @@ function TwoStepDialog({ mode, onClose, onDone }: { mode: 'on' | 'off' | 'codes'
   const title = mode === 'on' ? 'Turn on two-step sign-in' : mode === 'codes' ? 'New recovery codes' : 'Turn off two-step sign-in';
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title}
-      description={codes ? undefined : mode === 'on' ? 'Scan the code with your authenticator app, then enter the six digits it shows.' : mode === 'codes' ? 'Your old recovery codes stop working. Enter the current code from your authenticator app.' : 'Enter a code from your authenticator app, or a recovery code.'}>
+      description={!codes && mode === 'codes' ? 'Your old recovery codes stop working' : undefined}>
       {codes ? <div className="flex flex-col gap-3"><RecoveryCodes codes={codes} /><Button onClick={onClose}>I have saved them</Button></div> : (
         <form className="flex flex-col gap-4" onSubmit={e => { e.preventDefault(); submit(); }}>
           {mode === 'on' && (!setup ? <Skeleton className="h-44" /> : (
             <div className="flex flex-col items-center gap-3">
               <QrCode text={setup.uri} />
-              <p className="text-center text-sm text-muted-foreground">Cannot scan? Enter this key in the app: <span className="font-mono text-foreground">{setup.secret}</span></p>
+              <p className="text-center text-sm text-muted-foreground">Or enter this key: <span className="font-mono text-foreground">{setup.secret}</span></p>
             </div>
           ))}
           <Field>
-            <FieldLabel htmlFor="otp">{mode === 'off' ? 'Code' : 'Six-digit code'}</FieldLabel>
+            <FieldLabel htmlFor="otp">{mode === 'off' ? 'Authenticator or recovery code' : 'Code from your authenticator app'}</FieldLabel>
             {mode === 'off' ? <Input id="otp" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} placeholder="123456 or abcd-2345" />
               : <Otp value={code} onChange={setCode} onComplete={v => submit(v)} />}
           </Field>
-          <Button type="submit" variant={mode === 'off' ? 'destructive' : 'default'} disabled={busy || !code}>{busy && <Spinner />} {mode === 'on' ? 'Turn on' : mode === 'codes' ? 'Make new codes' : 'Turn off'}</Button>
+          <Button type="submit" variant={mode === 'off' ? 'destructive' : 'default'} disabled={busy || !code}>{busy && <Spinner over />} {mode === 'on' ? 'Turn on' : mode === 'codes' ? 'Make new codes' : 'Turn off'}</Button>
         </form>
       )}
     </ResponsiveDialog>
@@ -339,12 +338,11 @@ function Templates() {
       {edit && <TemplateDialog tpl={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
       <CardHeader>
         <CardTitle className="text-lg">Message templates</CardTitle>
-        <CardDescription>Your own outreach messages. On an organisation, Write a message fills them in for you to copy or open in your email app; onenasscom does not send them.</CardDescription>
         <CardAction><Button onClick={() => setEdit({ name: '', subject: '', body: '' })}><Plus /> New template</Button></CardAction>
       </CardHeader>
       <CardContent>
         {!rows ? <Skeleton className="h-20" /> : !rows.length ? (
-          <Empty className="border"><EmptyHeader><EmptyTitle>No templates yet</EmptyTitle><EmptyDescription>Write an introduction or follow-up once and reuse it with each organisation.</EmptyDescription></EmptyHeader></Empty>
+          <Empty className="border"><EmptyHeader><EmptyTitle>No templates yet</EmptyTitle></EmptyHeader></Empty>
         ) : (
           <ItemGroup className="divide-y rounded-lg border">{rows.map(t => (
             <Item key={t.id} size="sm">
@@ -377,7 +375,7 @@ function TemplateDialog({ tpl, onClose, onSaved }: { tpl: Partial<Tpl>; onClose:
             <Textarea id="tp-body" rows={9} value={t.body ?? ''} onChange={e => setT({ ...t, body: e.target.value })} maxLength={5000} />
             <FieldDescription>Fill-ins: {TEMPLATE_VARS.map(([k, l], i) => <span key={k}>{i > 0 && ', '}<code className="text-foreground">{`{{${k}}}`}</code> ({l.toLowerCase()})</span>)}.</FieldDescription>
           </Field>
-          <Button type="submit" disabled={busy || !t.name?.trim() || !t.body?.trim()}>{busy && <Spinner />} Save template</Button>
+          <Button type="submit" disabled={busy || !t.name?.trim() || !t.body?.trim()}>{busy && <Spinner over />} Save template</Button>
         </FieldGroup>
       </form>
     </ResponsiveDialog>
@@ -407,7 +405,7 @@ function Guests() {
         <CardAction><Button onClick={() => setEdit({})}><Plus /> Add guest</Button></CardAction>
       </CardHeader>
       <CardContent>
-        {!rows ? <Skeleton className="h-20" /> : !rows.length ? <p className="text-sm text-muted-foreground">No saved guests yet.</p> : (
+        {!rows ? <Skeleton className="h-20" /> : !rows.length ? <p className="text-sm text-muted-foreground">No saved guests yet</p> : (
           <div className="overflow-hidden rounded-lg border">
             <Table>
               <TableHeader className="bg-muted"><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead className="max-md:hidden">Organisation</TableHead><TableHead className="w-24" /></TableRow></TableHeader>
@@ -451,7 +449,7 @@ function GuestDialog({ guest, onClose, onSaved }: { guest: Partial<Guest>; onClo
             <Field><FieldLabel htmlFor="g-o">Organisation</FieldLabel><Input id="g-o" value={g.organization ?? ''} onChange={set('organization')} maxLength={120} /></Field>
             <Field><FieldLabel htmlFor="g-d">Designation</FieldLabel><Input id="g-d" value={g.designation ?? ''} onChange={set('designation')} maxLength={120} /></Field>
           </div>
-          <Button type="submit" disabled={busy || !valid}>{busy && <Spinner />} Save guest</Button>
+          <Button type="submit" disabled={busy || !valid}>{busy && <Spinner over />} Save guest</Button>
         </FieldGroup>
       </form>
     </ResponsiveDialog>

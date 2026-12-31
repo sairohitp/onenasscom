@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Copy, Merge, Search, ShieldCheck, UserPlus } from 'lucide-react';
+import { Merge, Search, UserPlus } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago, date, dateTime, num, plural, ROLE_LABEL } from '@/lib/format';
@@ -9,9 +9,9 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { CodeBlock, CodeBlockContent, CodeBlockCopyButton, CodeBlockHeader, CodeBlockTitle, CodeBlockActions } from '@/components/ui/code-block';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Input } from '@/components/ui/input';
@@ -71,7 +71,7 @@ function Access() {
     try { await patch(`/api/users/${u.id}`, body); await load(); reload(); ok('Access changed'); } catch (e) { fail(e); }
   };
   const resetTwoStep = async (u: U) => {
-    if (!await confirm({ title: `Turn off two-step sign-in for ${u.name || u.email}?`, description: 'Only for someone who lost their phone and recovery codes, after you confirm it is them. They are signed out everywhere and can turn it on again under Account.', action: 'Turn off two-step', destructive: true })) return;
+    if (!await confirm({ title: `Turn off two-step sign-in for ${u.name || u.email}?`, description: 'They are signed out everywhere and can turn it on again. Confirm it is them first.', action: 'Turn off two-step', destructive: true })) return;
     try { await post(`/api/users/${u.id}/2fa-reset`, {}); await load(); ok('Two-step sign-in turned off'); } catch (e) { fail(e); }
   };
   const invite = async (e: React.FormEvent) => {
@@ -83,7 +83,7 @@ function Access() {
 
   return (
     <Page>
-      <PageHeader title="Access" description={<>Everyone who signs up starts as a User with front-facing access only. {superadmin ? 'Change a role here to give someone Admin access.' : 'Only the superadmin changes roles.'}</>} />
+      <PageHeader title="Access"  />
       {superadmin && <Card>
         <CardHeader><CardTitle>Add a team member</CardTitle></CardHeader>
         <CardContent>
@@ -106,8 +106,8 @@ function Access() {
           options={roleList.map(r => ({ value: r, label: r, count: all.filter(u => (u.role === 'applicant') === (show === 'users') && (u.roles || []).includes(r)).length }))} />
       </div>
       {err ? <LoadError message={err} retry={load} /> : !users ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><ShieldCheck /></EmptyMedia><EmptyTitle>{q ? 'Nobody matches' : show === 'team' ? 'No team members yet' : 'No one has signed up yet'}</EmptyTitle>
-          <EmptyDescription>{q ? 'Try another name or email.' : 'People appear here after they first sign in.'}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>{q ? 'Nobody matches' : show === 'team' ? 'No team members yet' : 'No one has signed up yet'}</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -132,7 +132,6 @@ function Access() {
           </Table>
         </div>
       )}
-      <p className="text-sm text-muted-foreground">Access decides what someone can open. Roles (Mentor, Evaluator, Startup owner and others) do not change access; they address announcements and assignments.</p>
       <dl className="grid gap-3 text-sm sm:grid-cols-3">{Object.entries(ROLE_HELP).map(([k, v]) => <div key={k}><dt className="font-medium">{ROLE_LABEL[k]}</dt><dd className="text-muted-foreground">{v}</dd></div>)}</dl>
       {confirmDialog}
     </Page>
@@ -170,7 +169,7 @@ function Duplicates() {
         <ToggleGroupItem value="organizations">Organizations</ToggleGroupItem><ToggleGroupItem value="people">People</ToggleGroupItem>
       </ToggleGroup>
       {err ? <LoadError message={err} retry={load} /> : !groups ? <div className="grid gap-4 lg:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div> : !groups.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Copy /></EmptyMedia><EmptyTitle>No likely duplicates</EmptyTitle><EmptyDescription>Nothing to tidy up here.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No likely duplicates</EmptyTitle></EmptyHeader></Empty>
       ) : <>
         <p className="text-sm text-muted-foreground">{plural(groups.length, 'group')} to review.</p>
         <div className="grid gap-4 lg:grid-cols-2">{groups.map(g => <DupGroup key={g.rows.map(r => r.id).join()} g={g} target={target} onMerged={load} />)}</div>
@@ -254,7 +253,7 @@ function Audit() {
         search={{ value: q, onChange: setQ, placeholder: 'Search actions and targets' }}
         filters={<FacetFilter title="Kind" value={action} onChange={v => setQuery({ action: v })} options={ACTIONS.map(([value, label]) => ({ value, label }))} />}
         exportName="audit-log" exportRow={r => ({ When: new Date(r.at).toISOString(), Who: r.user_email ?? '', Action: r.action, Target: r.target ?? '', Detail: r.detail ?? '', IP: r.ip ?? '' })}
-        empty={{ title: 'No entries', description: 'Nothing matches the search or filter.', icon: <ShieldCheck /> }} />
+        empty={{ title: 'No entries' }} />
       <Sheet open={!!open} onOpenChange={o => !o && setOpen(null)}>
         <SheetContent className="w-full sm:max-w-lg">
           <SheetHeader><SheetTitle className="font-mono text-base">{open?.action}</SheetTitle><SheetDescription>{open && `${dateTime(open.at)} by ${open.user_name || open.user_email || 'the system'}`}</SheetDescription></SheetHeader>
@@ -266,7 +265,7 @@ function Audit() {
             {open.detail ? <CodeBlock>
               <CodeBlockHeader><CodeBlockTitle>Detail</CodeBlockTitle><CodeBlockActions><CodeBlockCopyButton value={pretty(open.detail)} /></CodeBlockActions></CodeBlockHeader>
               <CodeBlockContent wrap lineNumbers>{pretty(open.detail)}</CodeBlockContent>
-            </CodeBlock> : <Alert><AlertDescription>No further detail was recorded for this entry.</AlertDescription></Alert>}
+            </CodeBlock> : <Alert><AlertDescription>No further detail recorded</AlertDescription></Alert>}
           </div>}
         </SheetContent>
       </Sheet>

@@ -115,13 +115,13 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
   };
 
   if (!me) return (
-    <Card><CardHeader><CardTitle>Register</CardTitle><CardDescription>Sign in first, so your tickets are saved to your account.</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle>Register</CardTitle></CardHeader>
       <CardFooter><Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in to register</a></Button></CardFooter></Card>
   );
   return (
     <Card>
       <CardHeader><CardTitle>{e.event_type === 'rsvp' ? 'RSVP' : 'Tickets'}</CardTitle>
-        <CardDescription>As {me.name} ({me.email}). {e.approval ? 'The organisers approve each registration. ' : ''}{max > 1 ? `Up to ${plural(max, 'ticket')} in one order.` : ''}</CardDescription></CardHeader>
+        <CardDescription>{[me.email, max > 1 && `up to ${plural(max, 'ticket')} an order`, e.approval && 'each registration is approved by the organizers'].filter(Boolean).join(', ')}</CardDescription></CardHeader>
       <CardContent>
         <form id="checkout" onSubmit={submit}>
           <FieldGroup>
@@ -179,7 +179,7 @@ export function EventCheckout({ e, me, onOrdered }: { e: CheckoutEvent; me: Me |
                 {applied && quote?.discount_label && <FieldDescription>{quote.discount_label} applied.</FieldDescription>}</Field>}
               {paid && <>
                 <Field orientation="horizontal"><Switch id="gst-on" checked={gst.on} onCheckedChange={on => setGst({ ...gst, on })} />
-                  <FieldContent><FieldLabel htmlFor="gst-on">Bill to a company with a GST number</FieldLabel><FieldDescription>Printed on your receipt.</FieldDescription></FieldContent></Field>
+                  <FieldContent><FieldLabel htmlFor="gst-on">Bill to a company with a GST number</FieldLabel></FieldContent></Field>
                 {gst.on && <div className="grid gap-4 sm:grid-cols-2">
                   {([['gstin', 'GST number', 15], ['company', 'Company name', 200], ['address', 'Address', 300], ['state', 'State', 60], ['pin', 'PIN code', 6]] as const).map(([k, l, m]) => (
                     <Field key={k} className={k === 'address' ? 'sm:col-span-2' : ''}><FieldLabel htmlFor={`gst-${k}`}>{l}</FieldLabel>
@@ -219,7 +219,7 @@ export function MyEventOrders({ eventId, me, version }: { eventId: string; me: M
   return (
     <Card>
       <CardHeader><CardTitle className="flex items-center gap-2"><Ticket className="size-4" /> Your {plural(orders.length, 'order')}</CardTitle>
-        <CardDescription>Show the ticket code at the entrance.</CardDescription></CardHeader>
+        </CardHeader>
       <CardContent className="flex flex-col gap-4">{orders.map((o, i) => (
         <div key={o.id} className="flex flex-col gap-3">
           {i > 0 && <Separator />}
@@ -242,7 +242,7 @@ function CancelRequest({ o, onClose }: { o: MyOrder; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const go = () => post(`/api/portal/orders/${o.id}/cancel-request`, { reason }).then(() => { ok('Your request is with the organisers. They reply by email.'); onClose(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Cancel order ${o.number}?`} description={o.total ? 'The organisers decide on refunds under their own policy.' : 'The organisers will cancel your tickets.'}
+    <ResponsiveDialog open onOpenChange={onClose} title={`Cancel order ${o.number}?`} description={o.total ? 'Refunds are decided by the organizers' : undefined}
       footer={<><Button variant="outline" onClick={onClose}>Keep my order</Button><Button onClick={go} disabled={!reason.trim()}>Send request</Button></>}>
       <Field><FieldLabel htmlFor="cr-r">Why do you want to cancel?</FieldLabel><Textarea id="cr-r" rows={3} maxLength={2000} value={reason} onChange={x => setReason(x.target.value)} /></Field>
     </ResponsiveDialog>
@@ -261,8 +261,7 @@ export function EventLocked({ e, me, onChanged }: { e: { id: string; title: stri
       <h1 className="text-2xl font-semibold tracking-tight">{e.title}</h1>
       {e.need === 'password' ? (
         <Card><form onSubmit={unlock}>
-          <CardHeader><CardTitle className="flex items-center gap-2"><Lock className="size-4" /> This event is private</CardTitle>
-            <CardDescription>Enter the password the organisers shared with you to see the event and build your schedule.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="flex items-center gap-2"><Lock className="size-4" /> This event is private</CardTitle></CardHeader>
           <CardContent className="pt-4"><Field data-invalid={!!bad || undefined}><FieldLabel htmlFor="ev-pw">Event password</FieldLabel>
             <Input id="ev-pw" type="password" autoComplete="off" autoFocus maxLength={100} value={pw} aria-invalid={!!bad || undefined} onChange={x => { setPw(x.target.value); setBad(''); }} />
             {bad && <FieldError>{bad}</FieldError>}</Field></CardContent>
@@ -270,7 +269,7 @@ export function EventLocked({ e, me, onChanged }: { e: { id: string; title: stri
         </form></Card>
       ) : e.need === 'signin' ? (
         <Card><CardHeader><CardTitle className="flex items-center gap-2"><Lock className="size-4" /> This event is private</CardTitle>
-          <CardDescription>Invited guests sign in to see the event. Use the address the invitation went to.</CardDescription></CardHeader>
+          <CardDescription>Use the address the invitation went to</CardDescription></CardHeader>
           <CardFooter><Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in</a></Button></CardFooter></Card>
       ) : <AccessGate e={e as CheckoutEvent} me={me} onChanged={onChanged} />}
     </div>
@@ -281,12 +280,12 @@ export function EventLocked({ e, me, onChanged }: { e: { id: string; title: stri
 export function AccessGate({ e, me, onChanged }: { e: CheckoutEvent; me: Me | null; onChanged: () => void }) {
   const [note, setNote] = useState('');
   const ask = () => post(`/api/portal/events/${e.id}/access`, { note }).then(() => { ok('Request sent to the organisers'); onChanged(); }).catch(fail);
-  if (e.access === 'requested') return <Alert><AlertTitle>Access requested</AlertTitle><AlertDescription>The organisers will let you know. You can register here once they approve.</AlertDescription></Alert>;
-  if (e.access === 'signin') return <Card><CardHeader><CardTitle>Sign in to register</CardTitle><CardDescription>You have the password. Sign in so your tickets and schedule are kept with your account.</CardDescription></CardHeader>
+  if (e.access === 'requested') return <Alert><AlertTitle>Access requested. The organizers will let you know.</AlertTitle></Alert>;
+  if (e.access === 'signin') return <Card><CardHeader><CardTitle>Sign in to register</CardTitle></CardHeader>
     <CardFooter><Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in</a></Button></CardFooter></Card>;
-  if (e.access === 'declined') return <Alert><AlertTitle>This event is by invitation</AlertTitle><AlertDescription>The organisers could not offer you a place this time.</AlertDescription></Alert>;
+  if (e.access === 'declined') return <Alert><AlertTitle>The organizers could not offer you a place this time</AlertTitle></Alert>;
   return (
-    <Card><CardHeader><CardTitle>This event is by invitation</CardTitle><CardDescription>{me ? `You are signed in as ${me.email}. If you were invited at another address, sign in with that one.` : 'If you were invited, sign in with the address the invitation went to.'}</CardDescription></CardHeader>
+    <Card><CardHeader><CardTitle>This event is by invitation</CardTitle><CardDescription>{me ? `Signed in as ${me.email}` : 'Use the address the invitation went to'}</CardDescription></CardHeader>
       {me && <CardContent><Field><FieldLabel htmlFor="ar-n">Why would you like to attend?</FieldLabel><Textarea id="ar-n" rows={2} maxLength={500} value={note} onChange={x => setNote(x.target.value)} /></Field></CardContent>}
       <CardFooter>{me ? <Button onClick={ask}>Request access</Button> : <Button asChild><a href={`/login?next=/e/${e.id}`}>Sign in</a></Button>}</CardFooter></Card>
   );

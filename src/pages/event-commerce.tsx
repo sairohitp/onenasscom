@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, XAxis, YAxis } from 'recharts';
-import { Circle, CircleCheck, Download, Mail, MessageSquare, Plus, Receipt as ReceiptIcon, Search, ShieldCheck, Tag, Ticket, Upload, UserPlus, Users } from 'lucide-react';
+import { Circle, CircleCheck, Download, Mail, Plus, Search, ShieldCheck, Upload, UserPlus, Users } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { download, readSheet, toCsv } from '@/lib/csv';
@@ -13,7 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { FacetFilter } from '@/components/app/filters';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
@@ -46,9 +46,7 @@ function useList<T>(url: string, key: string) {
   return { list, err, load };
 }
 const Loading = () => <div className="flex flex-col gap-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>;
-const Nothing = ({ icon: Icon, title, text }: { icon: typeof Ticket; title: string; text: string }) => (
-  <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Icon /></EmptyMedia><EmptyTitle>{title}</EmptyTitle><EmptyDescription>{text}</EmptyDescription></EmptyHeader></Empty>
-);
+const Nothing = ({ title }: { title: string }) => <Empty className="border"><EmptyHeader><EmptyTitle>{title}</EmptyTitle></EmptyHeader></Empty>;
 const SearchBox = ({ q, setQ, label }: { q: string; setQ: (v: string) => void; label: string }) => (
   <InputGroup className="h-8 w-full sm:w-72"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={label} aria-label={label} /></InputGroup>
 );
@@ -161,7 +159,7 @@ export function EventOrders({ event, admin, onChanged }: { event: { id: string; 
         <FacetFilter title="Status" value={status} onChange={setStatus} options={Object.entries(ORDER).map(([value, label]) => ({ value, label, count: list.filter(o => o.status === value).length }))} />
         {list.length > 0 && <Button variant="outline" size="sm" className="ms-auto" onClick={csv}><Download /> Export</Button>}
       </div>
-      {!rows.length ? <Nothing icon={ReceiptIcon} title={list.length ? 'Nothing matches' : 'No orders yet'} text={list.length ? 'Clear the search or filter.' : 'Orders appear as people register.'} /> : (
+      {!rows.length ? <Nothing title={list.length ? 'Nothing matches' : 'No orders yet'} /> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted/50"><TableRow>
             <TableHead className="ps-4">Order</TableHead><TableHead>Buyer</TableHead><TableHead className="hidden md:table-cell">Tickets</TableHead><TableHead>Status</TableHead>
@@ -204,7 +202,7 @@ function ConfirmPayment({ o, onClose, onDone }: { o: Order; onClose: () => void;
   const [ref, setRef] = useState('');
   const go = () => post(`/api/orders/${o.id}/confirm`, { reference: ref }).then(r => { ok(r.mailed ? 'Payment confirmed and tickets emailed' : 'Payment confirmed'); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Confirm ${money(o.total)} from ${o.buyer_name}`} description="The tickets are issued and emailed once you confirm."
+    <ResponsiveDialog open onOpenChange={onClose} title={`Confirm ${money(o.total)} from ${o.buyer_name}`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!ref.trim()}>Confirm payment</Button></>}>
       <Field><FieldLabel htmlFor="cp-ref">Cheque, deposit or receipt reference</FieldLabel><Input id="cp-ref" autoFocus maxLength={120} value={ref} onChange={e => setRef(e.target.value)} /></Field>
     </ResponsiveDialog>
@@ -219,7 +217,7 @@ function RefundDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
   const fee = Math.round(o.total * 236 / 10_000);
   const go = () => post(`/api/orders/${o.id}/refund`, { mode, amount: Number(amount), note, cancel }).then(r => { ok(`Refund of ${money(r.amount)} recorded`); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Refund order ${o.number}`} description="This records the refund for finance. Return the money in Razorpay or by bank transfer, then mark it processed."
+    <ResponsiveDialog open onOpenChange={onClose} title={`Refund order ${o.number}`} description="Records the refund. The money is returned in Razorpay or by bank transfer."
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={mode === 'custom' && !(Number(amount) > 0)}>Record refund</Button></>}>
       <FieldGroup>
         <RadioGroup value={mode} onValueChange={setMode}>
@@ -228,7 +226,7 @@ function RefundDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
           ))}
         </RadioGroup>
         {mode === 'custom' && <Field><FieldLabel htmlFor="rf-amt">Amount (₹)</FieldLabel><Input id="rf-amt" type="number" min={1} max={o.total / 100} step="0.01" value={amount} onChange={e => setAmount(e.target.value)} />
-          <FieldDescription>Up to {money(o.total)}, the amount paid.</FieldDescription></Field>}
+          <FieldDescription>Up to {money(o.total)}</FieldDescription></Field>}
         <Field><FieldLabel htmlFor="rf-note">Note</FieldLabel><Textarea id="rf-note" rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>
         {o.status !== 'cancelled' && <Field orientation="horizontal"><Switch id="rf-cx" checked={cancel} onCheckedChange={setCancel} /><FieldLabel htmlFor="rf-cx">Also cancel the tickets</FieldLabel></Field>}
       </FieldGroup>
@@ -241,7 +239,7 @@ function TaxDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; onDo
   const f = (k: keyof typeof v, label: string, max: number) => <Field><FieldLabel htmlFor={`tx-${k}`}>{label}</FieldLabel><Input id={`tx-${k}`} maxLength={max} value={v[k]} onChange={e => setV({ ...v, [k]: k === 'gstin' ? e.target.value.toUpperCase() : e.target.value })} /></Field>;
   const go = () => patch(`/api/orders/${o.id}/tax`, v).then(() => { ok('Tax details saved'); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Tax details for ${o.number}`} description="Printed on the receipt as the billing details."
+    <ResponsiveDialog open onOpenChange={onClose} title={`Tax details for ${o.number}`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go}>Save</Button></>}>
       <FieldGroup>{f('gstin', 'GST number', 15)}{f('company', 'Company name', 200)}{f('address', 'Address', 300)}<div className="grid grid-cols-2 gap-4">{f('state', 'State', 60)}{f('pin', 'PIN code', 6)}</div></FieldGroup>
     </ResponsiveDialog>
@@ -252,9 +250,9 @@ function CancelDialog({ o, onClose, onDone }: { o: Order; onClose: () => void; o
   const [reason, setReason] = useState('');
   const go = () => post(`/api/orders/${o.id}/cancel`, { reason }).then(() => { ok('Order cancelled'); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Cancel order ${o.number}?`} description={`All ${plural(o.tickets, 'ticket')} are cancelled and the buyer is told by email.${o.total ? ' Record any refund separately.' : ''}`}
+    <ResponsiveDialog open onOpenChange={onClose} title={`Cancel order ${o.number}?`} description={`${plural(o.tickets, 'ticket')} cancelled${o.total ? '. Record any refund separately.' : ''}`}
       footer={<><Button variant="outline" onClick={onClose}>Keep order</Button><Button variant="destructive" onClick={go}>Cancel order</Button></>}>
-      <Field><FieldLabel htmlFor="cx-r">Reason</FieldLabel><Textarea id="cx-r" rows={2} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /><FieldDescription>Included in the email.</FieldDescription></Field>
+      <Field><FieldLabel htmlFor="cx-r">Reason</FieldLabel><Textarea id="cx-r" rows={2} maxLength={500} value={reason} onChange={e => setReason(e.target.value)} /></Field>
     </ResponsiveDialog>
   );
 }
@@ -304,7 +302,7 @@ export function EventAttendees({ event, tickets, registrations, admin, onChanged
           {registrations.length > 0 && <Button variant="outline" size="sm" onClick={csv}><Download /> Export</Button>}
         </div>
       </div>
-      {!list.length ? <Nothing icon={Ticket} title={registrations.length ? 'Nothing matches' : 'No attendees yet'} text={registrations.length ? 'Clear the search or filters.' : event.status === 'draft' ? 'Add tickets, then open registrations.' : 'Share the public link, or add attendees by hand.'} /> : (
+      {!list.length ? <Nothing title={registrations.length ? 'Nothing matches' : 'No attendees yet'} /> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted/50"><TableRow>
             {admin && <TableHead className="w-8 ps-4"><Checkbox aria-label="Select all shown" checked={all} onCheckedChange={c => setPicked(c ? new Set(list.map(r => r.id)) : new Set())} /></TableHead>}
@@ -349,14 +347,14 @@ function TicketPick({ tickets, value, onChange }: { tickets: AttendeeProps['tick
     <Field><FieldLabel htmlFor="at-tk">Ticket type</FieldLabel>
       <Select value={value} onValueChange={onChange}><SelectTrigger id="at-tk" className="w-full"><SelectValue placeholder="Choose a ticket" /></SelectTrigger>
         <SelectContent>{tickets.filter(t => t.active).map(t => <SelectItem key={t.id} value={t.id}>{t.name}{t.left != null ? `, ${t.left} left` : ''}</SelectItem>)}</SelectContent></Select>
-      <FieldDescription>Complimentary: issued free of charge whatever the ticket's price, with no payment asked for. The receipt says Complimentary.</FieldDescription></Field>
+      </Field>
   );
 }
 /** The email switch on staff actions: off and locked while outgoing email is switched off, so nothing is promised that will not happen. */
 function MailSwitch({ id, label, checked, onChange, mail }: { id: string; label: string; checked: boolean; onChange: (v: boolean) => void; mail?: boolean }) {
   return (
     <Field orientation="horizontal"><Switch id={id} checked={!!mail && checked} disabled={!mail} onCheckedChange={onChange} />
-      <FieldContent><FieldLabel htmlFor={id}>{label}</FieldLabel>{!mail && <FieldDescription>Outgoing email is switched off, so nothing is emailed. Tickets show on the person's event page and here.</FieldDescription>}</FieldContent></Field>
+      <FieldContent><FieldLabel htmlFor={id}>{label}</FieldLabel>{!mail && <FieldDescription>Email is off: nothing is sent</FieldDescription>}</FieldContent></Field>
   );
 }
 const issued = (r: any) => ok(`${plural(r.added, 'ticket')} issued${r.skipped ? `, ${r.skipped} already registered` : ''}${r.invalid ? `, ${r.invalid} rows without a valid email` : ''}${r.mailed ? `, ${r.mailed} emailed` : ''}`);
@@ -390,7 +388,7 @@ function UploadAttendees({ event, tickets, onClose, onDone }: { event: AttendeeP
   };
   const go = () => post(`/api/events/${event.id}/attendees`, { ticket_type_id: tk, people: rows, notify: notify && !!event.mail, source: 'upload' }).then(r => { issued(r); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="Upload attendees" description="A .csv or .xlsx file with an Email column; Name, Phone and Organisation are used when present. Duplicates are skipped."
+    <ResponsiveDialog open onOpenChange={onClose} title="Upload attendees" description="Columns: Email, Name, Phone, Organization. Duplicates are skipped."
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!tk || !rows?.length}>Issue {rows ? plural(rows.length, 'ticket') : 'tickets'}</Button></>}>
       <FieldGroup>
         <TicketPick tickets={tickets} value={tk} onChange={setTk} />
@@ -408,7 +406,7 @@ function AddToGroup({ event, ids, onClose, onDone }: { event: AttendeeProps['eve
   useEffect(() => { api<any>('/api/groups').then(r => setGroups(r.rows ?? [])).catch(() => {}); }, []);
   const go = () => post(`/api/events/${event.id}/contacts`, { group, registration_ids: ids }).then(r => { ok(`${plural(r.added, 'person', 'people')} added to ${group}`); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Add ${plural(ids.length, 'attendee')} to a group`} description="Groups are the mailing lists used by announcements. A new name creates a group."
+    <ResponsiveDialog open onOpenChange={onClose} title={`Add ${plural(ids.length, 'attendee')} to a group`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!group.trim()}>Add to group</Button></>}>
       <Field><FieldLabel htmlFor="gp-n">Group (tag)</FieldLabel><Input id="gp-n" list="gp-list" maxLength={120} value={group} onChange={e => setGroup(e.target.value)} />
         <datalist id="gp-list">{groups.map(g => <option key={g.id} value={g.title} />)}</datalist></Field>
@@ -447,8 +445,7 @@ export function EventDiscounts({ id, admin }: { id: string; admin: boolean }) {
   const toggle = (d: Discount) => patch(`/api/discounts/${d.id}`, { ...d, amount_rupees: d.amount / 100, active: !d.active }).then(load).catch(fail);
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">A code needs the buyer to type it. Bulk and flat discounts apply on their own; when several fit, the buyer gets the largest. Donations are never discounted.</p>
-      {!list.length ? <Nothing icon={Tag} title="No discounts" text="Add a code for partners, early birds or past attendees." /> : (
+      {!list.length ? <Nothing title="No discounts" /> : (
         <ItemGroup className="gap-2">{list.map(d => (
           <Item key={d.id} variant="outline">
             <ItemContent>
@@ -518,7 +515,7 @@ function SendCode({ d, eventId, onClose }: { d: Discount; eventId: string; onClo
   useEffect(() => { api<any>('/api/events').then(r => setEvents(r.events.filter((e: any) => e.id !== eventId && e.registered > 0))).catch(fail); }, []);
   const go = () => post(`/api/discounts/${d.id}/send`, { from_event: from }).then(r => { ok(r.sent ? `Code sent to ${plural(r.sent, 'person', 'people')}` : 'Email is not set up, so nothing was sent'); onClose(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Send ${d.code} to past attendees`} description="Each confirmed attendee of the chosen event gets one email with the code and the event link."
+    <ResponsiveDialog open onOpenChange={onClose} title={`Send ${d.code} to past attendees`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!from}><Mail /> Send code</Button></>}>
       <Field><FieldLabel htmlFor="sc-e">Attendees of</FieldLabel>
         <Select value={from} onValueChange={setFrom}><SelectTrigger id="sc-e" className="w-full"><SelectValue placeholder={events.length ? 'Choose an event' : 'No past event has attendees'} /></SelectTrigger>
@@ -545,7 +542,7 @@ export function EventQuestions({ id, admin, onRefund }: { id: string; admin: boo
       <div className="flex flex-wrap items-center gap-2">
         <FacetFilter title="Type" value={kind} onChange={setKind} options={Object.entries(QKIND).map(([value, label]) => ({ value, label, count: list.filter(q => q.kind === value).length }))} />
       </div>
-      {!rows.length ? <Nothing icon={MessageSquare} title="No questions" text="Questions from the public page, cancellation requests and issue reports land here." /> : (
+      {!rows.length ? <Nothing title="No questions" /> : (
         <ItemGroup className="gap-2">{rows.map(q => (
           <Item key={q.id} variant="outline" className={q.status === 'open' ? '' : 'opacity-70'}>
             <ItemContent>
@@ -573,13 +570,13 @@ function ReplyDialog({ q, admin, onClose, onDone }: { q: Question; admin: boolea
   const [accept, setAccept] = useState(false);
   const go = () => post(`/api/event-questions/${q.id}/reply`, { reply, accept }).then(r => { ok(r.mailed ? 'Reply sent' : 'Reply saved. Email is not set up, so it was not emailed.'); onDone(!!r.refund); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={`Reply to ${q.name}`} description={q.email ? `Sent to ${q.email}.` : 'This person left no email address; the reply is kept here.'}
+    <ResponsiveDialog open onOpenChange={onClose} title={`Reply to ${q.name}`} description={q.email || 'No email address given'}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!reply.trim()}>Send reply</Button></>}>
       <FieldGroup>
         <p className="rounded-md bg-muted p-3 text-sm whitespace-pre-line">{q.body}</p>
         <Field><FieldLabel htmlFor="rp-t">Reply</FieldLabel><Textarea id="rp-t" rows={5} autoFocus maxLength={4000} value={reply} onChange={e => setReply(e.target.value)} /></Field>
         {q.kind === 'cancellation' && admin && q.order_status !== 'cancelled' && <Field orientation="horizontal"><Switch id="rp-a" checked={accept} onCheckedChange={setAccept} />
-          <FieldContent><FieldLabel htmlFor="rp-a">Cancel order {q.order_number}</FieldLabel><FieldDescription>{q.order_total ? `Paid ${money(q.order_total)}. Record the refund from the Orders tab.` : 'Free order.'}</FieldDescription></FieldContent></Field>}
+          <FieldContent><FieldLabel htmlFor="rp-a">Cancel order {q.order_number}</FieldLabel><FieldDescription>{q.order_total ? `Paid ${money(q.order_total)}` : 'Free order'}</FieldDescription></FieldContent></Field>}
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -599,8 +596,8 @@ export function EventAccess({ event, admin }: { event: { id: string; visibility?
   return (
     <div className="flex flex-col gap-3">
       {(event.visibility === 'public' || event.visibility === 'password' || !event.visibility) && <Alert><ShieldCheck /><AlertTitle>{event.visibility === 'password' ? 'This event opens with its password' : 'This event is public'}</AlertTitle>
-        <AlertDescription>{event.visibility === 'password' ? 'Anyone with the event password can register. Invited people also get in without it.' : 'Anyone with the link can register.'} Choose an invite-only level under Details to admit invited people only.</AlertDescription></Alert>}
-      {!list.length ? <Nothing icon={ShieldCheck} title="No invitations" text="Invite people by email. Visitors who are not invited can ask for access." /> : (
+        <AlertDescription>{event.visibility === 'password' ? 'Anyone with the event password can register' : 'Anyone with the link can register'}</AlertDescription></Alert>}
+      {!list.length ? <Nothing title="No invitations" /> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Person</TableHead><TableHead>Status</TableHead><TableHead className="hidden md:table-cell">Note</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Actions</span></TableHead></TableRow></TableHeader>
           <TableBody>{list.map(i => (
@@ -626,7 +623,7 @@ function InviteDialog({ event, onClose, onDone }: { event: { id: string; status:
   const [notify, setNotify] = useState(true);
   const go = () => post(`/api/events/${event.id}/invites`, { text, notify: notify && !!event.mail }).then(r => { ok(`${plural(r.invited, 'person', 'people')} invited${r.mailed ? `, ${r.mailed} emailed` : ''}`); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="Invite people" description="One per line: email, then the name if you have it. Invited people register by signing in with that address."
+    <ResponsiveDialog open onOpenChange={onClose} title="Invite people" description="One per line: email, name"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!text.trim()}>Invite</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="iv-t">People</FieldLabel><Textarea id="iv-t" rows={8} placeholder={'asha@example.com, Asha Rao\nravi@example.com'} value={text} onChange={e => setText(e.target.value)} /></Field>
@@ -642,7 +639,7 @@ export function EventActivity({ id }: { id: string }) {
   const { list, err, load } = useList<{ id: number; action: string; detail: string; at: number; user_name: string | null }>(`/api/events/${id}/activity`, 'activity');
   if (err) return <LoadError message={err} retry={load} />;
   if (!list) return <Loading />;
-  if (!list.length) return <Nothing icon={ReceiptIcon} title="No activity yet" text="Changes, orders and decisions on this event are listed here." />;
+  if (!list.length) return <Nothing title="No activity yet" />;
   return (
     <ol className="flex max-w-3xl flex-col">{list.map(a => (
       <li key={a.id} className="grid grid-cols-[7rem_1fr] gap-3 border-b py-2 text-sm last:border-0">

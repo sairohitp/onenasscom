@@ -7,7 +7,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Page } from './shell';
@@ -18,7 +18,7 @@ import { Page } from './shell';
  */
 export function NoAccess({ what, need = 'administrator', to = '/' }: { what: string; need?: string; to?: string }) {
   useEffect(() => {
-    toast.info(`${what} needs ${need} access`, { id: 'no-access', duration: 8000, description: 'You were taken to a page you can open. Ask an administrator under Setup, Access if you need it.' });
+    toast.info(`${what} needs ${need} access`, { id: 'no-access', duration: 8000 });
     navigate(to, true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
@@ -31,7 +31,6 @@ export function NotFound({ what = 'page' }: { what?: string }) {
         <EmptyHeader>
           <EmptyMedia variant="icon"><SearchX /></EmptyMedia>
           <EmptyTitle>This {what} is not here</EmptyTitle>
-          <EmptyDescription>It may have been archived or merged, or you may not have access.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent><Button variant="outline" asChild><a href="/" onClick={e => linkClick(e, '/')}>Go to Home</a></Button></EmptyContent>
       </Empty>
@@ -72,7 +71,7 @@ export function useConfirm(): [(o: { title: string; description?: ReactNode; act
         <AlertDialogFooter>
           <AlertDialogCancel autoFocus>Cancel</AlertDialogCancel>
           <AlertDialogAction className={state?.destructive ? buttonVariants({ variant: 'destructive' }) : undefined} disabled={busy}
-            onClick={e => { e.preventDefault(); setBusy(true); close(true); }}>{busy && <Spinner />}{state?.action}</AlertDialogAction>
+            onClick={e => { e.preventDefault(); setBusy(true); close(true); }}>{busy && <Spinner over />}{state?.action}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

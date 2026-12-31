@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
@@ -315,7 +315,7 @@ function SectionRequest({ ctx, k, onClose }: { ctx: Ctx; k: string; onClose: () 
   const [msg, setMsg] = useState('');
   const send = async () => { try { await post(`/api/organizations/${ctx.id}/section-update`, { section: k, message: msg }); ok('Request sent to the research queue'); onClose(); } catch (e) { fail(e); } };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Request an update to ${SECTION_TITLE[k]}`} description={`It joins Directory requests and the SPOC of ${ctx.name} is told.`}
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Request an update to ${SECTION_TITLE[k]}`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={send}>Send request</Button></>}>
       <Field><FieldLabel htmlFor="sr-msg">What is missing or out of date</FieldLabel><Textarea id="sr-msg" value={msg} maxLength={2000} onChange={e => setMsg(e.target.value)} placeholder="For example: FY 2024-25 statements were filed in October" /></Field>
     </ResponsiveDialog>
@@ -393,7 +393,7 @@ const KeyMetrics: Body = ({ ctx }) => {
           );
         })}
       </div>
-      {custom && <ItemDialog orgId={ctx.id} title="Choose key metrics" description="Pick the measures shown here for everyone. Leave all ticked to show the standard set." fields={[]} initial={{}} onClose={() => setCustom(false)}
+      {custom && <ItemDialog orgId={ctx.id} title="Choose key metrics" fields={[]} initial={{}} onClose={() => setCustom(false)}
         onSubmit={async (v) => { await put(`/api/organizations/${ctx.id}/facts`, { key_metrics: v.keys ?? chosen }); ok('Key metrics saved'); ctx.reloadAll(); }}>
         {(v, set) => <div className="grid gap-2 sm:grid-cols-2">{ctx.s.key_metrics.map(m => { const cur: string[] = v.keys ?? chosen; return <Field key={m.key} orientation="horizontal"><Checkbox id={`km-${m.key}`} checked={cur.includes(m.key)} onCheckedChange={c => set('keys', c ? [...cur, m.key] : cur.filter(x => x !== m.key))} /><FieldLabel htmlFor={`km-${m.key}`} className="font-normal">{m.label}</FieldLabel></Field>; })}</div>}
       </ItemDialog>}
@@ -482,7 +482,7 @@ function Facet({ title, empty, children }: { title: string; empty: string; child
 function AboutDialog({ ctx, o, f, onClose, onDone }: { ctx: Ctx; o: any; f: any; onClose: () => void; onDone: () => void }) {
   const [apps, setApps] = useState<{ name: string; platform: string; url: string }[]>(f.mobile_apps ?? []);
   return (
-    <ItemDialog orgId={ctx.id} title={`Edit About for ${ctx.name}`} description="Name, sector, website and description are edited under Edit details." onClose={onClose}
+    <ItemDialog orgId={ctx.id} title={`Edit About for ${ctx.name}`} onClose={onClose}
       fields={[
         { k: 'status', label: 'Operating status', type: 'select', options: STATUS, half: true }, { k: 'short_description', label: 'One-line description', max: 300 },
         { k: 'email', label: 'Contact email', half: true }, { k: 'phone', label: 'Contact phone', half: true, max: 40 }, { k: 'twitter', label: 'X (Twitter) link', type: 'url' },
@@ -547,7 +547,7 @@ const Structure: Body = ({ ctx }) => {
 /** Add a dated measure (employees, price, market share and others) with its source. */
 function MetricDialog({ ctx, metrics, initial, onClose, onDone }: { ctx: Ctx; metrics: string[]; initial?: any; onClose: () => void; onDone: () => void }) {
   const cat = ctx.s.metric_catalogue;
-  return <ItemDialog orgId={ctx.id} title={initial?.id ? 'Edit figure' : 'Add a figure'} description="Enter the value as of a date, with where it came from. Per cent measures are entered as a fraction, 0.42 for 42%." onClose={onClose}
+  return <ItemDialog orgId={ctx.id} title={initial?.id ? 'Edit figure' : 'Add a figure'} onClose={onClose}
     initial={{ metric: metrics[0], as_of: today(), source: 'manual', currency: '', ...initial }}
     fields={[{ k: 'metric', label: 'Measure', type: 'select', options: Object.fromEntries(metrics.map(m => [m, cat[m]?.label ?? m])), required: true, half: true }, { k: 'as_of', label: 'As of', type: 'date', required: true, half: true },
       { k: 'value', label: 'Value', type: 'number', required: true, half: true }, { k: 'currency', label: 'Currency (money measures)', type: 'select', options: { '': 'Not money', ...Object.fromEntries(CURRENCIES.map(c => [c, c])) }, half: true },
@@ -575,7 +575,7 @@ const Market: Body = ({ ctx }) => {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">{d.ticker ? <><span className="font-medium">{d.ticker}</span>{d.exchange && <span className="text-muted-foreground"> on {d.exchange}</span>}</> : <span className="text-muted-foreground">No ticker recorded.</span>}</p>
-        <p className="text-sm text-muted-foreground">Prices are not fed from the exchange. Staff record each figure with its date and source under Metrics.</p>
+        <p className="text-sm text-muted-foreground">Recorded by staff, not a live price</p>
         <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => setListing(true)}><Pencil /> Listing</Button><Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add figure</Button></div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -629,7 +629,7 @@ const Coverage: Body = ({ ctx }) => {
         </dl>
         <Button size="sm" variant="outline" onClick={() => setEdit(true)}><Pencil /> Edit</Button>
       </div>
-      {edit && <ItemDialog orgId={ctx.id} title="Coverage areas" description="One market per line, written as a path, for example Fintech > Payments > UPI." onClose={() => setEdit(false)}
+      {edit && <ItemDialog orgId={ctx.id} title="Coverage areas" description="One per line: Fintech > Payments > UPI" onClose={() => setEdit(false)}
         initial={{ other_markets: d.other_markets.join('\n'), geographies: d.geographies.join(', ') }}
         fields={[{ k: 'other_markets', label: 'Other markets', type: 'textarea' }, { k: 'geographies', label: 'Geographies served', hint: 'Countries or regions, separated by commas.' }]}
         onSubmit={async v => { await put(`/api/organizations/${ctx.id}/facts`, { other_markets: String(v.other_markets ?? '').split('\n').map((s: string) => s.trim()).filter(Boolean), geographies: String(v.geographies ?? '').split(',').map((s: string) => s.trim()).filter(Boolean) }); ok('Coverage saved'); reload(); ctx.reloadAll(); }} />}
@@ -711,7 +711,7 @@ const Funding: Body = ({ ctx }) => {
 };
 function RoundDialog({ ctx, r, onClose, onDone }: { ctx: Ctx; r: Partial<RoundRow>; onClose: () => void; onDone: () => void }) {
   const [linked, setLinked] = useState<{ id: string; name: string; lead: boolean }[]>((r.linked ?? []).map(l => ({ id: l.investor_id, name: l.name, lead: !!l.lead })));
-  return <ItemDialog orgId={ctx.id} title={r.id ? `Edit ${r.round}` : 'Add a funding round'} description="Enter full amounts in the round's own currency, for example 25000000 for 2.5 crore. A round that has happened cannot be dated in the future." onClose={onClose}
+  return <ItemDialog orgId={ctx.id} title={r.id ? `Edit ${r.round}` : 'Add a funding round'} onClose={onClose}
     initial={{ ...r, is_grant: !!r.is_grant, estimated: !!r.estimated, file_id: r.file_id ?? '' }}
     fields={[{ k: 'round', label: 'Round', required: true, half: true, max: 80 }, { k: 'announced_on', label: 'Announced on', type: 'date', half: true }, { k: 'amount', label: 'Amount', type: 'number', half: true }, { k: 'currency', label: 'Currency', type: 'currency', half: true },
       { k: 'pre_money', label: 'Pre-money valuation', type: 'number', half: true }, { k: 'post_money', label: 'Post-money valuation', type: 'number', half: true }, { k: 'revenue_ttm', label: 'Revenue, trailing twelve months', type: 'number', half: true }, { k: 'ev_ebitda', label: 'EV / EBITDA', type: 'number', half: true },
@@ -848,7 +848,7 @@ function AddCompetitors({ ctx, onDone }: { ctx: Ctx; onDone: () => void }) {
   const save = async () => { try { await post(`/api/organizations/${ctx.id}/competitors`, { ids }); ok(`${plural(ids.length, 'competitor')} added`); setOpen(false); setIds([]); onDone(); } catch (e) { fail(e); } };
   return <>
     <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Plus /> Add competitors</Button>
-    <ResponsiveDialog open={open} onOpenChange={setOpen} title={`Competitors of ${ctx.name}`} description="Pick companies from the directory. Ranks and the score use the competitors marked relevant or not yet rated."
+    <ResponsiveDialog open={open} onOpenChange={setOpen} title={`Competitors of ${ctx.name}`}
       footer={<><Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button><Button disabled={!ids.length} onClick={save}>Add {ids.length || ''}</Button></>}>
       <DirectoryPicker target="organizations" multiple value={ids} refs={refs} onChange={(v, hit: any) => { if (hit) setRefs(r => ({ ...r, [hit.id]: { title: hit.title ?? hit.name, type: 'organization' } })); setIds(v.filter(x => x !== ctx.id)); }} />
     </ResponsiveDialog>
@@ -924,7 +924,7 @@ const Financials: Body = ({ ctx }) => {
       {custom && <ItemDialog orgId={ctx.id} title="Rows to show" fields={[]} initial={{}} onClose={() => setCustom(false)} onSubmit={async v => saveRows(v.rows ?? shown)}>
         {(v, set) => <div className="grid gap-2 sm:grid-cols-2">{d.rows.map((k: string) => { const c: string[] = v.rows ?? shown; return <Field key={k} orientation="horizontal"><Checkbox id={`fr-${k}`} checked={c.includes(k)} onCheckedChange={x => set('rows', x ? [...c, k] : c.filter(y => y !== k))} /><FieldLabel htmlFor={`fr-${k}`} className="font-normal">{FIN_LABEL[k]}</FieldLabel></Field>; })}</div>}
       </ItemDialog>}
-      {edit && <ItemDialog orgId={ctx.id} title={edit.id ? `Edit ${edit.period}` : 'Add a financial statement'} description="Each statement belongs to one legal entity and one reporting period. Enter full amounts in the statement's currency." onClose={() => setEdit(null)} initial={{ ...edit, file_id: edit.file_id ?? '' }}
+      {edit && <ItemDialog orgId={ctx.id} title={edit.id ? `Edit ${edit.period}` : 'Add a financial statement'} onClose={() => setEdit(null)} initial={{ ...edit, file_id: edit.file_id ?? '' }}
         fields={[{ k: 'entity_id', label: 'Legal entity', type: 'select', required: true, options: Object.fromEntries(d.entities.map((x: any) => [x.id, x.name])) }, { k: 'period', label: 'Period', required: true, half: true, max: 40, hint: 'For example FY 2024-25' },
           { k: 'period_end', label: 'Period ends on', type: 'date', required: true, half: true }, { k: 'currency', label: 'Currency', type: 'currency', half: true },
           ...d.rows.map((k: string) => ({ k, label: FIN_LABEL[k], type: 'number' as const, half: true })), { k: 'source_url', label: 'Filing link', type: 'url' }, { k: 'file_id', label: 'Filing document', type: 'file' }, { k: 'estimated', label: 'These figures are estimates, not from a filing', type: 'switch' }]}
@@ -990,7 +990,7 @@ function CapDialog({ ctx, t, onClose, onDone }: { ctx: Ctx; t: any; onClose: () 
   const [rounds, setRounds] = useState<Record<string, string>>({});
   useEffect(() => { api<any>(`/api/organizations/${ctx.id}/profile/funding`).then(r => setRounds(Object.fromEntries([['', 'Not tied to a round'], ...r.rounds.map((x: any) => [x.id, `${x.round}${x.announced_on ? `, ${x.announced_on}` : ''}`])]))).catch(() => {}); }, []);
   const total = holders.reduce((a, h) => a + (Number(h.pct) || 0), 0);
-  return <ItemDialog orgId={ctx.id} title={t.id ? 'Edit cap table' : 'Add a cap table'} description="Each cap table carries its date and the event behind it, such as an allotment or an annual return." onClose={onClose} initial={{ ...t, round_id: t.round_id ?? '', file_id: t.file_id ?? '' }}
+  return <ItemDialog orgId={ctx.id} title={t.id ? 'Edit cap table' : 'Add a cap table'} onClose={onClose} initial={{ ...t, round_id: t.round_id ?? '', file_id: t.file_id ?? '' }}
     fields={[{ k: 'as_of', label: 'As of', type: 'date', required: true, half: true }, { k: 'event', label: 'Event', required: true, half: true, max: 200 }, { k: 'round_id', label: 'Round', type: 'select', options: rounds, half: true }, { k: 'source_url', label: 'Source link', type: 'url', half: true }, { k: 'file_id', label: 'Source document', type: 'file' }]}
     onSubmit={async v => { const b = { ...v, round_id: v.round_id || null, holders: holders.filter(h => h.holder.trim()).map(h => ({ ...h, shares: h.shares === '' ? null : Number(h.shares), pct: h.pct === '' ? null : Number(h.pct) })) }; t.id ? await items(ctx.id, 'cap-tables').save(t.id, b) : await items(ctx.id, 'cap-tables').add(b); ok('Cap table saved'); onDone(); }}>
     {() => <div className="flex flex-col gap-2">
@@ -1050,14 +1050,13 @@ const Investments: Body = ({ ctx }) => {
     <div className="flex flex-col gap-3">
       {!!d.acquired_by.length && <p className="text-sm">Acquired by {d.acquired_by.map((a: any, i: number) => <span key={a.id}>{i > 0 && ', '}<EntityLink id={a.acquirer_id} type="organization">{a.acquirer_name}</EntityLink>{a.announced_on ? ` (${date(a.announced_on)})` : ''}</span>)}.</p>}
       <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex flex-wrap gap-2">{pick('country', 'Countries')}{pick('sector', 'Sectors')}{pick('status', 'Statuses')}</div><Button size="sm" variant="outline" onClick={() => setEdit({ currency: 'INR', status: 'completed', kind: 'acquisition' })}><Plus /> Add acquisition</Button></div>
-      <p className="text-xs text-muted-foreground">Investments come from rounds of other companies that link {ctx.name} as an investor.</p>
       {!shown.length ? <Empty>None on record.</Empty> : <div className="overflow-x-auto rounded-lg border"><Table>
         <TableHeader className="bg-muted"><TableRow><TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Company</TableHead><TableHead>Detail</TableHead><TableHead className="text-right">Amount</TableHead><TableHead>Sector</TableHead><TableHead>Country</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
         <TableBody>{shown.map((r: any) => <TableRow key={r.key}><TableCell className="tabular-nums">{r.at ? date(r.at) : ''}</TableCell><TableCell>{r.kind}</TableCell><TableCell className="font-medium">{r.id ? <EntityLink id={r.id} type="organization">{r.name}</EntityLink> : r.name}</TableCell>
           <TableCell className="capitalize">{r.detail}</TableCell><TableCell className="text-right"><Amount v={r.amount} currency={r.currency} muted /></TableCell><TableCell>{r.sector}</TableCell><TableCell>{r.country}</TableCell>
           <TableCell>{r.acq && <RowMenu label={r.name} onEdit={() => setEdit(r.acq)} onDelete={() => run(`the acquisition of ${r.name}`, () => items(ctx.id, 'acquisitions').remove(r.acq.id))} />}</TableCell></TableRow>)}</TableBody>
       </Table></div>}
-      {edit && <ItemDialog orgId={ctx.id} title={edit.id ? 'Edit acquisition' : 'Add an acquisition'} description="Pick the company from the directory, or name it if it is not there." onClose={() => setEdit(null)} initial={{ ...edit, target_id: edit.target_id ?? '' }}
+      {edit && <ItemDialog orgId={ctx.id} title={edit.id ? 'Edit acquisition' : 'Add an acquisition'} onClose={() => setEdit(null)} initial={{ ...edit, target_id: edit.target_id ?? '' }}
         fields={[{ k: 'target_id', label: 'Acquired company (directory)', type: 'org' }, { k: 'target_name', label: 'Or its name', half: true }, { k: 'kind', label: 'Type', type: 'select', half: true, options: { acquisition: 'Acquisition', acqui_hire: 'Acqui-hire', merger: 'Merger' } },
           { k: 'status', label: 'Status', type: 'select', half: true, options: { announced: 'Announced', completed: 'Completed', cancelled: 'Cancelled' } }, { k: 'announced_on', label: 'Announced on', type: 'date', half: true },
           { k: 'amount', label: 'Amount', type: 'number', half: true }, { k: 'currency', label: 'Currency', type: 'currency', half: true }, { k: 'source_url', label: 'Source link', type: 'url' }]}
@@ -1076,7 +1075,6 @@ const Comparables: Body = ({ ctx }) => {
     <TableCell className="text-right tabular-nums">{ratio(r.ev_revenue)}</TableCell><TableCell className="text-right tabular-nums">{ratio(r.ev_ebitda)}</TableCell><TableCell className="text-right tabular-nums">{ratio(r.pe)}</TableCell></TableRow>;
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Listed competitors, with the latest market figures and statements on record. Mean and median are over peers only.</p>
       <div className="overflow-x-auto rounded-lg border"><Table>
         <TableHeader className="bg-muted"><TableRow><TableHead>Company</TableHead><TableHead className="text-right">Market cap</TableHead><TableHead className="text-right">Enterprise value</TableHead><TableHead className="text-right">Revenue</TableHead><TableHead className="text-right">EV / revenue</TableHead><TableHead className="text-right">EV / EBITDA</TableHead><TableHead className="text-right">P / E</TableHead></TableRow></TableHeader>
         <TableBody>{self && line(`${self.name} ${self.ticker ? `(${self.ticker})` : ''}`, self, true)}{peers.map((r: any) => line(`${r.name} ${r.ticker ? `(${r.ticker})` : ''}`, r))}</TableBody>
@@ -1127,7 +1125,6 @@ const Similars: Body = ({ ctx }) => {
   const add = async (cid: string, name: string) => { try { await post(`/api/organizations/${ctx.id}/competitors`, { ids: [cid] }); ok(`${name} added as a competitor`); reload(); ctx.reloadAll(); } catch (e) { fail(e); } };
   return !d.rows.length ? <Empty>No similar organisations in the same market.</Empty> : (
     <div className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">Active organisations of the same kind in the same sub-sector, then sector, that are not yet competitors.</p>
       <div className="overflow-x-auto rounded-lg border"><Table>
         <TableHeader className="bg-muted"><TableRow><TableHead>Company</TableHead><TableHead>Market</TableHead><TableHead>Founded</TableHead><TableHead>Location</TableHead><TableHead>Stage</TableHead><TableHead className="text-right">Funding (INR rounds)</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
         <TableBody>{d.rows.map((o: any) => <TableRow key={o.id}><TableCell className="font-medium"><EntityLink id={o.id} type="organization">{o.name}</EntityLink></TableCell><TableCell>{o.sub_sector || o.sector}</TableCell><TableCell className="tabular-nums">{o.founded_year}</TableCell>
@@ -1160,7 +1157,7 @@ export function LandscapeTab(p: Omit<Ctx, 'staff'>) {
           <ul className="flex flex-col gap-2 text-sm">{d.markets.slice(0, 10).map((m: any) => <li key={m.name} className="grid grid-cols-[10rem_1fr_3rem] items-center gap-2"><span className="truncate">{m.name}</span><span className="h-2 rounded-sm bg-foreground" style={{ width: `${Math.max(4, 100 * m.n / total)}%` }} /><span className="text-right tabular-nums">{num(m.n)}</span></li>)}</ul>
         </CardContent></Card>
       </div>}
-      <Card><CardHeader><CardTitle className="text-lg">All competitors</CardTitle><CardDescription>{plural(total, 'competitor')}, every status.</CardDescription></CardHeader><CardContent>{total ? <CompetitorTable ctx={ctx} rows={d.rows} reload={done} /> : <Empty>No competitors yet.</Empty>}</CardContent></Card>
+      <Card><CardHeader><CardTitle className="text-lg">All competitors</CardTitle><CardDescription>{plural(total, 'competitor')}</CardDescription></CardHeader><CardContent>{total ? <CompetitorTable ctx={ctx} rows={d.rows} reload={done} /> : <Empty>No competitors yet.</Empty>}</CardContent></Card>
       <Card><CardHeader><CardTitle className="text-lg">Competitor news</CardTitle></CardHeader><CardContent>{!d.news.length ? <Empty>No news recorded for competitors.</Empty> : <ul className="divide-y text-sm">{d.news.map((n: any) => <li key={n.id} className="py-2"><p className="font-medium">{safeUrl(n.url) ? <a href={safeUrl(n.url)!} target="_blank" rel="noopener noreferrer" className="underline-offset-4 hover:underline">{n.title}</a> : n.title}</p><p className="text-xs text-muted-foreground"><EntityLink id={n.org_id} type="organization">{n.org_name}</EntityLink>, {[n.publisher, date(n.published_on), NEWS[n.category]].filter(Boolean).join(', ')}</p></li>)}</ul>}</CardContent></Card>
     </div>
   );
@@ -1267,7 +1264,7 @@ export function ProfileActivity({ id, version }: { id: string; version: number }
         <CardContent>{!d.requests.length ? <Empty>No requests.</Empty> : <ul className="divide-y text-sm">{d.requests.map((r: any) => <li key={r.id} className="flex items-center justify-between gap-2 py-2"><div className="min-w-0"><a href={`/directory/requests?open=${r.id}`} onClick={e => linkClick(e, `/directory/requests?open=${r.id}`)} className="font-medium underline-offset-4 hover:underline">{r.section ? `Update ${SECTION_TITLE[r.section] ?? r.section}` : r.kind === 'edit' ? `Edit ${r.field.replace(/_/g, ' ')}` : r.kind}</a><p className="truncate text-xs text-muted-foreground">{r.requested_by_name}, {ago(r.created_at)}. {r.message}</p></div><Badge variant="outline" className="font-normal">{r.status.replace('_', ' ')}</Badge></li>)}</ul>}</CardContent></Card>
       <Card><CardHeader><CardTitle className="text-lg">Section feedback</CardTitle></CardHeader>
         <CardContent>{!d.feedback.length ? <Empty>No feedback yet.</Empty> : <ul className="flex flex-col gap-1 text-sm">{d.feedback.map((f: any) => <li key={f.section} className="flex justify-between gap-2"><span>{SECTION_TITLE[f.section] ?? f.section}</span><span className="tabular-nums text-muted-foreground">{num(f.yes)} helpful, {num(f.no)} not helpful</span></li>)}</ul>}</CardContent></Card>
-      <ResponsiveDialog open={!!rejecting} onOpenChange={o => !o && setRejecting(null)} title="Reject the claim" description="The founder sees this note."
+      <ResponsiveDialog open={!!rejecting} onOpenChange={o => !o && setRejecting(null)} title="Reject the claim"
         footer={<><Button variant="outline" onClick={() => setRejecting(null)}>Cancel</Button><Button variant="destructive" disabled={!note.trim()} onClick={() => review(rejecting, 'rejected', note)}>Reject claim</Button></>}>
         <Field><FieldLabel htmlFor="cl-note">Reason</FieldLabel><Textarea id="cl-note" value={note} maxLength={1000} onChange={e => setNote(e.target.value)} /></Field>
       </ResponsiveDialog>

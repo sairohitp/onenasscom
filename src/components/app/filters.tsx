@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Check, CirclePlus, ListFilter, Search, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { isoDay } from '@/lib/format';
 import { setQuery } from '@/lib/router';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -63,6 +64,8 @@ export function ResetFilters({ show, onClick }: { show: boolean; onClick: () => 
 
 // ------------------------------------------------------------------------------------------- filter panel
 
+/** The choice that finds records where a field was never filled in (worker/org-filter.ts). */
+export const BLANK = '__blank';
 export type FilterDef = { key: string; label: string; options: Option[]; regions?: boolean };
 export type FilterGroup = { title: string; filters: FilterDef[] };
 export type FilterValues = Record<string, string[]>;
@@ -107,9 +110,9 @@ export function FilterPanel({ groups, values, match, onApply, count, noun }: {
   const changed = !same(draft, values) || (mode !== match && picked > 1);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild><Button variant="outline" size="sm"><ListFilter /> Filters{applied > 0 && <Badge variant="secondary" className="rounded-sm px-1 font-normal tabular-nums">{applied}</Badge>}</Button></SheetTrigger>
+      <SheetTrigger asChild><Button variant="outline" size="sm" className="border-dashed"><ListFilter /> Add filter</Button></SheetTrigger>
       <SheetContent className="flex w-full flex-col gap-0 sm:max-w-md">
-        <SheetHeader className="border-b"><SheetTitle>Filters</SheetTitle><SheetDescription>Choose options, check the number of matches, then apply.</SheetDescription>
+        <SheetHeader className="border-b"><SheetTitle>Filters</SheetTitle>
           <InputGroup className="mt-2"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label="Find a filter" placeholder="Find a filter or option" value={find} onChange={e => setFind(e.target.value)} /></InputGroup>
         </SheetHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
@@ -152,7 +155,6 @@ export function FilterPanel({ groups, values, match, onApply, count, noun }: {
               <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" /> Match all filters (AND)</label>
               <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="any" /> Match any filter (OR)</label>
             </RadioGroup>
-            <p className="text-xs text-muted-foreground">Several options within one filter always match any of them.</p>
           </section>
         </div>
         <SheetFooter className="flex-row items-center gap-2 border-t">
@@ -171,13 +173,30 @@ export function FilterPanel({ groups, values, match, onApply, count, noun }: {
  * A field the reader can filter on. `param` is the address parameter (f.<key> for record fields, which also take an
  * operator in fo.<key>); `on` is the value an on/off filter sets, such as archived=1.
  */
-export type FilterField = { param: string; label: string; kind: 'choice' | 'text' | 'number' | 'date' | 'bool'; options?: Option[]; on?: string; group?: string };
+export type FilterField = { param: string; label: string; kind: 'choice' | 'text' | 'number' | 'date' | 'bool'; options?: Option[]; on?: string; group?: string; ops?: boolean };
 type Op = 'is' | 'not' | 'contains' | 'gte' | 'lte' | 'empty' | 'notempty';
 const OPS: Record<FilterField['kind'], Op[]> = { choice: ['is', 'not', 'empty', 'notempty'], text: ['contains', 'empty', 'notempty'], number: ['gte', 'lte', 'empty', 'notempty'], date: ['gte', 'lte', 'empty', 'notempty'], bool: [] };
 const OP_LABEL: Record<Op, string> = { is: 'is any of', not: 'is none of', contains: 'contains', gte: 'at least', lte: 'at most', empty: 'is empty', notempty: 'is not empty' };
-const opParam = (f: FilterField) => f.param.startsWith('f.') ? `fo.${f.param.slice(2)}` : null;
+const opParam = (f: FilterField) => f.param.startsWith('f.') ? `fo.${f.param.slice(2)}` : f.ops ? `${f.param}.op` : null;
 const readOp = (f: FilterField, q: URLSearchParams): Op => { const o = opParam(f); return ((o && q.get(o)) as Op) || (f.kind === 'text' ? 'contains' : f.kind === 'number' || f.kind === 'date' ? 'gte' : 'is'); };
 const isOn = (f: FilterField, q: URLSearchParams) => f.kind === 'bool' ? q.get(f.param) === (f.on ?? '1') : q.getAll(f.param).length > 0 || ['empty', 'notempty'].includes(readOp(f, q));
+
+/** Whether a value passes a field's filter, for lists held in the browser. Dates compare by day. */
+export function passes(f: FilterField, value: unknown, q: URLSearchParams) {
+  if (!isOn(f, q)) return true;
+  const op = readOp(f, q), want = q.getAll(f.param), have = (Array.isArray(value) ? value : [value]).filter(v => v != null && v !== '');
+  if (f.kind === 'bool') return have.some(Boolean);
+  if (op === 'empty') return !have.length;
+  if (op === 'notempty') return have.length > 0;
+  if (f.kind === 'choice') { const hit = have.some(v => want.includes(String(v))); return op === 'not' ? !hit : hit; }
+  if (f.kind === 'text') return have.some(v => String(v).toLowerCase().includes(want[0]!.toLowerCase()));
+  if (!have.length) return false;
+  const [a, b] = f.kind === 'number' ? [Number(have[0]), Number(want[0])] : [typeof have[0] === 'number' ? isoDay(new Date(have[0])) : String(have[0]).slice(0, 10), want[0]!];
+  return op === 'lte' ? a <= b : a >= b;
+}
+/** The address parameters that hold these filters, set to nothing: what "Clear filters" sends. */
+export const clearFilters = (fields: FilterField[]) => Object.fromEntries(fields.flatMap(f => [[f.param, null], ...(opParam(f) ? [[opParam(f)!, null]] : [])]));
+export const activeFilters = (fields: FilterField[], q: URLSearchParams) => fields.filter(f => isOn(f, q)).length;
 
 function chipText(f: FilterField, q: URLSearchParams) {
   if (f.kind === 'bool') return f.label;
@@ -248,7 +267,7 @@ export function FilterBuilder({ fields, query }: { fields: FilterField[]; query:
   const [editing, setEditing] = useState<string | null>(null);
   const active = fields.filter(f => isOn(f, query));
   const groups = [...new Set(fields.map(f => f.group ?? ''))];
-  const clearAll = () => setQuery(Object.fromEntries(active.flatMap(f => [[f.param, null], ...(opParam(f) ? [[opParam(f)!, null]] : [])])));
+  const clearAll = () => setQuery(clearFilters(active));
   return (
     <>
       {active.map(f => f.kind === 'bool' ? (

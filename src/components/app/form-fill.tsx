@@ -26,7 +26,7 @@ export function FormFill({ questions, onSubmit, disabled, busy, draftKey }: {
   const draft = useFormDraft(disabled ? undefined : draftKey);
   let section = '';
   const steps = questions.flatMap(q => { if (q.type === 'section') { section = q.label; return []; } return [{ q, section }]; });
-  if (!steps.length) return <p className="text-sm text-muted-foreground">This form has no questions yet.</p>;
+  if (!steps.length) return <p className="text-sm text-muted-foreground">This form has no questions yet</p>;
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -42,7 +42,7 @@ export function FormFill({ questions, onSubmit, disabled, busy, draftKey }: {
 
   return (
     <div ref={draft.box} className="contents">
-    {draft.restored && <p className="mb-3 text-sm text-muted-foreground">Your unsent answers from earlier are filled in. They are kept on this device for 24 hours.</p>}
+    {draft.restored && <p className="mb-3 text-sm text-muted-foreground">Your unsent answers are filled in</p>}
     <Questionnaire item={step} onItemChange={setStep} onSubmit={submit} shortcuts="numbers">
       <QuestionnaireProgress />
       {steps.map(({ q, section }) => (

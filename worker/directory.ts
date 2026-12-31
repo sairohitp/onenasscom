@@ -2,7 +2,7 @@ import { isStaff, requireAdmin, requireStaff, User } from './access';
 import { nameKey, planRemap } from './dirmove';
 import { mergeIntel, onOrgSaved } from './intel';
 import { KEEP_DAYS, listTrash, toTrash } from './trash';
-import { ORG_FROM, orgWhere } from './org-filter';
+import { BLANK, columnFilters, type ColumnFilter, ORG_FROM, orgWhere } from './org-filter';
 import { on, parse, str } from './router';
 import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
 
@@ -43,13 +43,51 @@ async function personRef(env: Env, v: unknown) {
 
 // ================================================================================================= organisations
 
+// Live records only: a deleted record, or one in an archived tracker, no longer counts as an engagement.
+const LIVE = "JOIN items li ON li.id = l1.from_item AND li.archived = 0 AND li.space_id NOT IN (SELECT id FROM spaces WHERE archived = 1)";
+const ORG_ENGAGED = `(SELECT COUNT(DISTINCT l2.to_item) FROM links l1 ${LIVE} JOIN links l2 ON l2.from_item = l1.from_item AND l2.to_item != o.id
+     JOIN organizations o2 ON o2.id = l2.to_item WHERE l1.to_item = o.id)`;
+const ORG_PEOPLE = '(SELECT COUNT(*) FROM people x WHERE x.organization_id = o.id AND x.archived = 0)';
+const ORG_ENTITIES = '(SELECT COUNT(*) FROM organizations c WHERE c.parent_id = o.id AND c.archived = 0)';
+const PERSON_ENGAGED = `(SELECT COUNT(DISTINCT l2.to_item) FROM links l1 ${LIVE} JOIN links l2 ON l2.from_item = l1.from_item JOIN startup_profiles x ON x.org_id = l2.to_item
+     WHERE l1.to_item = p.id AND l2.to_item IS NOT p.organization_id)`;
+
+/**
+ * Endless lists sorted by any column: blanks last in both directions, ties broken by id, and the cursor carries
+ * [blank, value, id] of the last row. `_k` is the sort value and is never null.
+ */
+function keyset(desc: boolean, cur: any[] | null) {
+  const on = Array.isArray(cur) && cur.length === 3, cmp = desc ? '<' : '>';
+  return {
+    where: on ? `WHERE ((_k = '') > ? OR ((_k = '') = ? AND (_k ${cmp} ? OR (_k = ? AND id > ?))))` : '',
+    args: on ? [cur[0], cur[0], cur[1], cur[1], cur[2]] : [],
+    order: `ORDER BY (_k = ''), _k ${desc ? 'DESC' : 'ASC'}, id`,
+  };
+}
+const text = (sql: string) => `LOWER(COALESCE(${sql}, ''))`;
+const ORG_SORT: Record<string, string> = {
+  name: 'o.name_key', updated: 'o.updated_at', type: text('o.kind'), sector: text('o.sector'), location: text('o.city'), stage: text('st.funding_stage'), partner_status: text('cp.partner_status'),
+  website: text('o.website'), team: text('(SELECT name FROM teams WHERE id = o.team_id)'), spoc: text('(SELECT full_name FROM people WHERE id = o.spoc_id)'),
+  people: ORG_PEOPLE, entities: ORG_ENTITIES, engaged: ORG_ENGAGED,
+};
+const PERSON_SORT: Record<string, string> = {
+  name: 'p.name_key', updated: 'p.updated_at', designation: text('p.designation'), organization: "COALESCE(o.name_key, '')", email: text('p.email'), phone: text('p.phone'),
+  team: text('(SELECT name FROM teams WHERE id = p.team_id)'), spoc: text('(SELECT full_name FROM people WHERE id = p.spoc_id)'), engagements: PERSON_ENGAGED,
+};
+/** Ranking a whole directory by engagements reads every link, so each page of such a list is kept for 10 minutes. */
+async function ranked(req: Request, make: () => Promise<Response>) {
+  const key = new Request(`https://lists.internal${new URL(req.url).pathname}?${new URL(req.url).searchParams}`);
+  const hit = await caches.default.match(key);
+  if (hit) return new Response(hit.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  const res = await make();
+  if (res.ok) { const copy = new Response(res.clone().body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'max-age=600' } }); await caches.default.put(key, copy); }
+  return res;
+}
+
 const ORG_LIST = `SELECT o.id, o.name, o.kind, o.sector, o.sub_sector, o.website, o.city, o.country, o.relation, o.parent_id, par.name AS parent_name,
   o.team_id, t.name AS team_name, o.spoc_id, sp.full_name AS spoc_name, o.updated_at, o.nasscom_member,
   (st.org_id IS NOT NULL) AS is_startup, (cp.org_id IS NOT NULL) AS is_corporate, COALESCE(cp.partner_status, '') AS partner_status, st.funding_stage,
-  (SELECT COUNT(*) FROM people x WHERE x.organization_id = o.id AND x.archived = 0) AS people_count,
-  (SELECT COUNT(*) FROM organizations c WHERE c.parent_id = o.id AND c.archived = 0) AS entity_count,
-  (SELECT COUNT(DISTINCT l2.to_item) FROM links l1 JOIN links l2 ON l2.from_item = l1.from_item AND l2.to_item != o.id
-     JOIN organizations o2 ON o2.id = l2.to_item WHERE l1.to_item = o.id) AS engaged_count
+  ${ORG_PEOPLE} AS people_count, ${ORG_ENTITIES} AS entity_count, ${ORG_ENGAGED} AS engaged_count
   FROM organizations o
   LEFT JOIN organizations par ON par.id = o.parent_id LEFT JOIN teams t ON t.id = o.team_id LEFT JOIN people sp ON sp.id = o.spoc_id
   LEFT JOIN startup_profiles st ON st.org_id = o.id LEFT JOIN corporate_profiles cp ON cp.org_id = o.id`;
@@ -60,28 +98,30 @@ on('GET', '/api/organizations/facets', async ({ env, req, user }) => {
   const kind = new URLSearchParams({ kind: new URL(req.url).searchParams.get('kind') || '' });
   const { where, args } = orgWhere(kind);
   const w = where.join(' AND ');
-  const group = (col: string) => q(env, `SELECT ${col} AS value, COUNT(*) AS count FROM ${ORG_FROM} WHERE ${w} AND COALESCE(${col}, '') != '' GROUP BY ${col} ORDER BY count DESC LIMIT 300`, ...args).all<any>();
-  const [sector, city, country, stage, partner, team] = await Promise.all([group('o.sector'), group('o.city'), group('o.country'), group('st.funding_stage'), group('cp.partner_status'), group('o.team_id')]);
-  return json({ team: team.results, sector: sector.results, city: city.results, country: country.results, stage: stage.results, partner_status: partner.results }, 200, { 'cache-control': 'private, max-age=60' });
+  const group = (col: string) => q(env, `SELECT COALESCE(NULLIF(${col}, ''), '${BLANK}') AS value, COUNT(*) AS count FROM ${ORG_FROM} WHERE ${w} GROUP BY value ORDER BY count DESC LIMIT 300`, ...args).all<any>();
+  const [sector, city, country, stage, partner, team, spoc] = await Promise.all([group('o.sector'), group('o.city'), group('o.country'), group('st.funding_stage'), group('cp.partner_status'), group('o.team_id'), group('o.spoc_id')]);
+  return json({ team: team.results, spoc: spoc.results, sector: sector.results, city: city.results, country: country.results, stage: stage.results, partner_status: partner.results }, 200, { 'cache-control': 'private, max-age=60' });
 });
 
 on('GET', '/api/organizations', async ({ env, req, user }) => {
   requireStaff(user);
   const p = new URL(req.url).searchParams, limit = clampLimit(p.get('limit'));
   const { where, args } = orgWhere(p);
-  const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM ${ORG_FROM} WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
-  const sort = p.get('sort') === 'updated' ? 'updated' : 'name';
-  const cur = dec(p.get('after'));
-  if (cur) {
-    if (sort === 'name') { where.push('(o.name_key > ? OR (o.name_key = ? AND o.id > ?))'); args.push(cur[0], cur[0], cur[1]); }
-    else { where.push('(o.updated_at < ? OR (o.updated_at = ? AND o.id > ?))'); args.push(cur[0], cur[0], cur[1]); }
-  }
-  const order = sort === 'name' ? 'o.name_key, o.id' : 'o.updated_at DESC, o.id';
-  const { results } = await q(env, `SELECT * FROM (${ORG_LIST} WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?)`, ...args, limit + 1).all<any>();
-  const more = results.length > limit, rows = results.slice(0, limit);
-  const last = rows[rows.length - 1];
-  return json({ rows, total, next: more && last ? enc([sort === 'name' ? nameKey(last.name) : last.updated_at, last.id]) : null });
+  const sort = (p.get('sort') ?? '') in ORG_SORT ? p.get('sort')! : 'name', desc = p.has('dir') ? p.get('dir') === 'desc' : sort === 'updated';
+  const page = async () => {
+    const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM ${ORG_FROM} WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
+    // Order the ids first and read the wide row only for the page being returned.
+    const k = keyset(desc, dec(p.get('after')));
+    const { results } = await q(env, `SELECT l.*, k._k FROM (SELECT * FROM (SELECT o.id, ${ORG_SORT[sort]} AS _k FROM ${ORG_FROM} WHERE ${where.join(' AND ')}) ${k.where} ${k.order} LIMIT ?) k
+      JOIN (${ORG_LIST}) l ON l.id = k.id ${k.order.replace(/\bid\b/, 'k.id')}`, ...args, ...k.args, limit + 1).all<any>();
+    return listPage(results, limit, total);
+  };
+  return sort === 'engaged' ? ranked(req, page) : page();
 });
+const listPage = (results: any[], limit: number, total: number | null) => {
+  const last = results.length > limit ? results[limit - 1] : null;
+  return json({ rows: results.slice(0, limit).map(({ _k, ...r }) => r), total, next: last ? enc([last._k === '' ? 1 : 0, last._k, last.id]) : null });
+};
 
 on('GET', '/api/organizations/:id', async ({ env, user, params: [id] }) => {
   requireStaff(user);
@@ -259,32 +299,42 @@ on('GET', '/api/directory/trash', async ({ env, req, user }) => {
 
 const PERSON_LIST = `SELECT p.id, p.full_name, p.designation, p.organization_id, o.name AS organization_name, o.kind AS organization_kind, p.email, p.phone,
   p.linkedin, p.location, p.team_id, t.name AS team_name, p.spoc_id, s.full_name AS spoc_name, p.is_speaker, p.is_signatory, p.updated_at, p.user_id,
-  (SELECT COUNT(DISTINCT l2.to_item) FROM links l1 JOIN links l2 ON l2.from_item = l1.from_item JOIN startup_profiles sp ON sp.org_id = l2.to_item
-     WHERE l1.to_item = p.id AND l2.to_item IS NOT p.organization_id) AS engagements
+  ${PERSON_ENGAGED} AS engagements
   FROM people p LEFT JOIN organizations o ON o.id = p.organization_id LEFT JOIN teams t ON t.id = p.team_id LEFT JOIN people s ON s.id = p.spoc_id`;
 
 /** Personal contact data stays with staff (S7). */
 const redact = (user: User, r: any) => isStaff(user) ? r : { ...r, email: undefined, phone: undefined, phone_alt: undefined };
 
+const PERSON_FILTER: Record<string, ColumnFilter> = {
+  team: { sql: 'p.team_id', kind: 'choice' }, spoc: { sql: 'p.spoc_id', kind: 'choice' }, designation: { sql: 'p.designation', kind: 'text' }, organization: { sql: 'o.name', kind: 'text' },
+  email: { sql: 'p.email', kind: 'text' }, phone: { sql: 'p.phone', kind: 'text' }, location: { sql: 'p.location', kind: 'text' }, expertise: { sql: 'p.expertise', kind: 'text' }, source: { sql: 'p.source', kind: 'text' },
+};
+
 on('GET', '/api/people', async ({ env, req, user }) => {
   requireStaff(user);
   const p = new URL(req.url).searchParams, limit = clampLimit(p.get('limit'));
   const where = ['p.archived = 0'], args: unknown[] = [];
+  const cf = columnFilters(p, PERSON_FILTER);
+  where.push(...cf.where); args.push(...cf.args);
   for (const [param, col] of [['org', 'p.organization_id'], ['team', 'p.team_id'], ['spoc', 'p.spoc_id']] as const) {
     const v = p.get(param); if (v) { where.push(`${col} = ?`); args.push(v); }
   }
   if (p.get('staff') === '1') where.push("o.kind = 'nasscom'");
   else if (p.get('staff') === '0') where.push("(o.kind IS NULL OR o.kind != 'nasscom')");
   if (p.get('speaker') === '1') where.push('p.is_speaker = 1');
+  if (p.get('signatory') === '1') where.push('p.is_signatory = 1');
   const term = str(p.get('q'), 100);
   if (term) { where.push("(p.name_key LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p.email,'')) LIKE ? ESCAPE '\\' OR o.name_key LIKE ? ESCAPE '\\' OR LOWER(p.designation) LIKE ? ESCAPE '\\')"); args.push(like(term), like(term), like(term), like(term)); }
-  const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM people p LEFT JOIN organizations o ON o.id = p.organization_id WHERE ${where.join(' AND ')}`, ...args).first<any>())!.n;
-  const cur = dec(p.get('after'));
-  if (cur) { where.push('(p.name_key > ? OR (p.name_key = ? AND p.id > ?))'); args.push(cur[0], cur[0], cur[1]); }
-  const { results } = await q(env, `${PERSON_LIST} WHERE ${where.join(' AND ')} ORDER BY p.name_key, p.id LIMIT ?`, ...args, limit + 1).all<any>();
-  const more = results.length > limit, rows = results.slice(0, limit).map(r => redact(user, r));
-  const last = rows[rows.length - 1];
-  return json({ rows, total, next: more && last ? enc([nameKey(last.full_name), last.id]) : null });
+  const from = `people p LEFT JOIN organizations o ON o.id = p.organization_id WHERE ${where.join(' AND ')}`;
+  const sort = (p.get('sort') ?? '') in PERSON_SORT ? p.get('sort')! : 'name', desc = p.has('dir') ? p.get('dir') === 'desc' : sort === 'updated';
+  const page = async () => {
+    const total = p.get('after') ? null : (await q(env, `SELECT COUNT(*) AS n FROM ${from}`, ...args).first<any>())!.n;
+    const k = keyset(desc, dec(p.get('after')));
+    const { results } = await q(env, `SELECT l.*, k._k FROM (SELECT * FROM (SELECT p.id, ${PERSON_SORT[sort]} AS _k FROM ${from}) ${k.where} ${k.order} LIMIT ?) k
+      JOIN (${PERSON_LIST}) l ON l.id = k.id ${k.order.replace(/\bid\b/, 'k.id')}`, ...args, ...k.args, limit + 1).all<any>();
+    return listPage(results.map(r => redact(user, r)), limit, total);
+  };
+  return sort === 'engagements' ? ranked(req, page) : page();
 });
 
 on('GET', '/api/people/:id', async ({ env, user, params: [id] }) => {

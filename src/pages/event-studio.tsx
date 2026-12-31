@@ -28,7 +28,7 @@ type PageRow = { id: string; title: string; body: string };
 const TAB_LABEL: Record<string, string> = { about: 'About', schedule: 'Schedule', speakers: 'Speakers', sponsors: 'Sponsors', people: 'People (attendee list)', chat: 'Chat' };
 const BUILT_IN = ['about', 'schedule', 'speakers', 'sponsors', 'people', 'chat'];
 
-function ImagePick({ id, label, hint, value, eventId, disabled, onChange }: { id: string; label: string; hint: string; value: string | null | undefined; eventId: string; disabled: boolean; onChange: (v: string | null) => void }) {
+function ImagePick({ id, label, hint, value, eventId, disabled, onChange }: { id: string; label: string; hint?: string; value: string | null | undefined; eventId: string; disabled: boolean; onChange: (v: string | null) => void }) {
   return (
     <Field><FieldLabel htmlFor={id}>{label}</FieldLabel>
       <div className="flex flex-wrap items-center gap-2">
@@ -40,7 +40,7 @@ function ImagePick({ id, label, hint, value, eventId, disabled, onChange }: { id
         }} />
         {value && <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={() => onChange(null)}><Trash2 /> Remove</Button>}
       </div>
-      <FieldDescription>{value ? 'An image is set. ' : ''}{hint}</FieldDescription></Field>
+      {(value || hint) && <FieldDescription>{[value && 'Image added', hint].filter(Boolean).join(', ')}</FieldDescription>}</Field>
   );
 }
 
@@ -82,18 +82,18 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
                 <Field key={k} orientation="horizontal" className="rounded-md border p-3"><RadioGroupItem id={`th-${k}`} value={k} /><FieldContent><FieldLabel htmlFor={`th-${k}`}>{l}</FieldLabel><FieldDescription>{d}</FieldDescription></FieldContent></Field>
               ))}
             </RadioGroup></FieldSet>
-          <ImagePick id="ap-head" label="Header image" hint="A logo strip or partner band shown above everything, up to 160 pixels tall." value={v.header_file} eventId={e.id} disabled={off} onChange={x => set({ header_file: x })} />
-          <ImagePick id="ap-foot" label="Footer image" hint="Shown at the end of the page, such as sponsor logos." value={v.footer_file} eventId={e.id} disabled={off} onChange={x => set({ footer_file: x })} />
+          <ImagePick id="ap-head" label="Header image" hint="Up to 160 pixels tall" value={v.header_file} eventId={e.id} disabled={off} onChange={x => set({ header_file: x })} />
+          <ImagePick id="ap-foot" label="Footer image" value={v.footer_file} eventId={e.id} disabled={off} onChange={x => set({ footer_file: x })} />
           <Field orientation="horizontal"><Switch id="ap-spk" disabled={off} checked={!!v.show_speakers} onCheckedChange={c => set({ show_speakers: c ? 1 : 0 })} />
-            <FieldContent><FieldLabel htmlFor="ap-spk">Show the Speakers tab</FieldLabel><FieldDescription>Switch off while the line-up is not final.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ap-spk">Show the Speakers tab</FieldLabel></FieldContent></Field>
         </FieldGroup></CardContent></Card>
 
       <Card><CardHeader><CardTitle>Attendee features</CardTitle></CardHeader>
         <CardContent><FieldGroup>
           <Field orientation="horizontal"><Switch id="ap-dir" disabled={off} checked={!!v.directory_on} onCheckedChange={c => set({ directory_on: c ? 1 : 0 })} />
-            <FieldContent><FieldLabel htmlFor="ap-dir">Attendee list</FieldLabel><FieldDescription>Attendees can add a profile and choose to be listed. Nobody is listed unless they opt in, and emails are never shown.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ap-dir">Attendee list</FieldLabel></FieldContent></Field>
           <Field orientation="horizontal"><Switch id="ap-chat" disabled={off} checked={!!v.chat_on} onCheckedChange={c => set({ chat_on: c ? 1 : 0 })} />
-            <FieldContent><FieldLabel htmlFor="ap-chat">Attendee chat</FieldLabel><FieldDescription>One shared conversation for attendees and the event's team. The team can remove messages.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ap-chat">Attendee chat</FieldLabel></FieldContent></Field>
         </FieldGroup></CardContent></Card>
 
       <Card><CardHeader><CardTitle>Tabs</CardTitle></CardHeader>
@@ -117,7 +117,7 @@ export function EventAppearance({ e, admin, onSaved }: { e: StudioEvent; admin: 
           <li key={p.id} className="flex items-center gap-2 px-3 py-1.5"><span className="me-auto">{p.title}</span>
             <Button variant="ghost" size="sm" disabled={off} onClick={() => setEditing(p)}><Pencil /> Edit</Button>
             <Button variant="ghost" size="sm" disabled={off} onClick={() => removePage(p)}><Trash2 /> Delete</Button></li>
-        ))}</ul> : <p className="text-muted-foreground">No custom pages yet.</p>}</CardContent>
+        ))}</ul> : <p className="text-muted-foreground">No custom pages yet</p>}</CardContent>
         <CardFooter><Button variant="outline" disabled={off || pages.length >= 3} onClick={() => setEditing({})}><Plus /> Add page</Button></CardFooter></Card>
 
       <Card><CardHeader><CardTitle>Custom CSS</CardTitle></CardHeader>
@@ -136,11 +136,11 @@ function PageDialog({ eventId, page, onClose, onSaved }: { eventId: string; page
   const [text, setText] = useState(page.body ?? '');
   const save = () => (page.id ? patch(`/api/event-pages/${page.id}`, { title, body: text }) : post(`/api/events/${eventId}/pages`, { title, body: text })).then(() => { ok('Page saved'); onSaved(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={page.id ? 'Edit page' : 'Add page'} description="The title becomes the tab's name."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={page.id ? 'Edit page' : 'Add page'}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="pg-t">Title</FieldLabel><Input id="pg-t" maxLength={40} value={title} onChange={x => setTitle(x.target.value)} placeholder="Travel and stay" /></Field>
-        <Field><FieldLabel htmlFor="pg-b">Text</FieldLabel><Textarea id="pg-b" rows={10} maxLength={20000} value={text} onChange={x => setText(x.target.value)} /><FieldDescription>Plain text. Line breaks are kept.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="pg-b">Text</FieldLabel><Textarea id="pg-b" rows={10} maxLength={20000} value={text} onChange={x => setText(x.target.value)} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -176,7 +176,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
   const exportCsv = () => d && download(`${e.title} affiliates.csv`, toCsv([['Affiliate', 'Code', 'Link', 'Visits', 'Orders', 'Tickets', 'Sales (INR)'], ...d.affiliates.map(a => [a.name, a.code, `${page}?ref=${a.code}`, a.visits, a.orders, a.tickets, a.sales])]));
   return (
     <div className="flex flex-col gap-6">
-      {e.status === 'draft' && <p className="text-muted-foreground">The widget and links work once registrations open. You can prepare them now.</p>}
+      {e.status === 'draft' && <p className="text-muted-foreground">Registrations are not open yet</p>}
       <Card><CardHeader><CardTitle>Embed on another site</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
           <ToggleGroup type="single" variant="outline" value={style} onValueChange={x => x && setStyle(x as 'card' | 'button')} aria-label="Widget style">
@@ -187,7 +187,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
         </CardContent></Card>
 
       <Card><CardHeader><CardTitle>Affiliates</CardTitle></CardHeader>
-        <CardContent>{!d ? null : !d.affiliates.length ? <p className="text-muted-foreground">No affiliates yet.</p> : (
+        <CardContent>{!d ? null : !d.affiliates.length ? <p className="text-muted-foreground">No affiliates yet</p> : (
           <Table><TableHeader><TableRow><TableHead>Affiliate</TableHead><TableHead>Link</TableHead><TableHead className="text-right">Visits</TableHead><TableHead className="text-right">Orders</TableHead>
             <TableHead className="text-right">Tickets</TableHead><TableHead className="text-right">Sales</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{d.affiliates.map(a => (
@@ -201,7 +201,7 @@ export function EventPromotion({ e, admin }: { e: StudioEvent; admin: boolean })
           {!!d?.affiliates.length && <Button variant="ghost" onClick={exportCsv}><Download /> Export</Button>}</CardFooter></Card>
 
       <Card><CardHeader><CardTitle>Where sales came from</CardTitle></CardHeader>
-        <CardContent>{!d ? null : !d.sources.length ? <p className="text-muted-foreground">No completed orders yet.</p> : (
+        <CardContent>{!d ? null : !d.sources.length ? <p className="text-muted-foreground">No completed orders yet</p> : (
           <Table><TableHeader><TableRow><TableHead>Source</TableHead><TableHead className="text-right">Orders</TableHead><TableHead className="text-right">Sales</TableHead></TableRow></TableHeader>
             <TableBody>{d.sources.map(s => <TableRow key={s.source}><TableCell>{s.source}</TableCell><TableCell className="text-right tabular-nums">{num(s.orders)}</TableCell><TableCell className="text-right tabular-nums">{inr(s.sales)}</TableCell></TableRow>)}</TableBody></Table>)}</CardContent>
         <CardFooter><p className="text-xs text-muted-foreground">Tip: add ?utm_source=newsletter (or linkedin, partner and so on) to the event link you share in each place.</p></CardFooter></Card>
@@ -216,13 +216,13 @@ function AffiliateDialog({ eventId, onClose, onSaved }: { eventId: string; onClo
   const [v, setV] = useState({ name: '', code: '', email: '' });
   const save = () => post(`/api/events/${eventId}/affiliates`, v).then(() => { ok('Affiliate added'); onSaved(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Add affiliate" description="Nothing is emailed to them: copy their link from the table and send it yourself."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Add affiliate"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save}>Add</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="af-n">Name</FieldLabel><Input id="af-n" maxLength={120} value={v.name} onChange={x => setV({ ...v, name: x.target.value, code: v.code || '' })} placeholder="TiE Bangalore" /></Field>
         <Field><FieldLabel htmlFor="af-c">Code</FieldLabel><Input id="af-c" maxLength={31} value={v.code} onChange={x => setV({ ...v, code: x.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '') })} placeholder="tie-blr" />
-          <FieldDescription>Letters, digits and hyphens. Their link ends in ?ref={v.code || 'code'}.</FieldDescription></Field>
-        <Field><FieldLabel htmlFor="af-e">Contact email (optional)</FieldLabel><Input id="af-e" type="email" maxLength={200} value={v.email} onChange={x => setV({ ...v, email: x.target.value })} /></Field>
+          <FieldDescription>?ref={v.code || 'code'}</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="af-e">Contact email</FieldLabel><Input id="af-e" type="email" maxLength={200} value={v.email} onChange={x => setV({ ...v, email: x.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -250,8 +250,8 @@ export function EventPreview({ e }: { e: StudioEvent }) {
           <SelectContent><SelectItem value="all">Every day</SelectItem>{days.map(d => <SelectItem key={d} value={d}>{date(d)}</SelectItem>)}</SelectContent></Select>}
         <Button variant="outline" asChild className="ms-auto"><a href={url} target="_blank" rel="noopener noreferrer">{mode === 'print' ? <><Printer /> Open to print</> : <><ExternalLink /> Open in a new tab</>}</a></Button>
       </div>
-      {e.status === 'draft' && <p className="text-muted-foreground">Previews show what staff see. The public sees the page once registrations open.</p>}
-      {mode === 'signage' && <p className="text-muted-foreground">For a screen at the venue: it shows what is on now and next, and refreshes every minute.</p>}
+      {e.status === 'draft' && <p className="text-muted-foreground">Not public yet</p>}
+      
       <iframe key={url} src={url} title={`${mode} preview`} className={`border bg-background ${frame}`} />
     </div>
   );
@@ -313,19 +313,19 @@ export function EventCredits({ e, admin, onSaved }: { e: StudioEvent; admin: boo
           <Field className="max-w-xs"><FieldLabel htmlFor="cr-l">Name of the credit</FieldLabel><Input id="cr-l" maxLength={40} disabled={off} value={v.credit_label} onChange={x => setV({ ...v, credit_label: x.target.value })} placeholder="CPD hours" /></Field>
           <FieldSet><FieldLegend variant="label">How credits are earned</FieldLegend>
             <RadioGroup value={v.credit_rule} onValueChange={x => setV({ ...v, credit_rule: x })} disabled={off}>
-              <Field orientation="horizontal"><RadioGroupItem id="cr-s" value="sessions" /><FieldContent><FieldLabel htmlFor="cr-s">Per hour of sessions attended</FieldLabel><FieldDescription>Each session the attendee was checked in to counts for its length.</FieldDescription></FieldContent></Field>
-              <Field orientation="horizontal"><RadioGroupItem id="cr-e" value="event" /><FieldContent><FieldLabel htmlFor="cr-e">A fixed amount for attending</FieldLabel><FieldDescription>Given once the attendee is checked in at the event.</FieldDescription></FieldContent></Field>
+              <Field orientation="horizontal"><RadioGroupItem id="cr-s" value="sessions" /><FieldContent><FieldLabel htmlFor="cr-s">Per hour of sessions attended</FieldLabel></FieldContent></Field>
+              <Field orientation="horizontal"><RadioGroupItem id="cr-e" value="event" /><FieldContent><FieldLabel htmlFor="cr-e">A fixed amount for attending</FieldLabel></FieldContent></Field>
             </RadioGroup></FieldSet>
           <Field className="max-w-xs"><FieldLabel htmlFor="cr-r">{v.credit_rule === 'sessions' ? 'Credits per hour' : 'Credits for attending'}</FieldLabel>
             <Input id="cr-r" type="number" min={0} max={100} step={0.25} disabled={off} value={v.credit_rate} onChange={x => setV({ ...v, credit_rate: Number(x.target.value) })} /></Field>
           <FieldSeparator />
           <Field orientation="horizontal"><Switch id="cr-c" disabled={off} checked={!!v.certificate_on} onCheckedChange={c => setV({ ...v, certificate_on: c ? 1 : 0 })} />
-            <FieldContent><FieldLabel htmlFor="cr-c">Certificates</FieldLabel><FieldDescription>Attendees with credits can open and print a certificate from their account. Each carries a link anyone can use to verify it. Nothing is emailed.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="cr-c">Certificates</FieldLabel></FieldContent></Field>
           <Field className="max-w-md"><FieldLabel htmlFor="cr-sig">Signed by</FieldLabel><Input id="cr-sig" maxLength={160} disabled={off || !v.certificate_on} value={v.signatory} onChange={x => setV({ ...v, signatory: x.target.value })} placeholder="Name, Designation" /></Field>
         </FieldGroup></CardContent>
         {admin && <CardFooter><Button onClick={save}>Save</Button></CardFooter>}</Card>
 
-      <Card><CardHeader><CardTitle>Attendee credits</CardTitle><CardDescription>{e.credit_label ? `${num(earned.length)} of ${num(rows?.length ?? 0)} confirmed attendees have earned ${e.credit_label}.` : 'Name the credit above to see each attendee\'s total.'}</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Attendee credits</CardTitle><CardDescription>{e.credit_label ? `${num(earned.length)} of ${num(rows?.length ?? 0)} confirmed attendees have earned ${e.credit_label}.` : undefined}</CardDescription></CardHeader>
         {!!rows?.length && <CardContent><Table><TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead className="text-right">Hours</TableHead><TableHead className="text-right">{e.credit_label}</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{rows.map(r => (
             <TableRow key={r.registration_id}><TableCell>{r.name}</TableCell><TableCell>{r.email}</TableCell><TableCell className="text-right tabular-nums">{r.hours}</TableCell><TableCell className="text-right tabular-nums">{r.credits}</TableCell>

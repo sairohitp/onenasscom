@@ -10,14 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { FormFill, type Question } from '@/components/app/form-fill';
 import { PublicFrame } from '@/components/app/public-frame';
 import { ORDER, pill } from '@/components/app/receipt';
@@ -53,16 +53,16 @@ function Apply({ programKey, me }: { programKey: string; me: Me | null }) {
     catch (e) { if ((e as ApiError).status === 409) location.assign('/portal'); else { fail(e); setBusy(false); } }
   };
   let body;
-  if (error) body = <Empty className="border"><EmptyHeader><EmptyTitle>Program not found</EmptyTitle><EmptyDescription>Check the link you were given.</EmptyDescription></EmptyHeader></Empty>;
+  if (error) body = <Empty className="border"><EmptyHeader><EmptyTitle>Program not found</EmptyTitle></EmptyHeader></Empty>;
   else if (!p) body = <><Skeleton className="h-8 w-2/3" /><Skeleton className="h-40 w-full" /></>;
   else body = <>
     <header className="space-y-2"><h1 className="text-2xl font-semibold tracking-tight">{p.name}</h1>{p.intro && <p className="whitespace-pre-line text-muted-foreground">{p.intro}</p>}</header>
-    {!p.open ? <Alert><AlertTitle>Applications are closed</AlertTitle><AlertDescription>This program is not taking applications right now.</AlertDescription></Alert>
-      : !me ? <section className="flex max-w-sm flex-col gap-3"><div><h2 className="text-lg font-semibold">Sign in to apply</h2><p className="text-muted-foreground">So you can follow your application after you submit it.</p></div><SignIn next={`/apply/${programKey}`} /></section>
-      : me.role !== 'applicant' ? <Alert><AlertTitle>You are signed in as a nasscom team member</AlertTitle><AlertDescription>Open this link in a private window to see the form as an applicant does.</AlertDescription></Alert>
+    {!p.open ? <Alert><AlertTitle>Applications are closed</AlertTitle></Alert>
+      : !me ? <section className="flex max-w-sm flex-col gap-3"><h2 className="text-lg font-semibold">Sign in to apply</h2><SignIn next={`/apply/${programKey}`} /></section>
+      : me.role !== 'applicant' ? <Alert><AlertTitle>Applicants see the form here. You are signed in as a nasscom team member.</AlertTitle></Alert>
       : <Card><CardContent className="flex flex-col gap-4">
           <FormFill questions={asQuestions(p.fields)} onSubmit={submit} busy={busy} draftKey={`apply:${programKey}`} />
-          <p className="text-xs text-muted-foreground">Signed in as {me.email}. You can apply once.</p>
+          <p className="text-xs text-muted-foreground">Applying as {me.email}</p>
         </CardContent></Card>}
   </>;
   return <PublicFrame me={me} narrow>{body}</PublicFrame>;
@@ -94,7 +94,7 @@ function MyApplications({ me }: { me: Me }) {
       <PortalResources />
       <h1 className="text-2xl font-semibold tracking-tight">Your applications</h1>
       {!apps ? <Skeleton className="h-40 w-full" /> : !apps.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>No applications yet</EmptyTitle><EmptyDescription>Use the link a program shared with you, or pick an open call.</EmptyDescription></EmptyHeader>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No applications yet</EmptyTitle></EmptyHeader>
           <Button variant="outline" asChild><a href="/explore#calls">See open calls</a></Button></Empty>
       ) : apps.map(a => {
         const at = a.steps.indexOf(a.status);
@@ -119,7 +119,7 @@ function MyApplications({ me }: { me: Me }) {
               </section>}
               {a.canEdit ? <Alert><AlertTitle>You can edit your answers until {dateTime(a.editUntil)}</AlertTitle>
                   <AlertDescription><Button size="sm" className="mt-2" onClick={() => setEditing(a)}>Edit answers</Button></AlertDescription></Alert>
-                : a.active && (a.request === 'pending' ? <p className="text-sm text-muted-foreground">Your request to edit is with the team.</p>
+                : a.active && (a.request === 'pending' ? <p className="text-sm text-muted-foreground">Your request to edit is with the team</p>
                   : <Button variant="outline" size="sm" className="self-start" onClick={() => setAsking(a)}>Ask to edit my answers</Button>)}
               <Collapsible>
                 <CollapsibleTrigger asChild><Button variant="link" className="h-auto p-0">What you submitted</Button></CollapsibleTrigger>
@@ -147,10 +147,10 @@ function AskEdit({ app, onClose, onDone }: { app: App; onClose: () => void; onDo
     try { await post(`/api/portal/items/${app.id}/edit-request`, { reason }); ok('Request sent'); onDone(); } catch (e) { fail(e); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Ask to edit your answers" description={`The ${app.program} team decides, and you are notified either way.`} className="sm:max-w-md">
-      <FieldGroup className="pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Ask to edit your answers" description={app.program} className="sm:max-w-md">
+      <FieldGroup>
         <Field><FieldLabel htmlFor="ae-r">What would you like to change?</FieldLabel><Textarea id="ae-r" rows={3} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>Send request</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>Send request</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -177,10 +177,10 @@ function EditAnswers({ app, onClose, onDone }: { app: App; onClose: () => void; 
     return <Input id={id} type={type} value={String(val ?? '')} onChange={e => set(a.key, e.target.value)} />;
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Edit your answers" description={`${app.program}. Open until ${dateTime(app.editUntil)}.`} className="sm:max-w-2xl">
-      <form onSubmit={save} className="max-h-[70dvh] overflow-y-auto pb-4 sm:pb-0"><FieldGroup>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Edit your answers" description={`${app.program}, open until ${dateTime(app.editUntil)}`} className="sm:max-w-2xl">
+      <form onSubmit={save} className="max-h-[70dvh] overflow-y-auto"><FieldGroup>
         {app.answers.map(a => <Field key={a.key}><FieldLabel htmlFor={`ea-${a.key}`}>{a.label}</FieldLabel>{input(a)}</Field>)}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>Save answers</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>Save answers</Button></DialogActions>
       </FieldGroup></form>
     </ResponsiveDialog>
   );
@@ -220,7 +220,7 @@ function MySupport() {
     <section aria-labelledby="sp-h" className="flex flex-col gap-3">
       <div className="flex items-center gap-2"><h2 id="sp-h" className="text-lg font-semibold tracking-tight">Support</h2>
         <Button variant="outline" size="sm" className="ms-auto" onClick={() => setRaising(true)}>Raise a grievance</Button></div>
-      {!rows ? <Skeleton className="h-16 w-full" /> : !rows.length ? <p className="text-sm text-muted-foreground">Something not working, or a concern about a program? Raise it here and the team replies on this page.</p> : (
+      {!rows ? <Skeleton className="h-16 w-full" /> : !rows.length ? <p className="text-sm text-muted-foreground">No tickets yet</p> : (
         <ul className="divide-y rounded-lg border">{rows.map(t => (
           <li key={t.id}><button type="button" className="flex w-full items-start gap-3 px-3 py-2 text-start text-sm hover:bg-muted/50" onClick={() => setOpen(t.id)}>
             <div className="min-w-0 flex-1"><p className="font-medium">{t.subject}</p><p className="text-muted-foreground">{TICKET_KIND[t.kind] ?? 'Ticket'}{t.startup ? `, ${t.startup}` : ''}, updated {ago(t.updated_at ?? t.at)}</p></div>
@@ -228,7 +228,7 @@ function MySupport() {
           </button></li>
         ))}</ul>
       )}
-      {raising && <NewTicketDialog endpoint="/api/portal/tickets" title="Raise a grievance" description="The team is notified and replies here." kinds={false} extra={{ kind: 'grievance' }}
+      {raising && <NewTicketDialog endpoint="/api/portal/tickets" title="Raise a grievance" kinds={false} extra={{ kind: 'grievance' }}
         onClose={() => setRaising(false)} onSaved={() => { setRaising(false); load(); }} />}
       {open && <TicketThread id={open} onClose={() => { setOpen(null); load(); }} />}
     </section>
@@ -287,7 +287,7 @@ function MyClaims() {
           {c.status === 'approved' && <CardContent><Button size="sm" variant="outline" onClick={() => setEdit(c)}>Suggest a correction</Button></CardContent>}
         </Card>
       ))}
-      <ResponsiveDialog open={!!edit} onOpenChange={o => !o && setEdit(null)} title={`Suggest a correction to ${edit?.org_name ?? ''}`} description="Staff check each correction before it changes the profile. Nothing is emailed."
+      <ResponsiveDialog open={!!edit} onOpenChange={o => !o && setEdit(null)} title={`Suggest a correction to ${edit?.org_name ?? ''}`}
         footer={<><Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button><Button disabled={!v.proposed.trim()} onClick={send}>Send</Button></>}>
         <FieldGroup>
           <Field><FieldLabel htmlFor="cc-field">Detail</FieldLabel><NativeSelect id="cc-field" value={v.field} onChange={e => setV({ ...v, field: e.target.value })}>{Object.entries(CLAIM_FIELDS).map(([k, l]) => <NativeSelectOption key={k} value={k}>{l}</NativeSelectOption>)}</NativeSelect></Field>
@@ -354,12 +354,12 @@ function RateMeeting({ meeting, onClose, onDone }: { meeting: MentoringMeeting; 
   const send = async () => { setBusy(true); try { await post(`/api/mentoring-meetings/${meeting.id}/feedback`, { rating, comment }); ok('Thank you for the feedback'); onDone(); } catch (e) { fail(e); setBusy(false); } };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="How was the meeting?" description={meeting.title} className="sm:max-w-md">
-      <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <div className="flex flex-col gap-3">
         <div role="radiogroup" aria-label="Rating" className="flex gap-1">{[1, 2, 3, 4, 5].map(n => (
           <Button key={n} type="button" role="radio" aria-checked={rating === n} variant={rating >= n ? 'default' : 'outline'} size="icon-sm" onClick={() => setRating(n)}>{n}</Button>
         ))}</div>
         <Field><FieldLabel htmlFor="rt-c">Comment</FieldLabel><Textarea id="rt-c" rows={3} value={comment} onChange={e => setComment(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !rating} onClick={send}>Send</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !rating} onClick={send}>Send</Button></DialogActions>
       </div>
     </ResponsiveDialog>
   );

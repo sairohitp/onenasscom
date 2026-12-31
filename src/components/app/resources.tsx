@@ -5,7 +5,7 @@ import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -40,7 +40,7 @@ export function Resources() {
       <PageHeader title="Resources"
         actions={<Button onClick={() => setEditing({ audience: 'staff' })}><Plus /> Add resource</Button>} />
       <InputGroup className="max-w-sm"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label="Search resources" placeholder="Search resources" value={q} onChange={x => setQ(x.target.value)} /></InputGroup>
-      {rows && !rows.length ? <Empty><EmptyHeader><EmptyTitle>No resources yet</EmptyTitle><EmptyDescription>Add a guide, template or useful link.</EmptyDescription></EmptyHeader></Empty> : rows && (
+      {rows && !rows.length ? <Empty><EmptyHeader><EmptyTitle>No resources yet</EmptyTitle></EmptyHeader></Empty> : rows && (
         <Table><TableHeader><TableRow><TableHead>Title</TableHead><TableHead>Category</TableHead><TableHead>Who sees it</TableHead><TableHead>Updated</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{shown.map(r => (
             <TableRow key={r.id}>
@@ -68,7 +68,7 @@ function ResourceDialog({ r, categories, onClose, onSaved }: { r: Partial<Resour
         <Field><FieldLabel htmlFor="rs-d">Description</FieldLabel><Textarea id="rs-d" rows={2} maxLength={1000} value={v.description} onChange={x => setV({ ...v, description: x.target.value })} /></Field>
         <Field><FieldLabel htmlFor="rs-c">Category</FieldLabel><Input id="rs-c" list="rs-cats" maxLength={60} value={v.category} onChange={x => setV({ ...v, category: x.target.value })} placeholder="Fundraising" />
           <datalist id="rs-cats">{categories.map(c => <option key={c} value={c} />)}</datalist></Field>
-        <Field><FieldLabel htmlFor="rs-u">Link</FieldLabel><Input id="rs-u" type="url" maxLength={800} placeholder="https://" value={v.url} onChange={x => setV({ ...v, url: x.target.value })} /><FieldDescription>Or upload a file instead.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="rs-u">Link</FieldLabel><Input id="rs-u" type="url" maxLength={800} placeholder="https://" value={v.url} onChange={x => setV({ ...v, url: x.target.value })} /></Field>
         <Field><FieldLabel htmlFor="rs-f">File</FieldLabel><Input id="rs-f" type="file" onChange={async x => {
           const f = x.target.files?.[0]; x.target.value = '';
           if (!f) return;

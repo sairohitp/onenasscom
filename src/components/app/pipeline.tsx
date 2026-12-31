@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -28,7 +28,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DataTable, LoadMore, useCursor } from '@/components/app/data-table';
 import { blankDesign, EmailDesigner, isDesign, renderEmail, type Design } from '@/components/app/email-designer';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { StageChart } from '@/components/app/stage-chart';
 import { useConfirm } from '@/components/app/states';
 import { useAnnColumns, type Ann } from '@/pages/announcements';
@@ -76,10 +76,10 @@ export function PipelineBulk({ space, ids, clear, onDone }: { space: Space; ids:
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={busy}><MoreHorizontal /> More actions</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
-        <DropdownMenuItem onSelect={() => run('demote', {}, { title: `Move ${n} back one round?`, description: 'Only active applications move. No mail is sent.', action: 'Move back' })}><ArrowDown /> Previous round</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('demote', {}, { title: `Move ${n} back one round?`, description: 'Only active applications move.', action: 'Move back' })}><ArrowDown /> Previous round</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => run('reject', {}, { title: `Reject ${n}?`, description: 'They stay in their round, marked rejected. If the round has a rejection mail switched on, it goes out.', action: 'Reject', destructive: true })}>Reject</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('withdraw', {}, { title: `Withdraw ${n}?`, description: 'Use this when the applicant asked to leave. A withdrawal mail goes out if the round has one.', action: 'Withdraw' })}>Withdraw</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('reject', {}, { title: `Reject ${n}?`, description: 'They stay in their round, marked rejected. The round\'s rejection message goes out if it is on.', action: 'Reject', destructive: true })}>Reject</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('withdraw', {}, { title: `Withdraw ${n}?`, description: 'The round\'s withdrawal message goes out if it is on.', action: 'Withdraw' })}>Withdraw</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run('restore')}>Make active again</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setDialog('tags')}>Update tags</DropdownMenuItem>
@@ -99,12 +99,12 @@ const splitTags = (s: string) => [...new Set(s.split(',').map(t => t.trim()).fil
 function TagsDialog({ count, busy, onClose, onSave }: { count: number; busy: boolean; onClose: () => void; onSave: (add: string[], remove: string[]) => void }) {
   const [add, setAdd] = useState(''), [remove, setRemove] = useState('');
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Update tags" description={`For ${plural(count, 'application')}. Separate tags with commas.`} className="sm:max-w-md">
-      <FieldGroup className="pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Update tags" description={plural(count, 'application')} className="sm:max-w-md">
+      <FieldGroup>
         <Field><FieldLabel htmlFor="t-add">Add tags</FieldLabel><Input id="t-add" value={add} onChange={e => setAdd(e.target.value)} placeholder="Shortlist, Women-led" /></Field>
         <Field><FieldLabel htmlFor="t-rm">Remove tags</FieldLabel><Input id="t-rm" value={remove} onChange={e => setRemove(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || (!add.trim() && !remove.trim())} onClick={() => onSave(splitTags(add), splitTags(remove))}>{busy && <Spinner />} Update tags</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || (!add.trim() && !remove.trim())} onClick={() => onSave(splitTags(add), splitTags(remove))}>{busy && <Spinner over />} Update tags</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -117,8 +117,8 @@ export function EvaluatorsDialog({ title, initial = [], busy, onClose, onSave }:
   const [mode, setMode] = useState<'add' | 'replace'>(initial.length ? 'replace' : 'add');
   const staff = boot.users.filter(u => u.role !== 'applicant');
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title} description="Evaluators score the application for its current round. They are notified." className="sm:max-w-md">
-      <div className="flex flex-col gap-4 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title} className="sm:max-w-md">
+      <div className="flex flex-col gap-4">
         <Command className="rounded-lg border">
           <CommandInput placeholder="Search the team" />
           <CommandList className="max-h-64">
@@ -133,8 +133,8 @@ export function EvaluatorsDialog({ title, initial = [], busy, onClose, onSave }:
         <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={v => v && setMode(v as 'add' | 'replace')} aria-label="How to apply">
           <ToggleGroupItem value="add">Add to current evaluators</ToggleGroupItem><ToggleGroupItem value="replace">Replace them</ToggleGroupItem>
         </ToggleGroup>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || (!picked.length && mode === 'add')} onClick={() => onSave(picked, mode)}>{busy && <Spinner />} Save evaluators</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || (!picked.length && mode === 'add')} onClick={() => onSave(picked, mode)}>{busy && <Spinner over />} Save evaluators</Button></DialogActions>
       </div>
     </ResponsiveDialog>
   );
@@ -145,14 +145,14 @@ function OnboardDialog({ space, count, busy, onClose, onSave }: { space: Space; 
   const targets = boot.spaces.filter(s => s.id !== space.id && s.role === 'cohort' && s.level !== 'view');
   const [target, setTarget] = useState('');
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Onboard into a startup pipeline" description={`${plural(count, 'application')} are copied with their answers and marked onboarded here. Withdrawn ones are skipped.`} className="sm:max-w-md">
-      <FieldGroup className="pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Onboard into a startup pipeline" description={`${plural(count, 'application')}, withdrawn ones skipped`} className="sm:max-w-md">
+      <FieldGroup>
         <Field><FieldLabel htmlFor="ob-t">Pipeline</FieldLabel>
           <Select value={target} onValueChange={setTarget}><SelectTrigger id="ob-t" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
             <SelectContent>{targets.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-          {!targets.length && <FieldDescription>No startup pipeline exists yet. Open a program and choose Startup pipeline.</FieldDescription>}
+          {!targets.length && <FieldDescription>No startup pipelines yet</FieldDescription>}
         </Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => onSave(target)}>{busy && <Spinner />} Onboard</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => onSave(target)}>{busy && <Spinner over />} Onboard</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -209,12 +209,12 @@ export function MarketingLink({ base, onClose }: { base: string; onClose: () => 
   const src = ref.toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40);
   const link = src ? `${base}${base.includes('?') ? '&' : '?'}ref=${src}` : base;
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Application link" description="Add a source to see how many visits each channel brings, under Analytics." className="sm:max-w-lg">
-      <FieldGroup className="pb-4 sm:pb-0">
-        <Field><FieldLabel htmlFor="ml-ref">Source <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="ml-ref" value={ref} onChange={e => setRef(e.target.value)} placeholder="linkedin, newsletter, partner-x" /></Field>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Application link" className="sm:max-w-lg">
+      <FieldGroup>
+        <Field><FieldLabel htmlFor="ml-ref">Source</FieldLabel><Input id="ml-ref" value={ref} onChange={e => setRef(e.target.value)} placeholder="linkedin, newsletter, partner-x" /></Field>
         <Field><FieldLabel htmlFor="ml-link">Link</FieldLabel><Input id="ml-link" readOnly value={link} onFocus={e => e.currentTarget.select()} /></Field>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Close</Button>
-          <Button onClick={() => navigator.clipboard.writeText(link).then(() => { ok('Link copied'); onClose(); })}><Link2 /> Copy link</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Close</Button>
+          <Button onClick={() => navigator.clipboard.writeText(link).then(() => { ok('Link copied'); onClose(); })}><Link2 /> Copy link</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -231,8 +231,6 @@ export function RoundSettings({ space, stages, onSaved }: { space: Space; stages
   };
   return (
     <div className="flex max-w-4xl flex-col gap-4">
-      <p className="text-sm text-muted-foreground">New submissions land in the first round with "Add applications" on. Auto-promote moves an application on once every evaluator assigned to it has scored.
-        Mails reach the applicant by email once the mail sender is connected, and in their notifications straight away.</p>
       {stages.map(s => {
         const st = s.settings ?? {};
         return (
@@ -285,12 +283,12 @@ export function RoundMailDialog({ stage, kind, onClose, onSave }: { stage: Stage
   const [busy, setBusy] = useState(false);
   const label = MAIL_KINDS.find(m => m[0] === kind)![1];
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${label} mail for ${stage.name}`} description="Fields in double braces are filled for each applicant, for example {{name}}." className="sm:max-w-5xl">
-      <FieldGroup className="pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${label} mail for ${stage.name}`} className="sm:max-w-5xl">
+      <FieldGroup>
         <Field><FieldLabel htmlFor="rm-s">Subject</FieldLabel><Input id="rm-s" value={subject} maxLength={300} onChange={e => setSubject(e.target.value)} /></Field>
         <div className="max-h-[60dvh] overflow-y-auto"><EmailDesigner value={design} onChange={setDesign} fields={MERGE} /></div>
-        <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || !subject.trim()} onClick={async () => { setBusy(true); await onSave({ on: cur?.on ?? true, subject: subject.trim(), html: renderEmail(design), design }); setBusy(false); }}>{busy && <Spinner />} Save mail</Button></div>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || !subject.trim()} onClick={async () => { setBusy(true); await onSave({ on: cur?.on ?? true, subject: subject.trim(), html: renderEmail(design), design }); setBusy(false); }}>{busy && <Spinner over />} Save mail</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -365,7 +363,7 @@ export function PipelineMeetings({ space, onOpen, statuses }: { space: Space; on
         {statuses ? <><ToggleGroupItem value="completed">Completed</ToggleGroupItem><ToggleGroupItem value="cancelled">Cancelled</ToggleGroupItem><ToggleGroupItem value="not_happened">Not happened</ToggleGroupItem><ToggleGroupItem value="past">All past</ToggleGroupItem></>
           : <ToggleGroupItem value="past">Past</ToggleGroupItem>}
       </ToggleGroup>
-      {!src.rows.length && !src.loading ? <Empty className="border"><EmptyHeader><EmptyTitle>No meetings here</EmptyTitle><EmptyDescription>Schedule one from a record's Meetings tab.</EmptyDescription></EmptyHeader></Empty>
+      {!src.rows.length && !src.loading ? <Empty className="border"><EmptyHeader><EmptyTitle>No meetings here</EmptyTitle></EmptyHeader></Empty>
         : <ul className="divide-y rounded-lg border">{src.rows.map(m => <MeetingRow key={m.id} m={m} onOpen={() => onOpen(m.item_id)} onStatus={statuses && space.level !== 'view' ? s => setStatus(m, s) : undefined} />)}</ul>}
       <LoadMore source={src} />
     </div>
@@ -384,7 +382,7 @@ export function EditRequests({ space, onOpen, onChanged }: { space: Space; onOpe
       <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Status" className="self-start">
         <ToggleGroupItem value="pending">Waiting</ToggleGroupItem><ToggleGroupItem value="approved">Approved</ToggleGroupItem><ToggleGroupItem value="declined">Declined</ToggleGroupItem>
       </ToggleGroup>
-      {!rows ? <Skeleton className="h-24 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No requests here</EmptyTitle><EmptyDescription>Applicants ask to edit their answers from My applications.</EmptyDescription></EmptyHeader></Empty> : (
+      {!rows ? <Skeleton className="h-24 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No requests here</EmptyTitle></EmptyHeader></Empty> : (
         <ul className="divide-y rounded-lg border">{rows.map(r => <RequestRow key={r.id} r={r} onOpen={() => onOpen(r.item_id)} onDone={() => { load(); onChanged?.(); }} />)}</ul>
       )}
     </div>
@@ -417,7 +415,7 @@ export function MailLog({ space }: { space: Space }) {
   const cols = useAnnColumns();
   const source = useCursor<Ann>(`/api/announcements?space=${space.id}`, {});
   return <DataTable<Ann> id="pipeline-mails" columns={cols as ColumnDef<Ann, any>[]} source={source} noun={['mail', 'mails']} onOpen={r => navigate(`/announcements/${r.id}`)}
-    empty={{ title: 'No mails yet', description: 'Announcements to this pipeline and automated round mails appear here.' }} />;
+    empty={{ title: 'No mails yet', action: undefined }} />;
 }
 
 // ------------------------------------------------------------------------------------------- the application record
@@ -477,7 +475,7 @@ export function RecordEvaluators({ d, stageId, can, id, onChanged }: { d: Pipeli
   return (
     <section className="flex flex-col gap-2" aria-labelledby="ev-h">
       <div className="flex items-center gap-2"><h3 id="ev-h" className="text-sm font-medium">Assigned evaluators</h3>{can && <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setOpen(true)}>Manage</Button>}</div>
-      {!here.length ? <p className="text-sm text-muted-foreground">Nobody is assigned for this round.</p> : (
+      {!here.length ? <p className="text-sm text-muted-foreground">No evaluators assigned to this round</p> : (
         <ul className="flex flex-wrap gap-1.5">{here.map(e => <Badge key={e.user_id} variant={e.done ? 'secondary' : 'outline'} className="font-normal">{e.name}{e.done ? ', scored' : ', waiting'}</Badge>)}</ul>
       )}
       {open && <EvaluatorsDialog title="Evaluators for this round" initial={here.map(e => e.user_id)} busy={busy} onClose={() => setOpen(false)}
@@ -557,7 +555,7 @@ export function RecordComments({ id, d, onChanged }: { id: string; d: PipelineDe
           <Select value={vis} onValueChange={setVis}><SelectTrigger size="sm" className="w-56" aria-label="Who sees it"><SelectValue /></SelectTrigger>
             <SelectContent>{Object.entries(VIS).filter(([k]) => k !== 'admins' || isAdmin(me)).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>
           <Button variant="ghost" size="sm" asChild><label className="cursor-pointer"><Paperclip /> {file ? file.name.slice(0, 24) : 'Attach'}<input type="file" className="sr-only" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label></Button>
-          <Button size="sm" className="ms-auto" disabled={busy || (!text.trim() && !file)} onClick={send}>{busy && <Spinner />} Comment</Button>
+          <Button size="sm" className="ms-auto" disabled={busy || (!text.trim() && !file)} onClick={send}>{busy && <Spinner over />} Comment</Button>
         </div>
       </FieldGroup>
       {!d.comments.length ? <p className="text-sm text-muted-foreground">No comments yet.</p> : (
@@ -580,7 +578,7 @@ export function RecordComments({ id, d, onChanged }: { id: string; d: PipelineDe
 
 const MAIL_STATUS: Record<string, string> = { pending: 'Queued', sent: 'Delivered', failed: 'Failed', suppressed: 'Not sent (unsubscribed)' };
 export function RecordMails({ d }: { d: PipelineDetail }) {
-  if (!d.email) return <p className="text-sm text-muted-foreground">This application has no email address, so no mail reaches it.</p>;
+  if (!d.email) return <p className="text-sm text-muted-foreground">No email address on this application</p>;
   return !d.mails.length ? <p className="text-sm text-muted-foreground">No mail has gone to {d.email} yet.</p> : (
     <div className="rounded-lg border">
       <Table>
@@ -625,16 +623,16 @@ function MeetingDialog({ id, onClose, onSaved }: { id: string; onClose: () => vo
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Schedule a meeting" className="sm:max-w-md">
-      <form onSubmit={submit} className="pb-4 sm:pb-0"><FieldGroup>
+      <form onSubmit={submit}><FieldGroup>
         <Field><FieldLabel htmlFor="m-t">Title</FieldLabel><Input id="m-t" value={f.title} maxLength={200} onChange={e => setF({ ...f, title: e.target.value })} placeholder="Pitch review" /></Field>
         <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
           <Field><FieldLabel htmlFor="m-w">Date and time</FieldLabel><Input id="m-w" type="datetime-local" required value={f.when} onChange={e => setF({ ...f, when: e.target.value })} /></Field>
           <Field><FieldLabel htmlFor="m-d">Minutes</FieldLabel><Input id="m-d" type="number" min={5} max={480} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} /></Field>
         </div>
-        <Field><FieldLabel htmlFor="m-l">Meeting link <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="m-l" type="url" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} placeholder="https://" /></Field>
-        <Field><FieldLabel htmlFor="m-n">Notes <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="m-n" rows={3} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="m-l">Meeting link</FieldLabel><Input id="m-l" type="url" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} placeholder="https://" /></Field>
+        <Field><FieldLabel htmlFor="m-n">Notes</FieldLabel><Textarea id="m-n" rows={3} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field>
         <div className="flex items-center gap-2"><Checkbox id="m-s" checked={f.share} onCheckedChange={v => setF({ ...f, share: !!v })} /><Label htmlFor="m-s">Notify the applicant</Label></div>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !f.when}>{busy && <Spinner />} Schedule</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !f.when}>{busy && <Spinner over />} Schedule</Button></DialogActions>
       </FieldGroup></form>
     </ResponsiveDialog>
   );

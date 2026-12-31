@@ -5,7 +5,7 @@ export type Prefs = { mute?: string[]; quick?: string[]; theme?: 'light' | 'dark
 export type Me = { id: string; name: string; email: string; role: 'owner' | 'admin' | 'applicant'; time_zone?: string; prefs?: Prefs; totp_on?: boolean };
 export type Space = {
   id: string; key: string; program_id: string | null; role: string; name: string; kind: 'tracker' | 'directory' | 'crm' | 'program';
-  section: string; icon: string; color: string; description: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number;
+  section: string; icon: string; color: string; description: string; settings: any; level: 'view' | 'edit' | 'manage'; total?: number; finished?: number; created_at: number;
 };
 export type Stage = { id: string; name: string; color: string; kind: 'open' | 'active' | 'done' | 'closed'; public_label: string; position: number; count?: number; settings?: StageSettings };
 export type RoundMail = { on: boolean; subject: string; html: string; design?: unknown };
@@ -23,7 +23,7 @@ export type Item = {
 export type Program = { id: string; name: string; short: string; description: string; lead_id: string | null };
 export type User = { id: string; name: string; email: string; role: string };
 export type Refs = Record<string, { title: string; space_id?: string; type?: 'organization' | 'person' }>;
-export type Boot = { settings?: { event_categories: string[]; notice_categories: string[]; currency: string; timezone: string }; programs: Program[]; spaces: Space[]; users: User[]; templates: any[]; fieldTypes: string[] };
+export type Boot = { settings?: { event_categories: string[]; notice_categories: string[]; currency: string; timezone: string; working_days: number[] }; programs: Program[]; spaces: Space[]; users: User[]; templates: any[]; fieldTypes: string[] };
 
 type AppCtx = { me: Me; boot: Boot; reload: () => Promise<void>; mail: boolean; refreshMe: () => Promise<void> };
 export const AppContext = createContext<AppCtx>(null as any);

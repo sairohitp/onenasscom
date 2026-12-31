@@ -36,7 +36,7 @@ export function EntityLink({ id, type, children, className }: { id: string; type
       </HoverCardTrigger>
       <HoverCardContent className="w-80" align="start">
         {!d ? <div className="space-y-2"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-3 w-full" /><Skeleton className="h-3 w-1/2" /></div>
-          : d.error ? <p className="text-sm text-muted-foreground">Preview unavailable.</p>
+          : d.error ? <p className="text-sm text-muted-foreground">Preview unavailable</p>
           : type === 'organization' ? <OrgPreview d={d} /> : <PersonPreview d={d} />}
       </HoverCardContent>
     </HoverCard>
@@ -136,10 +136,7 @@ export function Editor({ f, v, refs, users, onSave, disabled, id = `f-${f.key}` 
     case 'select': return <ChoiceSelect id={id} value={v} choices={f.options?.choices || []} disabled={disabled} onChange={onSave} />;
     case 'multiselect': return <MultiChoice id={id} value={v || []} choices={f.options?.choices || []} disabled={disabled} onChange={onSave} />;
     case 'user': return (
-      <Select value={v ?? NONE} disabled={disabled} onValueChange={x => onSave(x === NONE ? null : x)}>
-        <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value={NONE}>Nobody</SelectItem>{users.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent>
-      </Select>
+      <UserPicker id={id} value={v ?? null} users={users} disabled={disabled} onChange={onSave} />
     );
     case 'link': return <LinkEditor id={id} f={f} value={v || []} refs={refs} disabled={disabled} onChange={onSave} />;
     default: return <Input {...common} onKeyDown={enter} />;
@@ -168,7 +165,7 @@ export function MultiChoice({ id, value, choices, onChange, disabled, placeholde
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>No matching choice.</ComboboxEmpty>
+        <ComboboxEmpty>No match</ComboboxEmpty>
         <ComboboxList>{(item: string) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>
       </ComboboxContent>
     </Combobox>
@@ -257,7 +254,7 @@ export function DirectoryPicker({ id, target, kind, value, refs, multiple, onCha
             <ComboboxInput id={id} showTrigger={false} placeholder={placeholder ?? (target === 'organizations' ? 'Type an organization name' : 'Type a name')} />
           </div>
           <ComboboxContent anchor={anchor}>
-            <ComboboxEmpty>{q.trim().length < 2 ? 'Type at least 2 letters.' : 'No match in the directory.'}</ComboboxEmpty>
+            <ComboboxEmpty>{q.trim().length < 2 ? 'Type a name' : 'No match'}</ComboboxEmpty>
             <ComboboxList>
               {(h: Hit) => (
                 <ComboboxItem key={h.id} value={h}>
@@ -285,15 +282,31 @@ function LinkEditor({ id, f, value, refs, onChange, disabled }: { id: string; f:
   return <RefList ids={value} refs={refs} max={20} />;
 }
 
+/** One person with an account, found by typing a name or email. */
+export function UserPicker({ id, value, onChange, disabled, users, placeholder = 'Nobody', label }: {
+  id?: string; value: string | null; onChange: (id: string | null) => void; disabled?: boolean; users: { id: string; name: string; email?: string }[]; placeholder?: string; label?: string;
+}) {
+  const by = (x: string) => users.find(u => u.id === x);
+  return (
+    <Combobox items={users.map(u => u.id)} value={value} onValueChange={(v: string | null) => onChange(v)} itemToStringLabel={(x: string) => by(x)?.name ?? ''} disabled={disabled} autoHighlight>
+      <ComboboxInput id={id} aria-label={label} placeholder={placeholder} showClear={!!value} />
+      <ComboboxContent>
+        <ComboboxEmpty>No match</ComboboxEmpty>
+        <ComboboxList>{(x: string) => <ComboboxItem key={x} value={x}><span className="truncate">{by(x)?.name}</span><span className="ms-auto truncate ps-4 text-xs text-muted-foreground">{by(x)?.email}</span></ComboboxItem>}</ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  );
+}
+
 /** One-line staff picker (SPOC): Nasscom people. */
-export function StaffPicker({ id, value, onChange, disabled, staff }: { id?: string; value: string | null; onChange: (id: string | null) => void; disabled?: boolean; staff: { id: string; full_name: string; team_name?: string }[] }) {
+export function StaffPicker({ id, value, onChange, disabled, staff, placeholder = 'Choose a SPOC' }: { id?: string; placeholder?: string; value: string | null; onChange: (id: string | null) => void; disabled?: boolean; staff: { id: string; full_name: string; team_name?: string }[] }) {
   const items = staff.map(s => s.id);
   const name = (x: string) => staff.find(s => s.id === x)?.full_name ?? '';
   return (
     <Combobox items={items} value={value} onValueChange={(v: string | null) => onChange(v)} itemToStringLabel={name} disabled={disabled} autoHighlight>
-      <ComboboxInput id={id} placeholder="Choose a SPOC" showClear />
+      <ComboboxInput id={id} placeholder={placeholder} aria-label={id ? undefined : placeholder} showClear={!!value} />
       <ComboboxContent>
-        <ComboboxEmpty>No one on the Nasscom team matches.</ComboboxEmpty>
+        <ComboboxEmpty>No match</ComboboxEmpty>
         <ComboboxList>{(x: string) => <ComboboxItem key={x} value={x}><span className="truncate">{name(x)}</span><span className="ms-auto text-xs text-muted-foreground">{staff.find(s => s.id === x)?.team_name}</span></ComboboxItem>}</ComboboxList>
       </ComboboxContent>
     </Combobox>

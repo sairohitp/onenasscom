@@ -53,11 +53,10 @@ export function SetupDomains() {
   return (
     <Page>
       <PageHeader title="Domains" />
-      <Alert><AlertTitle>Serving the site on a domain needs one step in Cloudflare</AlertTitle>
-        <AlertDescription>Verification here proves ownership. To serve onenasscom on the domain, it is added as a custom domain of the Worker in Cloudflare (or through Cloudflare for SaaS when the domain is on another provider), which issues its certificate.</AlertDescription></Alert>
-      <Card><CardHeader><CardTitle>Domains</CardTitle><CardDescription>Add a CNAME from the domain to {rows?.[0]?.target ?? location.host}, and the TXT record shown, at your DNS provider.</CardDescription></CardHeader>
+      <Alert><AlertTitle>A verified domain serves the site once it is added to the Worker in Cloudflare</AlertTitle></Alert>
+      <Card><CardHeader><CardTitle>Domains</CardTitle><CardDescription>CNAME to {rows?.[0]?.target ?? location.host}</CardDescription></CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {rows && !rows.length && <p className="text-muted-foreground">No extra domains. The site runs on {location.host}.</p>}
+          {rows && !rows.length && <p className="text-muted-foreground">No extra domains</p>}
           {rows?.map(d => (
             <div key={d.id} className="flex flex-col gap-2 rounded-md border p-3">
               <div className="flex flex-wrap items-center gap-2"><span className="me-auto font-medium">{d.hostname}</span>
@@ -130,12 +129,12 @@ export function SetupPublicSite() {
         </CardContent>
         <CardFooter className="gap-2"><Button variant="outline" disabled={menu.items.length >= 8} onClick={() => setItems([...menu.items, { id: crypto.randomUUID(), title: '', kind: pages.length ? 'page' : 'link', url: '', page: '' }])}><Plus /> Add item</Button>
           <Button onClick={save}>Save menu and sections</Button></CardFooter></Card>
-      <Card><CardHeader><CardTitle>Content pages</CardTitle><CardDescription>Plain pages at {location.host}/p/address, such as About, Privacy or Contact.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Content pages</CardTitle></CardHeader>
         <CardContent>{pages.length ? <ul className="flex flex-col divide-y rounded-md border">{pages.map(p => (
           <li key={p.id} className="flex items-center gap-2 px-3 py-1.5"><span className="me-auto">{p.title} <span className="text-muted-foreground">/p/{p.slug}</span></span>
             <Button variant="ghost" size="sm" onClick={() => setEditing(p)}><Pencil /> Edit</Button>
             <Button variant="ghost" size="icon" className="size-8" aria-label={`Delete ${p.title}`} onClick={() => setRemoving(p)}><Trash2 /></Button></li>
-        ))}</ul> : <p className="text-muted-foreground">No content pages yet.</p>}</CardContent>
+        ))}</ul> : <p className="text-muted-foreground">No content pages yet</p>}</CardContent>
         <CardFooter><Button variant="outline" onClick={() => setEditing({})}><Plus /> Add page</Button></CardFooter></Card>
       {editing && <SitePageDialog page={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {removing && <TypedConfirm title={`Delete the page ${removing.title}?`} word={removing.title} action="Delete page" onClose={() => setRemoving(null)}
@@ -153,7 +152,7 @@ function SitePageDialog({ page, onClose, onSaved }: { page: Partial<SitePage>; o
       <FieldGroup>
         <Field><FieldLabel htmlFor="sp-t">Title</FieldLabel><Input id="sp-t" maxLength={30} value={v.title} onChange={x => setV({ ...v, title: x.target.value, slug: page.id || v.slug !== auto(v.title) ? v.slug : auto(x.target.value) })} /></Field>
         <Field><FieldLabel htmlFor="sp-s">Address</FieldLabel><Input id="sp-s" maxLength={60} value={v.slug} onChange={x => setV({ ...v, slug: x.target.value.toLowerCase() })} /><FieldDescription>{location.host}/p/{v.slug || 'address'}</FieldDescription></Field>
-        <Field><FieldLabel htmlFor="sp-b">Text</FieldLabel><Textarea id="sp-b" rows={12} maxLength={50000} value={v.body} onChange={x => setV({ ...v, body: x.target.value })} /><FieldDescription>Plain text. Line breaks are kept.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="sp-b">Text</FieldLabel><Textarea id="sp-b" rows={12} maxLength={50000} value={v.body} onChange={x => setV({ ...v, body: x.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -184,11 +183,11 @@ export function SetupDevelopers() {
   return (
     <Page>
       <PageHeader title="Developers" />
-      {secret && <Alert><AlertTitle>Copy the signing secret now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown once. The receiving system checks the x-onenasscom-signature header: sha256= followed by the HMAC-SHA256 of the request body with this secret.
+      {secret && <Alert><AlertTitle>Copy the signing secret now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown once. Header: x-onenasscom-signature, value: sha256= and the HMAC-SHA256 of the body.
         <div className="flex gap-2"><Input readOnly value={secret} className="font-mono text-xs" onFocus={x => x.currentTarget.select()} /><Button variant="outline" size="icon" aria-label="Copy secret" onClick={() => copy(secret)}><Copy /></Button></div></AlertDescription></Alert>}
-      <Card><CardHeader><CardTitle>Webhooks</CardTitle><CardDescription>onenasscom posts JSON to these addresses when a registration is created (topic registration.created). A webhook switches off after 20 failed deliveries in a row.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Webhooks</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-4">
-          {hooks && !hooks.webhooks.length && <p className="text-muted-foreground">No webhooks yet.</p>}
+          {hooks && !hooks.webhooks.length && <p className="text-muted-foreground">No webhooks yet</p>}
           {!!hooks?.webhooks.length && <Table><TableHeader><TableRow><TableHead>Address</TableHead><TableHead>Events</TableHead><TableHead>Last delivery</TableHead><TableHead>On</TableHead><TableHead /></TableRow></TableHeader>
             <TableBody>{hooks.webhooks.map(h => (
               <TableRow key={h.id}><TableCell className="max-w-72 truncate font-mono text-xs">{h.url}</TableCell><TableCell>{h.event ?? 'Every event'}</TableCell>
@@ -229,7 +228,7 @@ function AppDialog({ app, onClose, onSaved }: { app: Partial<App>; onClose: () =
       <FieldGroup>
         <Field><FieldLabel htmlFor="ap-n">Name</FieldLabel><Input id="ap-n" maxLength={80} value={v.name} onChange={x => setV({ ...v, name: x.target.value })} /></Field>
         <Field><FieldLabel htmlFor="ap-c">Callback address</FieldLabel><Input id="ap-c" type="url" maxLength={500} placeholder="https://" value={v.callback_url} onChange={x => setV({ ...v, callback_url: x.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="ap-l">Logo link (optional)</FieldLabel><Input id="ap-l" type="url" maxLength={500} placeholder="https://" value={v.logo_url} onChange={x => setV({ ...v, logo_url: x.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="ap-l">Logo link</FieldLabel><Input id="ap-l" type="url" maxLength={500} placeholder="https://" value={v.logo_url} onChange={x => setV({ ...v, logo_url: x.target.value })} /></Field>
         <Field><FieldLabel htmlFor="ap-d">What it does</FieldLabel><Textarea id="ap-d" rows={3} maxLength={500} value={v.description} onChange={x => setV({ ...v, description: x.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
@@ -252,17 +251,17 @@ export function SetupPrivacy() {
   return (
     <Page>
       <PageHeader title="Privacy" />
-      <Card><CardHeader><CardTitle>Deletion requests</CardTitle><CardDescription>Carrying out a request signs the person out, removes their personal details and switches the account off. Paid orders keep the buyer's name and email for tax records.</CardDescription></CardHeader>
-        <CardContent>{rows && !rows.length ? <p className="text-muted-foreground">No requests.</p> : rows && <Table><TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Reason</TableHead><TableHead>Asked</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
+      <Card><CardHeader><CardTitle>Deletion requests</CardTitle></CardHeader>
+        <CardContent>{rows && !rows.length ? <p className="text-muted-foreground">No requests</p> : rows && <Table><TableHeader><TableRow><TableHead>Person</TableHead><TableHead>Reason</TableHead><TableHead>Asked</TableHead><TableHead>Status</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{rows.map(r => (
             <TableRow key={r.id}><TableCell>{r.name}<span className="block text-xs text-muted-foreground">{r.email}</span></TableCell><TableCell className="max-w-64 whitespace-pre-line">{r.reason || 'None given'}</TableCell>
               <TableCell>{when(r.requested_at)}</TableCell><TableCell>{r.status === 'requested' ? 'Waiting' : `${r.status[0]!.toUpperCase()}${r.status.slice(1)}${r.decider ? ` by ${r.decider}` : ''}`}{r.note && <span className="block text-xs text-muted-foreground">{r.note}</span>}</TableCell>
               <TableCell className="text-right whitespace-nowrap">{r.status === 'requested' && <><Button variant="ghost" size="sm" onClick={() => setActing({ r, action: 'decline' })}>Decline</Button>
                 <Button variant="destructive" size="sm" onClick={() => setActing({ r, action: 'approve' })}>Delete account</Button></>}</TableCell></TableRow>
           ))}</TableBody></Table>}</CardContent></Card>
-      {ret && <Card><CardHeader><CardTitle>Retention</CardTitle><CardDescription>Records older than these are removed once a day at 03:00 IST. People see these periods on My data.</CardDescription></CardHeader>
+      {ret && <Card><CardHeader><CardTitle>Retention</CardTitle></CardHeader>
         <CardContent><FieldGroup className="grid gap-4 sm:grid-cols-2">{([['sign_ins', 'Sign-in history', 30], ['notifications', 'Notifications', 30], ['event_chat', 'Event chat messages', 30], ['audit', 'Security audit log', 365]] as [keyof Retention, string, number][]).map(([k, l, min]) => (
-          <Field key={k}><FieldLabel htmlFor={`rt-${k}`}>{l} (days)</FieldLabel><Input id={`rt-${k}`} type="number" min={min} max={3650} value={ret[k]} onChange={x => setRet({ ...ret, [k]: Number(x.target.value) })} /><FieldDescription>{min} to 3650 days.</FieldDescription></Field>
+          <Field key={k}><FieldLabel htmlFor={`rt-${k}`}>{l} (days)</FieldLabel><Input id={`rt-${k}`} type="number" min={min} max={3650} value={ret[k]} onChange={x => setRet({ ...ret, [k]: Number(x.target.value) })} /><FieldDescription>{min} to 3650 days</FieldDescription></Field>
         ))}</FieldGroup></CardContent>
         <CardFooter><Button onClick={saveRet}>Save retention</Button></CardFooter></Card>}
       {acting && <DecideDialog {...acting} onClose={() => setActing(null)} onDone={() => { setActing(null); load(); }} />}
@@ -276,11 +275,11 @@ function DecideDialog({ r, action, onClose, onDone }: { r: Req; action: 'approve
   const go = () => post(`/api/settings/deletion-requests/${r.id}`, { action, note }).then(() => { ok(action === 'approve' ? 'Account deleted' : 'Request declined'); onDone(); }).catch(fail);
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={action === 'approve' ? `Delete ${r.name}'s account?` : `Decline ${r.name}'s request?`}
-      description={action === 'approve' ? <>This cannot be undone. Type <span className="font-medium text-foreground">{r.email}</span> to confirm.</> : 'They see your reason on My data.'}
+      description={action === 'approve' ? <>Signs them out, removes their personal details and switches the account off. Paid orders keep the buyer's name and email. This cannot be undone: type <span className="font-medium text-foreground">{r.email}</span> to confirm.</> : undefined}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button variant={action === 'approve' ? 'destructive' : 'default'} disabled={action === 'approve' ? typed !== r.email : !note.trim()} onClick={go}>{action === 'approve' ? 'Delete account' : 'Decline'}</Button></>}>
       <FieldGroup>
         {action === 'approve' && <Input aria-label="Confirmation" value={typed} onChange={x => setTyped(x.target.value)} />}
-        <Field><FieldLabel htmlFor="dd-n">{action === 'approve' ? 'Note (optional)' : 'Reason'}</FieldLabel><Textarea id="dd-n" rows={2} maxLength={1000} value={note} onChange={x => setNote(x.target.value)} /></Field>
+        <Field><FieldLabel htmlFor="dd-n">{action === 'approve' ? 'Note' : 'Reason'}</FieldLabel><Textarea id="dd-n" rows={2} maxLength={1000} value={note} onChange={x => setNote(x.target.value)} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );

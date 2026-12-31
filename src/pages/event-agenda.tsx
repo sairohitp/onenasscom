@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, Mail, Mic, Plus, Printer, Star } from 'lucide-react';
+import { AlertTriangle, Mail, Plus, Printer, Star } from 'lucide-react';
 import { api, del, patch, post, upload } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { ago, dateTime, num, plural } from '@/lib/format';
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
@@ -38,7 +38,7 @@ const SIZE_LABEL: Record<Level['size'], string> = { s: 'Small logo', m: 'Medium 
 type Agenda = { sessions: Session[]; venues: Venue[]; people: Person[]; conflicts: { a: string; b: string; a_title: string; b_title: string; kind: string }[] };
 export type AgendaEvent = { id: string; title: string; starts_at: string | null; timezone: string; schedule_public?: number; allow_overlap?: number; schedule_frozen?: number;
   cfp_open?: number; cfp_deadline?: string | null; cfp_guidelines?: string; feedback_open?: number; badge_layout?: string;
-  waitlist_message?: string; schedule_view?: string; self_checkin?: number; sponsor_levels?: string; place_labels?: string };
+  waitlist_message?: string; schedule_view?: string; self_checkin?: number; sponsor_levels?: string; place_labels?: string; mail?: boolean };
 const KIND: Record<string, string> = { speaker: 'Speaker', moderator: 'Moderator', sponsor: 'Sponsor', exhibitor: 'Exhibitor', partner: 'Partner', artist: 'Artist' };
 const hm = (s: string) => s.slice(11, 16);
 const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -100,8 +100,8 @@ export function EventAgenda({ e, admin, onChanged }: { e: AgendaEvent; admin: bo
           {!e.schedule_frozen && <Button size="sm" onClick={() => setEdit(blank())}><Plus /> Add session</Button>}
         </div>}
       </div>
-      {!a.sessions.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CalendarClock /></EmptyMedia><EmptyTitle>No sessions yet</EmptyTitle>
-        <EmptyDescription>Add rooms, then sessions with their speakers. Attendees can reserve places and add them to their calendar.</EmptyDescription></EmptyHeader></Empty>
+      {!a.sessions.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No sessions yet</EmptyTitle>
+        </EmptyHeader></Empty>
         : days.map(d => {
           const list = a.sessions.filter(s => s.starts_at.startsWith(d));
           const groups: [string, Session[]][] = byRoom ? [...new Set(list.map(s => s.venue_id ?? ''))].map(v => [room.get(v) ?? 'No room', list.filter(s => (s.venue_id ?? '') === v)]) : [['', list]];
@@ -166,7 +166,7 @@ function SessionDialog({ e, s, a, onClose, onDone }: { e: AgendaEvent; s: Partia
           }} /></Field>
           <Field><FieldLabel htmlFor="ss-e">Ends</FieldLabel><Input id="ss-e" type="datetime-local" min={v.starts_at} value={v.ends_at ?? ''} onChange={x => setV({ ...v, ends_at: x.target.value })} /></Field>
         </div>
-        <p className="-mt-2 text-xs text-muted-foreground">Times are in {e.timezone.replace(/_/g, ' ')}, the event's time zone.</p>
+        <p className="-mt-2 text-xs text-muted-foreground">{e.timezone.replace(/_/g, ' ')} time</p>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="ss-r">Room</FieldLabel>
             <Select value={v.venue_id || 'none'} onValueChange={r => setV({ ...v, venue_id: r === 'none' ? null : r })}><SelectTrigger id="ss-r" className="w-full"><SelectValue /></SelectTrigger>
@@ -181,10 +181,10 @@ function SessionDialog({ e, s, a, onClose, onDone }: { e: AgendaEvent; s: Partia
         </div>
         <Field><FieldLabel htmlFor="ss-d">Description</FieldLabel><Textarea id="ss-d" rows={3} maxLength={8000} value={v.description ?? ''} onChange={x => setV({ ...v, description: x.target.value })} /></Field>
         <Field orientation="horizontal"><Switch id="ss-rsvp" checked={!!v.rsvp} onCheckedChange={c => setV({ ...v, rsvp: c ? 1 : 0 })} />
-          <FieldContent><FieldLabel htmlFor="ss-rsvp">Attendees reserve a place</FieldLabel><FieldDescription>When full, people join a waitlist and move up as places free.</FieldDescription></FieldContent></Field>
+          <FieldContent><FieldLabel htmlFor="ss-rsvp">Attendees reserve a place</FieldLabel></FieldContent></Field>
         {!!v.rsvp && <Field><FieldLabel htmlFor="ss-c">Places</FieldLabel><Input id="ss-c" type="number" min={1} placeholder="The room's seats, or no limit" value={v.capacity ?? ''} onChange={x => setV({ ...v, capacity: x.target.value ? Number(x.target.value) : null })} /></Field>}
         <FieldSet><FieldLegend variant="label">Speakers</FieldLegend>
-          {!speakers.length ? <FieldDescription>Add speakers under People first.</FieldDescription> : <div className="grid gap-2 sm:grid-cols-2">{speakers.map(p => (
+          {!speakers.length ? <FieldDescription>No speakers yet</FieldDescription> : <div className="grid gap-2 sm:grid-cols-2">{speakers.map(p => (
             <Field key={p.id} orientation="horizontal"><Checkbox id={`sp-${p.id}`} checked={!!v.people?.includes(p.id)} onCheckedChange={c => pick(p.id, !!c)} /><FieldLabel htmlFor={`sp-${p.id}`} className="font-normal">{p.name}</FieldLabel></Field>
           ))}</div>}
         </FieldSet>
@@ -200,7 +200,7 @@ function RoomsDialog({ e, venues, onClose, onChanged }: { e: AgendaEvent; venues
   const save = (r: Venue, p: Partial<Venue>) => patch(`/api/venues/${r.id}`, p).then(onChanged).catch(fail);
   const remove = (r: Venue) => del(`/api/venues/${r.id}`).then(onChanged).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="Rooms" description="Rooms hold sessions. A room's seats are the default limit for sessions that take reservations." className="sm:max-w-xl">
+    <ResponsiveDialog open onOpenChange={onClose} title="Rooms" className="sm:max-w-xl">
       <div className="flex flex-col gap-3">
         {venues.map(r => (
           <div key={r.id} className="grid grid-cols-[1fr_6rem_auto] items-end gap-2">
@@ -215,7 +215,7 @@ function RoomsDialog({ e, venues, onClose, onChanged }: { e: AgendaEvent; venues
             <Input aria-label="Seats" type="number" min={1} placeholder="Seats" value={v.capacity} onChange={x => setV({ ...v, capacity: x.target.value })} />
             <Button onClick={add} disabled={!v.name.trim()}>Add</Button>
           </div>
-          <Input aria-label="Address or floor" placeholder="Address or floor (optional)" value={v.address} onChange={x => setV({ ...v, address: x.target.value })} />
+          <Input aria-label="Address or floor" placeholder="Address or floor" value={v.address} onChange={x => setV({ ...v, address: x.target.value })} />
         </FieldSet>
       </div>
     </ResponsiveDialog>
@@ -228,7 +228,7 @@ function PublicScheduleSettings({ e, onClose, onDone }: { e: AgendaEvent; onClos
   const saved = (() => { try { return JSON.parse(e.place_labels || '{}'); } catch { return {}; } })();
   const [v, setV] = useState({ schedule_view: e.schedule_view || 'simple', waitlist_message: e.waitlist_message ?? '', place_labels: { limited: saved.limited ?? 'Limited', filling: saved.filling ?? 'Filling', full: saved.full ?? 'Full' } });
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="Public schedule" description="Visitors can switch layouts; this is the one the schedule opens in."
+    <ResponsiveDialog open onOpenChange={onClose} title="Public schedule"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => setting(e.id, v, () => { ok('Saved'); onDone(); })}>Save</Button></>}>
       <FieldGroup>
         <FieldSet><FieldLegend variant="label">Opens in</FieldLegend>
@@ -238,9 +238,8 @@ function PublicScheduleSettings({ e, onClose, onDone }: { e: AgendaEvent; onClos
           ))}</div></FieldSet>
         <Field><FieldLabel htmlFor="ps-w">Waitlist message</FieldLabel>
           <Textarea id="ps-w" rows={3} maxLength={500} placeholder="The session is full. You are on the waitlist and will be told if a place opens." value={v.waitlist_message} onChange={x => setV({ ...v, waitlist_message: x.target.value })} />
-          <FieldDescription>Shown to an attendee who is placed on a full session's waitlist. {v.waitlist_message.length} of 500.</FieldDescription></Field>
+          <FieldDescription>{v.waitlist_message.length} of 500</FieldDescription></Field>
         <FieldSet><FieldLegend variant="label">Place labels</FieldLegend>
-          <FieldDescription>Shown on sessions that take reservations: while places remain, once three quarters are taken, and when none are left.</FieldDescription>
           <div className="grid gap-2 sm:grid-cols-3">{(['limited', 'filling', 'full'] as const).map(k => (
             <Input key={k} aria-label={`${k} label`} maxLength={30} placeholder={k === 'limited' ? 'Limited' : k === 'filling' ? 'Filling' : 'Full'} value={v.place_labels[k]} onChange={x => setV({ ...v, place_labels: { ...v.place_labels, [k]: x.target.value } })} />
           ))}</div></FieldSet>
@@ -264,10 +263,10 @@ function CheckinCodes({ e, onClose, onChanged }: { e: AgendaEvent; onClose: () =
   };
   return (
     <ResponsiveDialog open onOpenChange={onClose} title="Self check-in codes" className="sm:max-w-2xl"
-      description="Print one code for each room's door. An attendee with a ticket scans it on their phone while a session is running there, or in the 15 minutes before it starts."
+      description="Open from 15 minutes before each session"
       footer={<><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={print} disabled={!d?.codes.length}><Printer /> Print</Button></>}>
       {!d ? <Loading /> : <div className="flex flex-col gap-3">
-        {!d.enabled && <Alert><AlertTitle>Self check-in is off</AlertTitle><AlertDescription>The codes work once it is turned on.
+        {!d.enabled && <Alert><AlertTitle>Self check-in is off</AlertTitle><AlertDescription>
           <Button variant="link" className="h-auto p-0" onClick={() => setting(e.id, { self_checkin: true }, () => { ok('Self check-in is on'); setD({ ...d, enabled: true }); onChanged(); })}>Turn it on</Button></AlertDescription></Alert>}
         <div id="checkin-sheet" className="grid gap-3 sm:grid-cols-3">{d.codes.map(c => (
           <div key={c.venue_id} data-code data-name={c.name} className="flex flex-col items-center gap-1.5 rounded-lg border p-3 text-center">
@@ -292,11 +291,11 @@ function SessionDoor({ s, onClose }: { s: Session; onClose: () => void }) {
     catch (err) { setLast({ text: (err as Error).message, bad: true }); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title={s.title} description={`${hm(s.starts_at)} to ${hm(s.ends_at)}. Scan or type a ticket code to check someone in to this session.`} className="sm:max-w-xl">
+    <ResponsiveDialog open onOpenChange={onClose} title={s.title} description={`${hm(s.starts_at)} to ${hm(s.ends_at)}`} className="sm:max-w-xl">
       <div className="flex flex-col gap-3">
         <form onSubmit={go} className="flex gap-2"><Input autoFocus aria-label="Ticket code" className="font-mono uppercase" maxLength={12} value={code} onChange={x => setCode(x.target.value.toUpperCase())} /><Button type="submit">Check in</Button></form>
         {last && <Alert variant={last.bad ? 'destructive' : 'default'} role="status"><AlertTitle>{last.text}</AlertTitle></Alert>}
-        {!rows ? <Loading /> : !rows.length ? <p className="text-sm text-muted-foreground">Nobody has checked in yet. Record attendance in two ways: scan or type each ticket code above, or turn on self check-in under Settings and print the room's code for attendees to scan.</p> : (
+        {!rows ? <Loading /> : !rows.length ? <p className="text-sm text-muted-foreground">Nobody has checked in yet</p> : (
           <div className="max-h-80 overflow-auto rounded-lg border"><Table>
             <TableHeader><TableRow><TableHead className="ps-3">Name</TableHead><TableHead>Status</TableHead><TableHead className="pe-3 text-end">Since</TableHead></TableRow></TableHeader>
             <TableBody>{rows.map(r => <TableRow key={r.email + r.at}><TableCell className="ps-3">{r.name}<span className="block text-xs text-muted-foreground">{r.email}</span></TableCell>
@@ -334,8 +333,8 @@ export function EventPeople({ e, admin, onChanged }: { e: AgendaEvent; admin: bo
     <div className="flex flex-col gap-4">
       {admin && <div className="flex flex-wrap gap-2">{Object.entries(KIND).map(([k, l]) => <Button key={k} variant="outline" size="sm" onClick={() => setEdit({ kind: k, public: 1 })}><Plus /> {l}</Button>)}
         <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setLevelsOpen(true)}>Sponsor levels</Button></div>}
-      {!a.people.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Mic /></EmptyMedia><EmptyTitle>No speakers or sponsors yet</EmptyTitle>
-        <EmptyDescription>People added here appear on sessions, the public page and badges.</EmptyDescription></EmptyHeader></Empty> : <>
+      {!a.people.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No speakers or sponsors yet</EmptyTitle>
+        </EmptyHeader></Empty> : <>
         {a.people.some(p => p.featured) && <section className="flex flex-col gap-2"><h3 className="text-sm font-semibold">Featured</h3><ItemGroup className="gap-1.5">{a.people.filter(p => p.featured).map(item)}</ItemGroup></section>}
         {kinds.filter(k => k !== 'sponsor').map(k => {
           const list = a.people.filter(p => p.kind === k && !p.featured);
@@ -364,7 +363,7 @@ function SponsorLevels({ e, levels, onClose, onDone }: { e: AgendaEvent; levels:
   const [v, setV] = useState(levels);
   const set = (i: number, p: Partial<Level>) => setV(v.map((l, j) => j === i ? { ...l, ...p } : l));
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="Sponsor levels" description="Rename the eight levels and choose how large each level's logos appear on the public page." className="sm:max-w-lg"
+    <ResponsiveDialog open onOpenChange={onClose} title="Sponsor levels" className="sm:max-w-lg"
       footer={<><Button variant="ghost" className="me-auto" onClick={() => setV(STANDARD_LEVELS)}>Standard names</Button><Button variant="outline" onClick={onClose}>Cancel</Button>
         <Button disabled={v.some(l => !l.name.trim())} onClick={() => setting(e.id, { sponsor_levels: v }, () => { ok('Levels saved'); onDone(); })}>Save</Button></>}>
       <div className="flex flex-col gap-2">{v.map((l, i) => (
@@ -403,9 +402,9 @@ function PersonDialog({ e, p, levels, onClose, onDone }: { e: AgendaEvent; p: Pa
             const file = x.target.files?.[0]; x.target.value = '';
             if (!file) return;
             try { const r = await upload(file, 'event', e.id); setV({ ...v, photo_file: r.id }); ok('Uploaded. Save to keep it.'); } catch (err) { fail(err); }
-          }} />{v.photo_file && <FieldDescription>An image is set.</FieldDescription>}</Field>
+          }} />{v.photo_file && <FieldDescription>Image added</FieldDescription>}</Field>
         {['speaker', 'moderator', 'artist'].includes(v.kind ?? '') && <Field orientation="horizontal"><Switch id="pp-ft" checked={!!v.featured} onCheckedChange={c => setV({ ...v, featured: c ? 1 : 0 })} />
-          <FieldContent><FieldLabel htmlFor="pp-ft">Featured</FieldLabel><FieldDescription>Shown in a group of its own at the top of the speakers.</FieldDescription></FieldContent></Field>}
+          <FieldContent><FieldLabel htmlFor="pp-ft">Featured</FieldLabel></FieldContent></Field>}
         <Field orientation="horizontal"><Switch id="pp-pub" checked={v.public !== 0} onCheckedChange={c => setV({ ...v, public: c ? 1 : 0 })} /><FieldLabel htmlFor="pp-pub">Show on the public page</FieldLabel></Field>
       </FieldGroup>
       {confirmDialog}
@@ -432,8 +431,8 @@ export function EventProposals({ e, admin, onChanged }: { e: AgendaEvent; admin:
         <Badge variant={e.cfp_open ? 'secondary' : 'outline'} className="font-normal">{e.cfp_open ? `Call open${e.cfp_deadline ? ` until ${e.cfp_deadline}` : ''}` : 'Call closed'}</Badge>
         {admin && <Button variant="outline" size="sm" className="ms-auto" onClick={() => setCfg(true)}>Call settings</Button>}
       </div>
-      {!list.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Mic /></EmptyMedia><EmptyTitle>No proposals yet</EmptyTitle>
-        <EmptyDescription>Open the call and share the event page; signed-in visitors can submit talks there.</EmptyDescription></EmptyHeader></Empty> : (
+      {!list.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No proposals yet</EmptyTitle>
+        </EmptyHeader></Empty> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted/50"><TableRow><TableHead className="ps-4">Proposal</TableHead><TableHead className="hidden md:table-cell">Speaker</TableHead><TableHead>Status</TableHead><TableHead className="text-end">Score</TableHead><TableHead className="w-10 pe-4"><span className="sr-only">Open</span></TableHead></TableRow></TableHeader>
           <TableBody>{list.map(p => (
@@ -475,7 +474,7 @@ function ProposalDialog({ p, admin, onClose, onDone }: { p: Proposal; admin: boo
         <Field><FieldLabel>Your score</FieldLabel><Stars value={score} onChange={setScore} label="Your score" />
           <Textarea aria-label="Your note" rows={2} maxLength={1000} placeholder="Note for the other reviewers" value={note} onChange={x => setNote(x.target.value)} />
           <Button variant="outline" size="sm" className="self-start" disabled={!score} onClick={rate}>Save score</Button></Field>
-        {admin && p.status !== 'accepted' && <Field><FieldLabel htmlFor="pd-m">Message to the speaker (optional)</FieldLabel><Textarea id="pd-m" rows={2} maxLength={2000} value={message} onChange={x => setMessage(x.target.value)} /></Field>}
+        {admin && p.status !== 'accepted' && <Field><FieldLabel htmlFor="pd-m">Message to the speaker</FieldLabel><Textarea id="pd-m" rows={2} maxLength={2000} value={message} onChange={x => setMessage(x.target.value)} /></Field>}
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -508,8 +507,8 @@ export function EventFeedback({ e, admin, onChanged }: { e: AgendaEvent; admin: 
   return (
     <div className="flex flex-col gap-3">
       {admin && <Field orientation="horizontal"><Switch id="fb-o" checked={!!e.feedback_open} onCheckedChange={c => setting(e.id, { feedback_open: c }, onChanged)} />
-        <FieldContent><FieldLabel htmlFor="fb-o">Attendees can rate sessions</FieldLabel><FieldDescription>From the start of each session, on the public page.</FieldDescription></FieldContent></Field>}
-      {!by.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Star /></EmptyMedia><EmptyTitle>No ratings yet</EmptyTitle><EmptyDescription>Ratings and comments appear here as sessions take place.</EmptyDescription></EmptyHeader></Empty>
+        <FieldContent><FieldLabel htmlFor="fb-o">Attendees can rate sessions</FieldLabel></FieldContent></Field>}
+      {!by.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No ratings yet</EmptyTitle></EmptyHeader></Empty>
         : by.map(s => (
           <Card key={s.title} className="gap-2 py-4"><CardHeader className="px-4"><CardTitle className="text-base">{s.title}</CardTitle><CardDescription>{(s.sum / s.n).toFixed(1)} of 5 from {plural(s.n, 'rating')}</CardDescription></CardHeader>
             {s.comments.length > 0 && <CardContent className="px-4"><ul className="flex flex-col gap-1 text-sm">{s.comments.slice(0, 20).map((c, i) => <li key={i} className="border-s-2 ps-3">{c}</li>)}</ul></CardContent>}</Card>
@@ -535,7 +534,7 @@ export function EventMessages({ e, admin, tickets }: { e: AgendaEvent; admin: bo
   return (
     <div className="flex flex-col gap-3">
       {admin && <Button className="self-start" onClick={() => setCompose(true)}><Mail /> New message</Button>}
-      {!list.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Mail /></EmptyMedia><EmptyTitle>No messages</EmptyTitle><EmptyDescription>Write to attendees, a ticket type, a session or the speakers, now or at a set time.</EmptyDescription></EmptyHeader></Empty> : (
+      {!list.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No messages</EmptyTitle></EmptyHeader></Empty> : (
         <ItemGroup className="gap-1.5">{list.map(m => (
           <Item key={m.id} variant="outline" size="sm">
             <ItemContent><ItemTitle>{m.subject}<Badge variant="outline" className="font-normal">{m.status === 'scheduled' ? `Scheduled ${dateTime(new Date(m.send_at).toISOString())}` : m.status === 'sent' ? `Sent to ${m.sent} of ${m.recipients}` : m.status === 'sending' ? 'Sending' : 'Cancelled'}</Badge></ItemTitle>
@@ -554,7 +553,7 @@ function Compose({ e, tickets, sessions, onClose, onDone }: { e: AgendaEvent; ti
   const go = () => post(`/api/events/${e.id}/messages`, { ...v, send_at: v.later && v.send_at ? new Date(v.send_at).toISOString() : undefined })
     .then(r => { ok(v.later ? `Scheduled for ${plural(r.recipients, 'person', 'people')}` : `Sent to ${plural(r.recipients, 'person', 'people')}`); onDone(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={onClose} title="New message" description="Sent by email, and as a notification to people who have an account." className="sm:max-w-xl"
+    <ResponsiveDialog open onOpenChange={onClose} title="New message" description={e.mail ? undefined : 'Email is off: people with an account get a notification'} className="sm:max-w-xl"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={go} disabled={!v.subject.trim() || !v.body.trim() || (v.later && !v.send_at)}>{v.later ? 'Schedule' : 'Send now'}</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="mc-a">To</FieldLabel>
@@ -565,7 +564,7 @@ function Compose({ e, tickets, sessions, onClose, onDone }: { e: AgendaEvent; ti
               {sessions.map(s => <SelectItem key={s.id} value={`session:${s.id}`}>Session: {s.title}</SelectItem>)}
             </SelectContent></Select></Field>
         <Field><FieldLabel htmlFor="mc-s">Subject</FieldLabel><Input id="mc-s" maxLength={200} value={v.subject} onChange={x => setV({ ...v, subject: x.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="mc-b">Message</FieldLabel><Textarea id="mc-b" rows={6} maxLength={8000} value={v.body} onChange={x => setV({ ...v, body: x.target.value })} /><FieldDescription>The event link is added at the end.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="mc-b">Message</FieldLabel><Textarea id="mc-b" rows={6} maxLength={8000} value={v.body} onChange={x => setV({ ...v, body: x.target.value })} /></Field>
         <Field orientation="horizontal"><Switch id="mc-l" checked={v.later} onCheckedChange={later => setV({ ...v, later })} /><FieldLabel htmlFor="mc-l">Send later</FieldLabel></Field>
         {v.later && <Field><FieldLabel htmlFor="mc-t">Send at (your time)</FieldLabel><Input id="mc-t" type="datetime-local" value={v.send_at} onChange={x => setV({ ...v, send_at: x.target.value })} /></Field>}
       </FieldGroup>

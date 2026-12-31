@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Building2, ExternalLink, Merge, MoreHorizontal, Plus, Trash2, UserRound } from 'lucide-react';
+import { Building2, ExternalLink, Merge, MoreHorizontal, Plus, Trash2 } from 'lucide-react';
 import { api, del, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, recordPath, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
@@ -10,11 +10,10 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { restoreRecord } from '@/components/app/recycle-bin';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item';
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
@@ -27,7 +26,7 @@ import { NotesPanel, ProfileActions, ProfileSheet, RelationshipCard, useIntel, V
 import { LandscapeTab, MetricsTab, PrintSummary, ProfileActivity, ProfileNavigator, ReportsTab, ScoreRing, ShareTab, useProfile } from '@/components/app/org-profile';
 import { Activity, Prop, useRecord, type HistoryRow } from '@/components/app/profile';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
-import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { Page, useCrumbs } from '@/components/app/shell';
 import { LoadError, NotFound, useConfirm } from '@/components/app/states';
 import { PersonForm } from './people';
 
@@ -167,7 +166,6 @@ export default function Organization({ id }: { id: string }) {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Startup profile</CardTitle>
-                <CardDescription>{d.startup ? 'Funding and product details. Rounds, valuations and statements are kept in their profile sections.' : 'Turn on if this organisation is a startup.'}</CardDescription>
                 <CardAction><Switch aria-label="Startup profile" checked={!!d.startup} onCheckedChange={v => save({ startup: v ? {} : false }, v ? 'Startup profile added' : 'Startup profile removed')} /></CardAction>
               </CardHeader>
               {d.startup && <CardContent>
@@ -191,7 +189,6 @@ export default function Organization({ id }: { id: string }) {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg">Corporate profile</CardTitle>
-                <CardDescription>{d.corporate ? 'Partnership with Nasscom and where the company sits.' : 'Turn on if this organisation is a corporate.'}</CardDescription>
                 <CardAction><Switch aria-label="Corporate profile" checked={!!d.corporate} onCheckedChange={v => save({ corporate: v ? {} : false }, v ? 'Corporate profile added' : 'Corporate profile removed')} /></CardAction>
               </CardHeader>
               {d.corporate && <CardContent>
@@ -221,7 +218,7 @@ export default function Organization({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="records" className="mt-4">
-          {!d.records.length ? <p className="text-sm text-muted-foreground">No records point at {o.name} yet.</p> : (
+          {!d.records.length ? <p className="text-sm text-muted-foreground">No linked records yet</p> : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
                 <TableHeader className="bg-muted"><TableRow><TableHead className="w-[40%]">Record</TableHead><TableHead>Where</TableHead><TableHead>With</TableHead><TableHead>Stage</TableHead><TableHead>Date</TableHead></TableRow></TableHeader>
@@ -270,27 +267,6 @@ export default function Organization({ id }: { id: string }) {
 const STATUS_LABEL: Record<string, string> = { acquired: 'Acquired', acqui_hired: 'Acqui-hired', deadpooled: 'Deadpooled', public: 'Public' };
 const TECH = ['AI / ML', 'Generative AI', 'IoT', 'Cybersecurity', 'Cloud / SaaS', 'Blockchain', 'AR / VR', 'Robotics', 'Drones', 'Semiconductors', 'Quantum', 'Biotech', 'Cleantech', 'Space tech', 'Data analytics', 'Computer vision'];
 
-function PeopleList({ people }: { people: Detail['people'] }) {
-  if (!people.length) return <p className="text-sm text-muted-foreground">No people yet.</p>;
-  return (
-    <ItemGroup>
-      {people.map((p, i) => (
-        <div key={p.id}>
-          {i > 0 && <ItemSeparator />}
-          <Item size="sm" className="px-0">
-            <ItemMedia><Avatar className="size-8"><AvatarFallback className="text-xs">{initials(p.full_name)}</AvatarFallback></Avatar></ItemMedia>
-            <ItemContent className="min-w-0">
-              <ItemTitle><EntityLink id={p.id} type="person">{p.full_name}</EntityLink>{!!p.is_signatory && <Badge variant="outline" className="font-normal">Signatory</Badge>}{!!p.is_speaker && <Badge variant="outline" className="font-normal">Speaker</Badge>}</ItemTitle>
-              <ItemDescription className="line-clamp-1">{[p.designation, p.email, p.phone].filter(Boolean).join(' · ')}</ItemDescription>
-            </ItemContent>
-            {p.team_name && <ItemActions className="hidden text-xs text-muted-foreground sm:flex">{p.team_name}</ItemActions>}
-          </Item>
-        </div>
-      ))}
-    </ItemGroup>
-  );
-}
-
 /** Unary relationship: an organisation can belong to a group (Hindustan Unilever is the Indian entity of Unilever). */
 function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, done?: string) => Promise<boolean> }) {
   const o = d.organization;
@@ -309,7 +285,6 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
                 <SelectTrigger id="g-rel" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value={NONE}>Entity</SelectItem>{Object.entries(RELATION).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
               </Select>
-              <FieldDescription>Entities stay separate records with their own people and engagements.</FieldDescription>
             </Field>}
           </FieldGroup>
         </CardContent>
@@ -317,7 +292,7 @@ function GroupTab({ d, save }: { d: Detail; save: (b: Record<string, unknown>, d
       <Card>
         <CardHeader><CardTitle className="text-lg">Entities in this group</CardTitle></CardHeader>
         <CardContent>
-          {!d.entities.length ? <p className="text-sm text-muted-foreground">None. Open an entity's profile and link it to {o.name}.</p> : (
+          {!d.entities.length ? <p className="text-sm text-muted-foreground">None</p> : (
             <ItemGroup>{d.entities.map(e => <Item key={e.id} size="sm" className="px-0"><ItemMedia variant="icon"><Building2 /></ItemMedia><ItemContent><ItemTitle><EntityLink id={e.id} type="organization">{e.name}</EntityLink></ItemTitle><ItemDescription>{RELATION[e.relation] ?? 'Entity'}</ItemDescription></ItemContent></Item>)}</ItemGroup>
           )}
         </CardContent>
@@ -362,8 +337,8 @@ function PublicListing({ orgId, name }: { orgId: string; name: string }) {
     <Field orientation="horizontal" className="sm:col-span-2">
       <Switch id="p-public" checked={!!d.listed} onCheckedChange={v => v ? setAsking(true) : set(false)} />
       <div><FieldLabel htmlFor="p-public" className="font-normal">In the public startup directory</FieldLabel>
-        <FieldDescription>{d.listed ? `Listed ${d.listed_at ? date(new Date(d.listed_at).toISOString()) : ''} by ${d.by_founder ? 'the founder' : d.listed_by_name ?? 'staff'}.` : 'Not listed.'}{!d.on && ' The directory is not published yet; Setup, Site settings, Directories switches it on.'}</FieldDescription></div>
-      <ResponsiveDialog open={asking} onOpenChange={setAsking} title={`List ${name} publicly?`} description="The directory shows the name, sector, city, stage, website, description and nasscom programmes, with no contact details. List a startup only with its agreement."
+        <FieldDescription>{d.listed ? `Listed ${d.listed_at ? date(new Date(d.listed_at).toISOString()) : ''} by ${d.by_founder ? 'the founder' : d.listed_by_name ?? 'staff'}.` : 'Not listed.'}{!d.on && ' The public directory is off.'}</FieldDescription></div>
+      <ResponsiveDialog open={asking} onOpenChange={setAsking} title={`List ${name} publicly?`} description="Shows the name, sector, city, stage, website, description and programs. Needs the startup's agreement."
         footer={<><Button variant="outline" onClick={() => setAsking(false)}>Cancel</Button><Button disabled={!agreed} onClick={() => set(true)}>List publicly</Button></>}>
         <Field orientation="horizontal"><Switch id="p-agree" checked={agreed} onCheckedChange={setAgreed} /><FieldLabel htmlFor="p-agree" className="font-normal">{name} agreed to be listed in the public directory.</FieldLabel></Field>
       </ResponsiveDialog>

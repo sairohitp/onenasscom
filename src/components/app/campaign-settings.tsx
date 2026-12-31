@@ -71,7 +71,7 @@ export function CampaignSettings({ space, stages, forms, applyLink, onClose, onS
           ))}
         </div>
       </Tabs>
-      <div className="border-t pt-3 pb-4 sm:pb-0">{footer}</div>
+      <div className="border-t pt-3">{footer}</div>
     </ResponsiveDialog>
   );
 }
@@ -283,7 +283,7 @@ function Communications({ stage, manage, set }: { stage: Stage; manage: boolean;
   const label = (k: MailKind) => ({ promotion: 'Promotional email', rejection: 'Rejection email', withdraw: 'Withdraw email', edit_access: 'Edit application access email', onboarding: 'Onboarding email', submission: 'Submission email' })[k];
   return (
     <div className="flex flex-col gap-3">
-      {!mail && <p className="text-xs text-muted-foreground">Outgoing email is switched off: applicants get these as in-app notifications only.</p>}
+      {!mail && <p className="text-xs text-muted-foreground">Email is off: applicants get these as in-app notifications</p>}
       <ul className="divide-y rounded-lg border">
         {order.map(k => {
           const m = stage.settings?.mails?.[k];

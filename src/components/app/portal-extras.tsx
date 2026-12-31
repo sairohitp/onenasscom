@@ -20,7 +20,7 @@ export function PortalCredits() {
   return (
     <section className="flex flex-col gap-3">
       <h1 className="text-2xl font-semibold tracking-tight">My credits</h1>
-      <Card><CardHeader><CardTitle>Transcript</CardTitle><CardDescription>{Object.entries(d.totals).map(([l, n]) => `${num(n)} ${l}`).join(', ')} in total. Credits come from check-in at the event.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Transcript</CardTitle><CardDescription>{Object.entries(d.totals).map(([l, n]) => `${num(n)} ${l}`).join(', ')} in total</CardDescription></CardHeader>
         <CardContent><Table><TableHeader><TableRow><TableHead>Event</TableHead><TableHead>Date</TableHead><TableHead className="text-right">Credits</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{d.rows.map(r => (
             <TableRow key={r.registration_id}><TableCell>{r.event}</TableCell><TableCell>{r.starts_at ? date(r.starts_at.slice(0, 10)) : ''}</TableCell>

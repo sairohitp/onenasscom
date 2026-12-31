@@ -6,10 +6,10 @@ import { download, readSheet, toCsv } from '@/lib/csv';
 import { num, plural } from '@/lib/format';
 import { useDebounced } from '@/hooks/use-debounced';
 import { cn } from '@/lib/utils';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -169,7 +169,7 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
           ))}
         </ol>
       </div>
-      {meta && !meta.mail && <Alert><Mail /><AlertTitle>Sending is off</AlertTitle><AlertDescription>Announcements can be written and saved as drafts now. They can be sent once the mail sender is connected.</AlertDescription></Alert>}
+      {meta && !meta.mail && <Alert><Mail /><AlertTitle>Email is off: announcements are saved as drafts</AlertTitle></Alert>}
 
       {step === 0 && (
         <Card>
@@ -206,7 +206,7 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
                   <Field><FieldLabel>Role of receivers</FieldLabel>
                     <Select value={aud.role || ''} onValueChange={v => setAud({ kind: 'role', role: v })}><SelectTrigger className="w-full sm:w-80"><SelectValue placeholder="Choose a role" /></SelectTrigger>
                       <SelectContent>{roles?.roles.map(r => <SelectItem key={r.role} value={r.role}>{r.role} ({num(r.count)})</SelectItem>)}</SelectContent></Select>
-                    <FieldDescription>Roles are set on each person in Access.</FieldDescription></Field>
+                    </Field>
                 )}
                 {aud.kind === 'group' && (
                   <Field><FieldLabel>Group</FieldLabel>
@@ -261,13 +261,13 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
             <Card>
               <CardHeader><CardTitle>Sender and copies</CardTitle></CardHeader>
               <CardContent className="flex flex-col gap-4">
-                <Field><FieldLabel>From</FieldLabel><Input readOnly value={meta?.sender || 'Your mailbox'} /><FieldDescription>Set by the administrator who connects the mail sender.</FieldDescription></Field>
+                <Field><FieldLabel>From</FieldLabel><Input readOnly value={meta?.sender || 'Your mailbox'} /></Field>
                 <EmailList label="CC" value={cc} onChange={setCc} />
                 <EmailList label="BCC" value={bcc} onChange={setBcc} />
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle>Personalise with a data file</CardTitle><CardDescription>Columns become {'{{fields}}'} in the message, matched to each recipient by email.</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Personalise with a data file</CardTitle></CardHeader>
               <CardContent className="flex flex-col gap-3">
                 <Button variant="outline" size="sm" className="self-start" onClick={() => download('personalisation-template.csv', toCsv([['Email', 'Name'], ...kept.map(r => [r.email, r.name])]))}><Download /> Download template</Button>
                 <Input type="file" accept=".csv,.xlsx" aria-label="Data file" onChange={e => readMerge(e.target.files?.[0])} />
@@ -291,9 +291,9 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 md:grid-cols-[1fr_1fr]">
             <Field><FieldLabel>Template</FieldLabel>
-              <Select value={templateId || ''} onValueChange={pickTemplate}><SelectTrigger className="w-full"><SelectValue placeholder={templates.length ? 'Start from a template (optional)' : 'No templates yet'} /></SelectTrigger>
+              <Select value={templateId || ''} onValueChange={pickTemplate}><SelectTrigger className="w-full"><SelectValue placeholder={templates.length ? 'Start from a template' : 'No templates yet'} /></SelectTrigger>
                 <SelectContent>{templates.map(t => <SelectItem key={t.id} value={t.id}>{t.title} <span className="text-muted-foreground">{t.category}</span></SelectItem>)}</SelectContent></Select>
-              <FieldDescription>Picking one replaces the subject and message.</FieldDescription></Field>
+              </Field>
             <Field><FieldLabel>Attachment (up to 3 MB)</FieldLabel>
               {attachment ? (
                 <div className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm"><Paperclip className="size-4" /><span className="truncate">{attachment.name}</span>
@@ -303,7 +303,6 @@ export function Announce({ preset, draftId, onClose, onSent }: { preset?: Preset
           </div>
           <Field><FieldLabel htmlFor="ann-subject">Subject</FieldLabel><Input id="ann-subject" value={subject} maxLength={300} onChange={e => setSubject(e.target.value)} placeholder="What it is about" /></Field>
           <EmailDesigner value={design} onChange={setDesign} fields={fields} />
-          <p className="text-sm text-muted-foreground">An unsubscribe link is added to the footer when the message has no {'{{unsubscribe}}'} field.</p>
         </div>
       )}
 

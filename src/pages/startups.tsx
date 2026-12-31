@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Rocket, Search, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Item, type Space } from '@/lib/app';
 import { date, num, plural } from '@/lib/format';
@@ -7,9 +7,9 @@ import { linkClick, setQuery, useLocation } from '@/lib/router';
 import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -21,7 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { PickerTitle, PipelinePicker } from '@/components/app/picker';
 import { SpaceView } from '@/components/app/space-view';
@@ -53,8 +53,8 @@ export function PipelineList({ kind }: { kind: 'startups' | 'mentoring' }) {
         <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'startup pipeline')}`} aria-label="Search startup pipelines" />
       </InputGroup>
       {!list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Rocket /></EmptyMedia><EmptyTitle>No startup pipelines {all.length ? 'match' : 'yet'}</EmptyTitle>
-          <EmptyDescription>{all.length ? 'Clear the search.' : 'Open a program and choose New startup pipeline. Onboarding applications from a campaign fills it.'}</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No startup pipelines {all.length ? 'match' : 'yet'}</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <ItemGroup className="max-w-4xl gap-2">{list.map(s => {
           const program = boot.programs.find(p => p.id === s.program_id);
@@ -155,9 +155,9 @@ function PipelineTasks({ space, can }: { space: Space; can: boolean }) {
       <TaskList key={v} url={`/api/me/tasks?space=${space.id}`} canAdd={false} />
       {picking && (
         <ResponsiveDialog open onOpenChange={o => !o && setPicking(false)} title="Which startup is the task for?" className="sm:max-w-md">
-          <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+          <div className="flex flex-col gap-3">
             <StartupPicker space={space} value={item} onChange={setItem} />
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setPicking(false)}>Cancel</Button><Button disabled={!item} onClick={() => { setPicking(false); setAdding(true); }}>Continue</Button></div>
+            <DialogActions><Button variant="outline" onClick={() => setPicking(false)}>Cancel</Button><Button disabled={!item} onClick={() => { setPicking(false); setAdding(true); }}>Continue</Button></DialogActions>
           </div>
         </ResponsiveDialog>
       )}
@@ -175,11 +175,10 @@ function PipelineMilestones({ space, onOpen }: { space: Space; onOpen: (id: stri
   useEffect(() => { setRows(null); api<{ rows: MilestoneRow[] }>(`/api/spaces/${space.id}/milestones${status === 'all' ? '' : `?status=${status}`}`).then(r => setRows(r.rows)).catch(fail); }, [space.id, status]);
   return (
     <div className="flex max-w-5xl flex-col gap-3">
-      <p className="text-muted-foreground">Milestones are set on each startup's profile. Freeze or unfreeze a startup's scope from the Startups tab by selecting it.</p>
       <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Milestone status" className="self-start">
         <ToggleGroupItem value="all">All</ToggleGroupItem>{Object.entries(MS_LABEL).map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
       </ToggleGroup>
-      {!rows ? <Skeleton className="h-40 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No milestones found</EmptyTitle><EmptyDescription>Open a startup and add milestones on its Milestones tab.</EmptyDescription></EmptyHeader></Empty> : (
+      {!rows ? <Skeleton className="h-40 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No milestones found</EmptyTitle></EmptyHeader></Empty> : (
         <Table>
           <TableHeader><TableRow><TableHead>Startup</TableHead><TableHead>Milestone</TableHead><TableHead>Due</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
           <TableBody>{rows.map(m => (
@@ -203,7 +202,7 @@ function Evaluations({ space, onOpen }: { space: Space; onOpen: (id: string) => 
   return (
     <div className="flex max-w-5xl flex-col gap-3">
       <Tiles items={[['Scores given', rows.length], ['Startups scored', startups], ['Evaluators', new Set(rows.map(r => r.evaluator)).size], ['Average score', rows.length ? (rows.reduce((a, r) => a + r.total, 0) / rows.length).toFixed(1) : '0']]} />
-      <p className="text-muted-foreground">Scores are given on each startup's Evaluation tab when the pipeline has scoring criteria (Fields and stages).</p>
+      <p className="text-muted-foreground">No scores yet</p>
       {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No evaluations yet</EmptyTitle></EmptyHeader></Empty> : (
         <Table>
           <TableHeader><TableRow><TableHead>Startup</TableHead><TableHead>Evaluator</TableHead><TableHead className="text-end">Score</TableHead><TableHead>Comment</TableHead><TableHead>When</TableHead></TableRow></TableHeader>
@@ -275,7 +274,7 @@ function FundingDialog({ space, kind, onClose, onSaved }: { space: Space; kind: 
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={kind === 'recipient' ? 'Add funding recipient' : 'Add nomination'} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel>Startup{item ? `: ${item.title}` : ''}</FieldLabel><StartupPicker space={space} value={item} onChange={setItem} /></Field>
         {funds.length > 0 && <Field><FieldLabel htmlFor="fd-l">Fund</FieldLabel>
           <Select value={v.fund_id || 'other'} onValueChange={id => setV({ ...v, fund_id: id === 'other' ? '' : id, fund: funds.find(f => f.id === id)?.name ?? '' })}><SelectTrigger id="fd-l" className="w-full"><SelectValue /></SelectTrigger>
@@ -286,7 +285,7 @@ function FundingDialog({ space, kind, onClose, onSaved }: { space: Space; kind: 
           <Field><FieldLabel htmlFor="fd-d">Date</FieldLabel><Input id="fd-d" type="date" value={v.on_date} onChange={e => setV({ ...v, on_date: e.target.value })} /></Field>
         </div>
         <Field><FieldLabel htmlFor="fd-n">Notes</FieldLabel><Textarea id="fd-n" rows={2} value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !item || !v.fund.trim()}>{busy && <Spinner />} Save</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !item || !v.fund.trim()}>{busy && <Spinner over />} Save</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -313,7 +312,7 @@ function Connects({ space, can, onOpen }: { space: Space; can: boolean; onOpen: 
       <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Request status" className="self-start">
         <ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="pending">Pending</ToggleGroupItem><ToggleGroupItem value="approved">Approved</ToggleGroupItem><ToggleGroupItem value="rejected">Rejected</ToggleGroupItem>
       </ToggleGroup>
-      {!rows ? <Skeleton className="h-32 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No connect requests received</EmptyTitle><EmptyDescription>Founders ask for mentor, investor and market access introductions from their portal.</EmptyDescription></EmptyHeader></Empty> : (
+      {!rows ? <Skeleton className="h-32 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No connect requests received</EmptyTitle></EmptyHeader></Empty> : (
         <ul className="divide-y rounded-lg border">{rows.map(r => (
           <li key={r.id} className="flex flex-wrap items-start gap-3 px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -329,10 +328,10 @@ function Connects({ space, can, onOpen }: { space: Space; can: boolean; onOpen: 
         ))}</ul>
       )}
       {deciding && (
-        <ResponsiveDialog open onOpenChange={o => !o && setDeciding(null)} title={`${deciding.status === 'approved' ? 'Approve' : 'Reject'} request from ${deciding.r.startup}`} description="The founder is notified with your note." className="sm:max-w-md">
-          <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+        <ResponsiveDialog open onOpenChange={o => !o && setDeciding(null)} title={`${deciding.status === 'approved' ? 'Approve' : 'Reject'} request from ${deciding.r.startup}`} className="sm:max-w-md">
+          <div className="flex flex-col gap-3">
             <Field><FieldLabel htmlFor="cn-r">Note to the founder</FieldLabel><Textarea id="cn-r" rows={3} value={response} onChange={e => setResponse(e.target.value)} placeholder={deciding.status === 'approved' ? 'Who you will introduce them to, and when' : 'Why, and what they could do instead'} /></Field>
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => setDeciding(null)}>Cancel</Button><Button onClick={decide}>{deciding.status === 'approved' ? 'Approve' : 'Reject'}</Button></div>
+            <DialogActions><Button variant="outline" onClick={() => setDeciding(null)}>Cancel</Button><Button onClick={decide}>{deciding.status === 'approved' ? 'Approve' : 'Reject'}</Button></DialogActions>
           </div>
         </ResponsiveDialog>
       )}

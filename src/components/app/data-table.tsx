@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState, type VisibilityState,
 } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Download, ExternalLink, Eye, LayoutGrid, LayoutList, Rows3, RotateCw, Search, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Bookmark, Download, Ellipsis, ExternalLink, Eye, LayoutGrid, LayoutList, Rows3, RotateCw, Search, SlidersHorizontal, Trash2, TriangleAlert, X } from 'lucide-react';
 import { api, del, patch, post, upload } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { num } from '@/lib/format';
 import { linkClick, navigate, setQuery } from '@/lib/router';
+import { shareWidth } from '@/lib/column-widths';
 import { listView, presetsFor, savePresets, setListView, type ListView, type Preset } from '@/lib/list-prefs';
 import { cn } from '@/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -24,15 +25,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Kbd } from '@/components/ui/kbd';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 // ------------------------------------------------------------------------------------------- data source
@@ -99,9 +99,10 @@ type Props<T extends { id: string }> = {
   selectable?: boolean;
   bulk?: (ids: string[], clear: () => void) => ReactNode;
   rowMenu?: (row: T) => ReactNode;            // context menu items
+  rowActions?: (row: T) => RowActions;        // what can be done to one row: a menu at the end of the row, and the same on right-click
   exportName?: string;
   exportRow?: (row: T) => Record<string, unknown>;
-  empty?: { title: string; description: string; action?: ReactNode; icon?: ReactNode };
+  empty?: { title: string; action?: ReactNode };
   height?: string;                            // CSS height of the scroll frame
   saved?: boolean;                            // offer saved searches (the page keeps its whole state in the address)
   applied?: { key: string; label: string; onRemove: () => void }[];   // applied filters, shown as chips with Clear all
@@ -109,11 +110,15 @@ type Props<T extends { id: string }> = {
   filterCount?: number;                       // filters applied by the page's own filter builder (counted in the status bar)
   knownParams?: string[];                     // address parameters this page understands; others are flagged as not applying here
   preview?: { title: (row: T) => string; body: (row: T) => ReactNode; href: (row: T) => string };  // side panel over the list
-  guide?: { title: string; body: ReactNode }; // short how-to below the list, which the reader can hide
   views?: boolean;                            // offer cards and grid beside the table (default on)
-  extraLayouts?: ExtraLayout[];               // further layouts the page renders itself, such as a board
+  extraLayouts?: ExtraLayout<T>[];            // further layouts, such as a calendar or a board
+  card?: (row: T) => ReactNode;               // what a card shows in the Cards layout, instead of the first fields
+  bare?: boolean;                             // a short list inside another page: no toolbar, only the table and its status bar
 };
-export type ExtraLayout = { value: string; label: string; icon: ReactNode; onSelect: () => void };
+/** Actions on one row, in order; a destructive one is set apart at the end. Conditions can leave `false` in the list. */
+export type RowActions = ({ label: string; run: () => void; destructive?: boolean; disabled?: boolean } | false | null | undefined | '' | 0)[];
+/** A layout of the page's own: `render` draws the rows under the same toolbar; `onSelect` hands over to the page. */
+export type ExtraLayout<T = any> = { value: string; label: string; icon: ReactNode; onSelect?: () => void; render?: (rows: T[]) => ReactNode };
 // Parameters every list page may carry; they never count as filters.
 const GLOBAL_PARAMS = ['q', 'sort', 'tab', 'new', 'export', 'view', 'layout', 'id', 'open', 'next', 'ref', 'utm_source', 'utm_medium', 'utm_campaign'];
 
@@ -121,54 +126,70 @@ const GLOBAL_PARAMS = ['q', 'sort', 'tab', 'new', 'export', 'view', 'layout', 'i
 export function DataTable<T extends { id: string }>(p: Props<T>) {
   const { source } = p;
   const store = `table:${p.id}`;
-  const [visibility, setVisibility] = useState<VisibilityState>(() => {
-    const hidden = Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]));
-    try { return { ...hidden, ...JSON.parse(localStorage.getItem(store) || '{}') }; } catch { return hidden; }
-  });
+  // The reader's own choices. Everything else follows the page's defaults, less the columns that are blank in every loaded row.
+  const [chosen, setChosen] = useState<VisibilityState>(() => { try { return JSON.parse(localStorage.getItem(store + ':cols') || '{}'); } catch { return {}; } });
+  const blank = useMemo(() => source.rows.length ? p.columns.filter(c => {
+    const key = (c as any).accessorKey as string | undefined, read = (c as any).accessorFn as ((r: T, i: number) => unknown) | undefined;
+    if (c.enableHiding === false || (!key && !read)) return false;
+    return source.rows.every((r, i) => { const v = read ? read(r, i) : (r as any)[key!]; return v == null || v === '' || (Array.isArray(v) && !v.length); });
+  }).map(colId) : [], [p.columns, source.rows]);
+  const visibility = useMemo<VisibilityState>(() => ({
+    ...Object.fromEntries([...p.columns.filter(c => c.meta?.hidden).map(colId), ...blank].map(id => [id, false])), ...chosen,
+  }), [p.columns, blank, chosen]);
   const [sizes, setSizes] = useState<Record<string, number>>(() => { try { return JSON.parse(localStorage.getItem(store + ':w') || '{}'); } catch { return {}; } });
   const [order, setOrder] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(store + ':order') || '[]'); } catch { return []; } });
   const [density, setDensity] = useState<Density>(() => (localStorage.getItem(store + ':density') as Density) || defaultDensity());
   useEffect(() => { localStorage.setItem(store + ':order', JSON.stringify(order)); }, [order, store]);
   useEffect(() => { localStorage.setItem(store + ':density', density); }, [density, store]);
   // The layout is kept in the address (?layout=cards) so a shared link opens the same way; otherwise the person's last choice.
-  const [view, setView] = useState<ListView>(() => {
-    if (p.views === false) return 'table';
+  const own = (v: string | null) => p.extraLayouts?.find(l => l.render && l.value === v);
+  const [view, setView] = useState<string>(() => {
     const l = new URLSearchParams(location.search).get('layout');
-    return l === 'cards' || l === 'grid' || l === 'table' ? l : listView();
+    if (own(l)) return l!;
+    if (p.views === false) return 'table';
+    return isListView(l) ? l : listView();
   });
-  const chooseView = (v: ListView) => { setView(v); setListView(v); setQuery({ layout: v === 'table' ? null : v }); };
+  const chooseView = (v: string) => { setView(v); if (isListView(v)) setListView(v); setQuery({ layout: v === 'table' ? null : v }); };
   const [previewRow, setPreviewRow] = useState<T | null>(null);
-  const [guideHidden, setGuideHidden] = useState(() => localStorage.getItem(store + ':guide') === 'hidden');
   // A first page that has not arrived within 10 seconds offers a retry and the status page.
   const [slow, setSlow] = useState(false);
   useEffect(() => { setSlow(false); if (!source.loading || source.rows.length) return; const t = setTimeout(() => setSlow(true), 10_000); return () => clearTimeout(t); }, [source.loading, source.rows.length]);
   const loc = typeof location !== 'undefined' ? location.search : '';
   const foreign = useMemo(() => p.knownParams ? [...new URLSearchParams(loc).keys()].filter(k => !GLOBAL_PARAMS.includes(k) && !p.knownParams!.includes(k)) : [], [loc, p.knownParams]);
   const [selection, setSelection] = useState<RowSelectionState>({});
-  useEffect(() => { localStorage.setItem(store, JSON.stringify(visibility)); }, [visibility, store]);
+  useEffect(() => { localStorage.setItem(store + ':cols', JSON.stringify(chosen)); }, [chosen, store]);
   useEffect(() => { localStorage.setItem(store + ':w', JSON.stringify(sizes)); }, [sizes, store]);
   useEffect(() => setSelection({}), [source.total]);
 
   const columns = useMemo<ColumnDef<T, any>[]>(() => p.selectable ? [{
-    id: 'select', size: 40, enableSorting: false, enableHiding: false, enableResizing: false,
+    id: 'select', size: 36, minSize: 36, enableSorting: false, enableHiding: false, enableResizing: false,
     header: ({ table }) => <Checkbox aria-label="Select all loaded rows" checked={table.getIsAllRowsSelected() || (table.getIsSomeRowsSelected() && 'indeterminate')} onCheckedChange={v => table.toggleAllRowsSelected(!!v)} />,
     cell: ({ row }) => <Checkbox aria-label="Select row" checked={row.getIsSelected()} onCheckedChange={v => row.toggleSelected(!!v)} onClick={e => e.stopPropagation()} />,
   }, ...p.columns] : p.columns, [p.columns, p.selectable]);
-  const allColumns = useMemo<ColumnDef<T, any>[]>(() => p.preview ? [...columns, {
-    id: 'preview', size: 48, enableSorting: false, enableHiding: false, enableResizing: false, header: () => <span className="sr-only">Preview</span>, meta: { priority: true },
+  const actionsOf = useRef(p.rowActions); actionsOf.current = p.rowActions;
+  const allColumns = useMemo<ColumnDef<T, any>[]>(() => [...columns, ...(p.preview ? [{
+    id: 'preview', size: 44, minSize: 44, enableSorting: false, enableHiding: false, enableResizing: false, header: () => <span className="sr-only">Preview</span>, meta: { priority: true },
     cell: ({ row }) => <Button variant="ghost" size="icon" className="size-7" aria-label="Preview" onClick={e => { e.stopPropagation(); setPreviewRow(row.original); }}><Eye /></Button>,
-  }] : columns, [columns, p.preview]);
+  } as ColumnDef<T, any>] : []), ...(p.rowActions ? [{
+    id: 'more', size: 44, minSize: 44, enableSorting: false, enableHiding: false, enableResizing: false, header: () => <span className="sr-only">Actions</span>, meta: { priority: true },
+    cell: ({ row }) => <RowMore actions={actionsOf.current!(row.original)} />,
+  } as ColumnDef<T, any>] : [])], [columns, p.preview, !!p.rowActions]);
 
   const firstId = (p.columns[0] as any)?.id ?? (p.columns[0] as any)?.accessorKey;
+  const fitted = useRef<Record<string, number>>({});
   const table = useReactTable({
     data: source.rows, columns: allColumns, getRowId: r => r.id, getCoreRowModel: getCoreRowModel(),
     manualSorting: true, enableMultiSort: false, columnResizeMode: 'onChange',
-    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: sizes, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
+    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: { ...fitted.current, ...sizes }, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
     onColumnOrderChange: u => setOrder(o => typeof u === 'function' ? u(o) : u),
     onSortingChange: u => p.sort?.onChange(typeof u === 'function' ? u(p.sort.value) : u),
-    onColumnVisibilityChange: setVisibility, onRowSelectionChange: setSelection,
-    onColumnSizingChange: u => setSizes(s => typeof u === 'function' ? u(s) : u),
-    defaultColumn: { size: 180, minSize: 64, maxSize: 640 },
+    onColumnVisibilityChange: u => setChosen(c => {
+      const next = typeof u === 'function' ? u(visibility) : u;
+      return { ...c, ...Object.fromEntries(Object.entries(next).filter(([k, v]) => v !== (visibility[k] ?? true))) };
+    }), onRowSelectionChange: setSelection,
+    // Dragging one edge keeps every other column where it is, as in a spreadsheet.
+    onColumnSizingChange: u => setSizes(s => { const now = { ...fitted.current, ...s }; return typeof u === 'function' ? u(now) : { ...now, ...u }; }),
+    defaultColumn: { size: 180, minSize: 48, maxSize: 2400 },
   });
   const rows = table.getRowModel().rows;
 
@@ -176,18 +197,44 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const scroller = () => frame.current?.querySelector<HTMLDivElement>('[data-slot=table-container]') ?? null;
   // The table ends at the bottom of the window, so its status bar is always in view without scrolling the page.
   const [fit, setFit] = useState<number | null>(null);
+  const [frameW, setFrameW] = useState(0);
   useEffect(() => {
-    if (p.height || view !== 'table') return;
-    const measure = () => { const el = frame.current; if (el) setFit(Math.max(320, Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 12))); };
+    if (view !== 'table') return;
+    const measure = () => {
+      const el = frame.current; if (!el) return;
+      setFrameW(scroller()?.clientWidth ?? el.clientWidth);
+      if (!p.height) setFit(Math.max(320, Math.floor(innerHeight - (el.getBoundingClientRect().top + scrollY) - 12)));
+    };
     measure();
     const ro = new ResizeObserver(measure); ro.observe(document.body);
+    // The scroller too: it narrows when its scroll bar appears.
+    const inner = scroller(); if (inner) ro.observe(inner);
     addEventListener('resize', measure);
     return () => { ro.disconnect(); removeEventListener('resize', measure); };
   }, [p.height, view]);
-  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => ROW_H[density] + 1, overscan: 12 });
+  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => ROW_H[density], overscan: 12 });
   useEffect(() => { virt.measure(); }, [density, virt]);
   const items = virt.getVirtualItems();
   const last = items[items.length - 1]?.index ?? 0;
+  // Widths follow what the columns hold. They are measured once for each set of rows, columns and row height, then shared
+  // out so the table fills its frame: long text gives way first, and only a table with too many columns scrolls sideways.
+  const leaf = table.getVisibleLeafColumns();
+  const [wants, setWants] = useState<Record<string, number>>({});
+  const measured = `${density} ${leaf.map(c => c.id).join()} ${items.length ? rows[0]?.id : ''} ${frameW < 768}`;
+  useLayoutEffect(() => {
+    const t = frame.current?.querySelector('table');
+    if (t && items.length) setWants(contentWidths(t, leaf.map(c => c.id)));
+  }, [measured, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  const widths = useMemo(() => {
+    const cols = leaf.map(c => {
+      const fixed = !c.getCanResize() || sizes[c.id] != null, want = fixed ? c.getSize() : wants[c.id] ?? c.columnDef.size ?? 180;
+      return { want, floor: fixed ? want : Math.min(want, c.id === firstId ? (frameW < 640 ? 150 : 240) : frameW < 640 ? 110 : 170), roomy: fixed ? want : Math.min(want, c.id === firstId ? 360 : 260), fixed, still: c.columnDef.meta?.align === 'end', weight: c.id === firstId ? 1.6 : 1 };
+    });
+    const out = shareWidth(cols, frameW);
+    return Object.fromEntries(leaf.map((c, i) => [c.id, out[i]]));
+  }, [measured, wants, sizes, frameW]); // eslint-disable-line react-hooks/exhaustive-deps
+  fitted.current = widths;
+  const total = Object.values(widths).reduce((n, w) => n + w, 0);
   useEffect(() => { if (rows.length && last >= rows.length - 25) source.loadMore(); }, [last, rows.length, source.loadMore]);
 
   // "/" focuses the table search (docs/DESIGN.md 7).
@@ -239,14 +286,14 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
     try {
       rec = await post<{ id: string }>('/api/exports', { table_id: p.id, label, path: `${location.pathname}${q.size ? `?${q}` : ''}`, fields: o.fields, rows: source.total, format: o.format, scope: 'all', confirm: true, background: true });
       dispatchEvent(new Event('exports-changed'));
-      ok(`Preparing ${num(source.total)} ${p.noun[1]} in the background. Keep working; the file appears under Exports at the top of the page.`);
+      ok(`Preparing ${num(source.total)} ${p.noun[1]}. The file will be under Exports.`);
       const rowsOut = (await exportRows(null)).map(p.exportRow!);
       const data = [o.fields, ...rowsOut.map(r => o.fields.map(h => r[h]))];
       const { toCsv, xlsxBlob } = await import('@/lib/csv');
       const blob = o.format === 'xlsx' ? await xlsxBlob(data) : new Blob([toCsv(data)], { type: 'text/csv;charset=utf-8' });
       const up = await upload(new File([blob], `${name}.${o.format}`, { type: blob.type || 'application/octet-stream' }), 'export', rec.id);
       await patch(`/api/exports/${rec.id}`, { file_id: up.id, rows: rowsOut.length });
-      ok(`Your export of ${num(rowsOut.length)} ${p.noun[1]} is ready under Exports.`);
+      ok(`${num(rowsOut.length)} ${p.noun[1]} ready under Exports`);
     } catch (e) {
       if (rec) patch(`/api/exports/${rec.id}`, { status: 'failed' }).catch(() => {});
       fail(e);
@@ -255,17 +302,28 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const exportFields = useMemo(() => p.exportRow && source.rows[0] ? Object.keys(p.exportRow(source.rows[0])) : [], [p.exportRow, source.rows[0]]);
 
   const selected = Object.keys(selection).filter(k => selection[k]);
-  const status = source.loading && !source.rows.length ? `Loading ${p.noun[1]}` : summary(source.rows.length, source.total, p.noun, p.sort?.value, table, (p.applied?.length || p.filterCount) ?? 0, p.search?.value);
+  const status = source.loading && !source.rows.length ? [`Loading ${p.noun[1]}`] : summary(source.rows.length, source.total, p.noun, p.sort?.value, table, (p.applied?.length || p.filterCount) ?? 0, p.search?.value);
+  const statusBar = <>
+    <span className="flex min-w-0 flex-1 flex-wrap gap-x-4 tabular-nums">{status.map(x => <span key={x}>{x}</span>)}</span>
+    {source.loading && source.rows.length > 0 && <span className="inline-flex items-center gap-1.5"><Spinner className="size-3" /> Loading more</span>}
+    {source.error && source.rows.length > 0 && <Button variant="ghost" size="xs" onClick={source.loadMore}><RotateCw /> Retry</Button>}
+  </>;
   const pad = (i: number) => (items[i]?.start ?? 0);
   const padTop = items.length ? pad(0) : 0;
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
   // The first (name) column is pinned: it cannot be hidden or moved, so every view keeps the record's name.
-  const hidable = table.getAllLeafColumns().filter(c => c.getCanHide() && c.id !== firstId && c.id !== 'preview');
+  const hidable = table.getAllLeafColumns().filter(c => c.getCanHide() && c.id !== firstId && !TOOL.has(c.id));
   const pinStyle = (colId: string) => { const c = table.getColumn(colId); return c?.getIsPinned() ? { left: c.getStart('left'), position: 'sticky' as const } : undefined; };
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {selected.length > 0 && p.bulk ? (
+        <div role="region" aria-label="Selected rows" className="flex min-h-8 flex-wrap items-center gap-2 rounded-md bg-muted px-2">
+          <Button variant="ghost" size="icon-xs" aria-label="Clear selection" onClick={() => setSelection({})}><X /></Button>
+          <span className="me-1 text-sm font-medium tabular-nums">{num(selected.length)} selected</span>
+          {p.bulk(selected, () => setSelection({}))}
+        </div>
+      ) : p.bare ? null : <div className="flex flex-wrap items-center gap-2">
         {p.search && (
           <InputGroup className="h-8 w-full sm:w-96">
             <InputGroupAddon><Search /></InputGroupAddon>
@@ -281,14 +339,14 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
           {p.saved && <SavedSearches />}
           <ButtonGroup>
             <ViewOptions table={p.id}
-              layouts={[...(p.views !== false ? BASE_LAYOUTS.map(l => ({ ...l, onSelect: () => chooseView(l.value as ListView) })) : []), ...(p.extraLayouts ?? [])]}
+              layouts={[...(p.views !== false ? BASE_LAYOUTS.map(l => ({ ...l, onSelect: () => chooseView(l.value) })) : []), ...(p.extraLayouts ?? []).map(l => l.render ? { ...l, onSelect: () => chooseView(l.value) } : l)]}
               layout={view} density={view === 'table' ? density : undefined} setDensity={setDensity}
-              sort={p.sort && { value: p.sort.value, onChange: p.sort.onChange, columns: [...(p.sort.extra ?? []), ...table.getAllLeafColumns().filter(c => c.getCanSort()).map(c => ({ id: c.id, label: colLabel(c) }))] }}
-              columns={hidable.map(c => ({ id: c.id, label: colLabel(c), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
+              sort={own(view) || !p.sort ? undefined : { value: p.sort.value, onChange: p.sort.onChange, columns: [...(p.sort.extra ?? []), ...table.getAllLeafColumns().filter(c => c.getCanSort()).map(c => ({ id: c.id, label: colLabel(c) }))] }}
+              columns={own(view) ? [] : hidable.map(c => ({ id: c.id, label: colLabel(c), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
               order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder}
-              applyPreset={cols => { setVisibility(Object.fromEntries(hidable.map(c => [c.id, cols.includes(c.id)]))); setOrder([firstId, ...cols.filter(c => c !== firstId)]); }}
-              useAsDefault={() => { setDefaultDensity(density); if (view === 'table' || view === 'cards' || view === 'grid') setListView(view); ok('Used as the default for every list'); }}
-              reset={() => { setOrder([]); setVisibility(Object.fromEntries(p.columns.filter(c => c.meta?.hidden).map(c => [c.id ?? (c as any).accessorKey, false]))); setSizes({}); setDensity(defaultDensity()); }} />
+              applyPreset={cols => { setChosen(Object.fromEntries(hidable.map(c => [c.id, cols.includes(c.id)]))); setOrder([firstId, ...cols.filter(c => c !== firstId)]); }}
+              useAsDefault={() => { setDefaultDensity(density); if (isListView(view)) setListView(view); ok('Used as the default for every list'); }}
+              reset={() => { setOrder([]); setChosen({}); setSizes({}); setDensity(defaultDensity()); }} />
             {p.exportRow && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="outline" size="sm" disabled={exporting || !source.total}>{exporting ? <Spinner /> : <Download />} Export</Button></DropdownMenuTrigger>
@@ -302,21 +360,13 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
           {exportOpen && <ExportDialog id={p.id} fields={exportFields} total={source.total} selected={selected.length} noun={p.noun} busy={exporting} onClose={() => setExportOpen(false)} onExport={runExport} />}
           {p.actions}
         </div>
-      </div>
+      </div>}
 
       {((p.applied?.length ?? 0) > 0 || foreign.length > 0) && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Applied filters">
           {p.applied?.map(a => <Badge key={a.key} variant="secondary" className="gap-1 py-0.5 pe-1 font-normal">{a.label}<button type="button" className="rounded-sm p-0.5 hover:bg-background" aria-label={`Remove filter ${a.label}`} onClick={a.onRemove}><X className="size-3" /></button></Badge>)}
-          {foreign.map(k => <Badge key={k} variant="outline" className="gap-1 py-0.5 pe-1 font-normal"><TriangleAlert className="size-3" />Filter “{k}” does not apply to this list and is ignored<button type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${k}`} onClick={() => setQuery({ [k]: null })}><X className="size-3" /></button></Badge>)}
+          {foreign.map(k => <Badge key={k} variant="outline" className="gap-1 py-0.5 pe-1 font-normal"><TriangleAlert className="size-3" />“{k}” does not apply here<button type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${k}`} onClick={() => setQuery({ [k]: null })}><X className="size-3" /></button></Badge>)}
           {(p.applied?.length ?? 0) > 1 && p.onClearAll && <Button variant="ghost" size="xs" onClick={p.onClearAll}>Clear all</Button>}
-        </div>
-      )}
-
-      {selected.length > 0 && p.bulk && (
-        <div role="region" aria-label="Selected rows" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2">
-          <span className="text-sm font-medium tabular-nums">{num(selected.length)} selected</span>
-          {p.bulk(selected, () => setSelection({}))}
-          <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setSelection({})}>Clear selection</Button>
         </div>
       )}
 
@@ -324,74 +374,77 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         <Alert variant="destructive">
           <AlertTitle>Could not load {p.noun[1]}</AlertTitle>
           <AlertDescription className="flex flex-wrap items-center gap-3">{source.error}<Button variant="outline" size="sm" onClick={source.reload}><RotateCw /> Retry</Button>
-            <span>If it keeps failing, check your connection, sign in again, or see the <a href="/status" className="underline underline-offset-4" onClick={e => linkClick(e, '/status')}>status page</a>.</span></AlertDescription>
+            <Button variant="ghost" size="sm" asChild><a href="/status" onClick={e => linkClick(e, '/status')}>Status page</a></Button></AlertDescription>
         </Alert>
       ) : slow ? (
         <Alert>
           <AlertTitle>Still loading {p.noun[1]}</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center gap-3">This is taking longer than usual.<Button variant="outline" size="sm" onClick={() => { setSlow(false); source.reload(); }}><RotateCw /> Retry</Button>
-            <a href="/status" className="underline underline-offset-4" onClick={e => linkClick(e, '/status')}>Status page</a></AlertDescription>
+          <AlertDescription className="flex flex-wrap items-center gap-3"><Button variant="outline" size="sm" onClick={() => { setSlow(false); source.reload(); }}><RotateCw /> Retry</Button>
+            <Button variant="ghost" size="sm" asChild><a href="/status" onClick={e => linkClick(e, '/status')}>Status page</a></Button></AlertDescription>
         </Alert>
       ) : !source.loading && !source.rows.length ? (
         <Empty className="border">
           <EmptyHeader>
-            {p.empty?.icon && <EmptyMedia variant="icon">{p.empty.icon}</EmptyMedia>}
             <EmptyTitle>{p.search?.value ? `No ${p.noun[1]} match “${p.search.value}”` : p.applied?.length || p.filterCount ? `No ${p.noun[1]} match these filters` : p.empty?.title ?? `No ${p.noun[1]} yet`}</EmptyTitle>
-            <EmptyDescription>{p.search?.value ? 'Check the spelling, or clear the search and filters.' : p.applied?.length ? `${p.applied.map(a => a.label).join(', ')} leaves nothing to show. Remove a filter to widen the list.` : p.filterCount ? 'Remove a filter to widen the list.' : p.empty?.description}</EmptyDescription>
           </EmptyHeader>
           {(p.search?.value || p.applied?.length || p.filterCount || p.empty?.action) && <EmptyContent>{p.search?.value ? <Button variant="outline" size="sm" onClick={() => p.search!.onChange('')}>Clear search</Button> : (p.applied?.length || p.filterCount) && p.onClearAll ? <Button variant="outline" size="sm" onClick={p.onClearAll}>Clear filters</Button> : p.empty?.action}</EmptyContent>}
         </Empty>
-      ) : view !== 'table' ? (
+      ) : own(view) ? (source.loading && !source.rows.length ? <Skeleton className="h-96 w-full" /> : (
+        <div className="flex flex-col gap-3">{own(view)!.render!(source.rows)}<div className="px-2.5 text-xs text-muted-foreground tabular-nums" aria-live="polite">{status[0]}</div></div>
+      )) : view !== 'table' ? (
         <div className="flex flex-col gap-3">
           <ul className={cn('grid gap-3', view === 'cards' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6')} aria-label={p.noun[1]}>
             {rows.map(row => {
-              const cells = row.getVisibleCells().filter(c => c.column.id !== 'select' && c.column.id !== 'preview');
+              const cells = row.getVisibleCells().filter(c => !TOOL.has(c.column.id));
               const [head, ...rest] = cells;
               return (
                 <li key={row.id} data-state={row.getIsSelected() || row.id === p.activeId ? 'selected' : undefined}
                   className={cn('group/card relative flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-sm data-[state=selected]:border-ring', p.onOpen && 'cursor-pointer hover:bg-muted/50')}
                   onClick={e => { if (p.onOpen && !(e.target as HTMLElement).closest('a,button,input,[role=checkbox],[role=menuitem]')) p.onOpen(row.original); }}
                   onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) p.onOpen?.(row.original); }} tabIndex={p.onOpen ? 0 : undefined}>
-                  <div className="flex min-w-0 items-start gap-2">
-                    {p.selectable && <Checkbox aria-label="Select" checked={row.getIsSelected()} onCheckedChange={v => row.toggleSelected(!!v)} onClick={e => e.stopPropagation()} className="mt-0.5" />}
-                    <div className="min-w-0 flex-1 font-medium">{head && flexRender(head.column.columnDef.cell, head.getContext())}</div>
-                    {p.preview && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Preview" onClick={e => { e.stopPropagation(); setPreviewRow(row.original); }}><Eye /></Button>}
-                  </div>
-                  <dl className="grid gap-1">
-                    {/* Fields with a known empty value are skipped, so a card shows what the record has. */}
-                    {rest.filter(c => !c.column.accessorFn || (c.getValue() != null && c.getValue() !== '')).slice(0, view === 'cards' ? 6 : 2).map(c => (
-                      <div key={c.id} className="flex min-w-0 gap-2 [&:has(dd:empty)]:hidden"><dt className="w-28 shrink-0 truncate text-xs leading-5 text-muted-foreground">{String(c.column.columnDef.meta?.label ?? (typeof c.column.columnDef.header === 'string' ? c.column.columnDef.header : c.column.id))}</dt>
-                        <dd className="min-w-0 flex-1 truncate">{flexRender(c.column.columnDef.cell, c.getContext())}</dd></div>
-                    ))}
-                  </dl>
+                  {p.card && view === 'cards' ? p.card(row.original) : <>
+                    <div className="flex min-w-0 items-start gap-2">
+                      {p.selectable && <Checkbox aria-label="Select" checked={row.getIsSelected()} onCheckedChange={v => row.toggleSelected(!!v)} onClick={e => e.stopPropagation()} className="mt-0.5" />}
+                      <div className="min-w-0 flex-1 font-medium">{head && flexRender(head.column.columnDef.cell, head.getContext())}</div>
+                      {p.preview && <Button variant="ghost" size="icon" className="size-7 shrink-0" aria-label="Preview" onClick={e => { e.stopPropagation(); setPreviewRow(row.original); }}><Eye /></Button>}
+                      {p.rowActions && <RowMore actions={p.rowActions(row.original)} />}
+                    </div>
+                    <dl className="grid gap-1">
+                      {/* Fields with a known empty value are skipped, so a card shows what the record has. */}
+                      {rest.filter(c => !c.column.accessorFn || (c.getValue() != null && c.getValue() !== '')).slice(0, view === 'cards' ? 6 : 2).map(c => (
+                        <div key={c.id} className="flex min-w-0 gap-2 [&:has(dd:empty)]:hidden"><dt className="w-28 shrink-0 truncate text-xs leading-5 text-muted-foreground">{String(c.column.columnDef.meta?.label ?? (typeof c.column.columnDef.header === 'string' ? c.column.columnDef.header : c.column.id))}</dt>
+                          <dd className="min-w-0 flex-1 truncate">{flexRender(c.column.columnDef.cell, c.getContext())}</dd></div>
+                      ))}
+                    </dl>
+                  </>}
                 </li>
               );
             })}
             {source.loading && Array.from({ length: source.rows.length ? 3 : 9 }, (_, i) => <li key={`sk${i}`}><Skeleton className={view === 'cards' ? 'h-36' : 'h-24'} /></li>)}
           </ul>
           <LoadMore source={source} />
-          <div className="sticky bottom-0 z-10 -mx-px rounded-md border bg-background/95 px-3 py-1.5 text-xs text-muted-foreground tabular-nums backdrop-blur" aria-live="polite">{status}</div>
+          <div className="sticky bottom-0 z-10 flex items-center gap-4 border-t bg-background/95 px-2.5 py-1.5 text-xs text-muted-foreground backdrop-blur" aria-live="polite">{statusBar}</div>
         </div>
       ) : (
         <div ref={frame} style={!p.height && fit ? { maxHeight: fit } : undefined}
           className={cn('flex flex-col overflow-hidden rounded-lg border', '[&>[data-slot=table-container]]:min-h-0 [&>[data-slot=table-container]]:flex-1 [&>[data-slot=table-container]]:overflow-auto', p.height)}>
-          <Table className="table-fixed" style={{ width: table.getTotalSize(), minWidth: '100%' }}>
-            <TableHeader className="sticky top-0 z-10 bg-muted [&_tr]:border-b">
+          <Table data-density={density} className="table-fixed border-separate border-spacing-0 [&_td]:border-b [&_th]:border-b" style={{ width: Math.max(total, frameW) || undefined, minWidth: '100%' }}>
+            <TableHeader className="sticky top-0 z-10 bg-muted">
               {table.getHeaderGroups().map(hg => (
                 <TableRow key={hg.id} className="hover:bg-transparent">
                   {hg.headers.map(h => {
                     const meta = h.column.columnDef.meta, sorted = h.column.getIsSorted();
                     return (
-                      <TableHead key={h.id} style={{ width: h.getSize(), ...pinStyle(h.column.id) }} aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                        className={cn('relative h-9 bg-muted text-xs font-medium text-muted-foreground', h.column.getIsPinned() && 'z-10', !meta?.priority && h.column.id !== 'select' && h.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end', meta?.className)}>
+                      <TableHead key={h.id} style={{ width: widths[h.column.id], ...pinStyle(h.column.id) }} aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className={cn('group/head relative h-8 bg-muted', h.column.getIsPinned() && 'z-10', !meta?.priority && h.column.id !== 'select' && h.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end', meta?.className)}>
                         {h.isPlaceholder ? null : h.column.getCanSort() && p.sort ? (
-                          <button type="button" className={cn('inline-flex items-center gap-1 hover:text-foreground', meta?.align === 'end' && 'flex-row-reverse')} onClick={h.column.getToggleSortingHandler()}>
-                            {flexRender(h.column.columnDef.header, h.getContext())}
-                            {sorted === 'asc' ? <ArrowUp className="size-3" /> : sorted === 'desc' ? <ArrowDown className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
+                          <button type="button" className={cn('flex w-full min-w-0 items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', sorted && 'text-foreground', meta?.align === 'end' && 'flex-row-reverse')} onClick={h.column.getToggleSortingHandler()}>
+                            <span className="truncate">{flexRender(h.column.columnDef.header, h.getContext())}</span>
+                            {sorted === 'asc' ? <ArrowUp className="size-3 shrink-0" /> : sorted === 'desc' ? <ArrowDown className="size-3 shrink-0" /> : <ArrowUpDown className="size-3 shrink-0 opacity-0 group-hover/head:opacity-50" />}
                           </button>
-                        ) : flexRender(h.column.columnDef.header, h.getContext())}
+                        ) : TOOL.has(h.column.id) ? flexRender(h.column.columnDef.header, h.getContext()) : <span className="block truncate">{flexRender(h.column.columnDef.header, h.getContext())}</span>}
                         {h.column.getCanResize() && (
-                          <div role="separator" aria-orientation="vertical" aria-label="Resize column" onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()} onDoubleClick={() => h.column.resetSize()}
+                          <div role="separator" aria-orientation="vertical" aria-label="Resize column" onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()} onDoubleClick={() => setSizes(s => ({ ...fitted.current, ...s, [h.column.id]: wants[h.column.id] ?? h.getSize() }))}
                             className={cn('absolute top-0 end-0 h-full w-1.5 cursor-col-resize touch-none select-none hover:bg-border', h.column.getIsResizing() && 'bg-ring')} />
                         )}
                       </TableHead>
@@ -406,57 +459,50 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                 const row = rows[v.index];
                 const tr = (
                   <TableRow key={row.id} data-index={v.index} data-state={row.getIsSelected() || row.id === p.activeId ? 'selected' : undefined}
-                    className={cn('group/row', DENSITY_ROW[density], p.onOpen && 'cursor-pointer')}
+                    className={cn('group/row outline-none focus-visible:bg-muted', DENSITY_ROW[density], p.onOpen && 'cursor-pointer')}
                     onClick={e => { if (p.onOpen && !(e.target as HTMLElement).closest('a,button,input,[role=checkbox],[role=menuitem]')) p.onOpen(row.original); }}
-                    onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) p.onOpen?.(row.original); }} tabIndex={p.onOpen ? 0 : undefined}>
+                    onKeyDown={e => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter') p.onOpen?.(row.original);
+                      const near = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
+                      if (near instanceof HTMLElement && near.tabIndex === 0) { e.preventDefault(); near.focus(); }
+                    }} tabIndex={p.onOpen ? 0 : undefined}>
                     {row.getVisibleCells().map(c => {
                       const meta = c.column.columnDef.meta;
                       return (
                         <TableCell key={c.id} style={pinStyle(c.column.id)}
-                          className={cn(DENSITY_CELL[density], 'text-sm whitespace-normal', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'text-end tabular-nums', meta?.className)}>
+                          className={cn(DENSITY_CELL[density], !TOOL.has(c.column.id) && 'overflow-hidden text-ellipsis', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] group-focus-visible/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end tabular-nums', meta?.className)}>
                           {flexRender(c.column.columnDef.cell, c.getContext())}
                         </TableCell>
                       );
                     })}
                   </TableRow>
                 );
-                return p.rowMenu ? (
+                return p.rowMenu || p.rowActions ? (
                   <ContextMenu key={row.id}>
                     <ContextMenuTrigger asChild>{tr}</ContextMenuTrigger>
-                    <ContextMenuContent className="w-52">{p.rowMenu(row.original)}</ContextMenuContent>
+                    <ContextMenuContent className="w-52">{p.rowActions ? <ActionItems actions={p.rowActions(row.original)} Item={ContextMenuItem} Line={ContextMenuSeparator} /> : p.rowMenu!(row.original)}</ContextMenuContent>
                   </ContextMenu>
                 ) : tr;
               })}
               {padBottom > 0 && <tr aria-hidden="true"><td style={{ height: padBottom }} colSpan={allColumns.length} /></tr>}
               {source.loading && Array.from({ length: source.rows.length ? 3 : 12 }, (_, i) => (
-                <TableRow key={`sk${i}`} className="h-10 hover:bg-transparent">
-                  {table.getVisibleLeafColumns().map(c => <TableCell key={c.id} className={cn(!c.columnDef.meta?.priority && c.id !== 'select' && c.id !== firstId && 'max-md:hidden')}><Skeleton className="h-4 w-3/4" /></TableCell>)}
+                <TableRow key={`sk${i}`} className={cn('hover:bg-transparent', DENSITY_ROW[density])}>
+                  {table.getVisibleLeafColumns().map(c => <TableCell key={c.id} className={cn(!c.columnDef.meta?.priority && c.id !== 'select' && c.id !== firstId && 'max-md:hidden')}><Skeleton className={TOOL.has(c.id) ? 'size-4' : 'h-3 w-3/4'} /></TableCell>)}
                 </TableRow>
               ))}
             </TableBody>
           </Table>
-          <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" aria-live="polite">
-            <span className="min-w-0 truncate tabular-nums">{status}</span>
-            {source.loading && source.rows.length > 0 && <span className="inline-flex items-center gap-1.5"><Spinner className="size-3" /> Loading more</span>}
-            {source.error && source.rows.length > 0 && <Button variant="ghost" size="xs" onClick={source.loadMore}><RotateCw /> Retry</Button>}
-          </div>
+          <div className="relative z-10 -mt-px flex shrink-0 items-center gap-4 border-t bg-muted px-2.5 py-1 text-xs text-muted-foreground" aria-live="polite">{statusBar}</div>
         </div>
       )}
-      {p.guide && !guideHidden && (
-        <aside className="flex flex-col gap-1 rounded-lg border bg-muted/40 p-3 text-sm" aria-label={p.guide.title}>
-          <div className="flex items-center gap-2"><p className="me-auto font-medium">{p.guide.title}</p>
-            <Button variant="ghost" size="xs" onClick={() => { localStorage.setItem(store + ':guide', 'hidden'); setGuideHidden(true); }}>Hide guide</Button></div>
-          <div className="text-muted-foreground">{p.guide.body}</div>
-        </aside>
-      )}
-      {p.guide && guideHidden && <Button variant="link" size="xs" className="self-start px-0 text-muted-foreground" onClick={() => { localStorage.removeItem(store + ':guide'); setGuideHidden(false); }}>Show guide</Button>}
       {p.preview && (
         <Sheet open={!!previewRow} onOpenChange={o => !o && setPreviewRow(null)}>
           <SheetContent className="flex w-full flex-col gap-0 sm:max-w-lg">
             {previewRow && <>
-              <SheetHeader><SheetTitle>{p.preview.title(previewRow)}</SheetTitle><SheetDescription className="sr-only">Preview of this {p.noun[0]}. Close it to return to the same place in the list.</SheetDescription></SheetHeader>
+              <SheetHeader><SheetTitle>{p.preview.title(previewRow)}</SheetTitle></SheetHeader>
               <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{p.preview.body(previewRow)}</div>
-              <SheetFooter className="border-t">
+              <SheetFooter>
                 <Button asChild><a href={p.preview.href(previewRow)} onClick={e => { const to = p.preview!.href(previewRow); setPreviewRow(null); linkClick(e, to); }}><ExternalLink /> Open full page</a></Button>
               </SheetFooter>
             </>}
@@ -467,13 +513,39 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   );
 }
 
+// Narrow columns for the tick box and the row's own buttons.
+const TOOL = new Set(['select', 'preview', 'more']);
+
+function ActionItems({ actions, Item, Line }: { actions: RowActions; Item: typeof ContextMenuItem | typeof DropdownMenuItem; Line: typeof ContextMenuSeparator | typeof DropdownMenuSeparator }) {
+  const all = actions.filter(a => !!a), plain = all.filter(a => !a.destructive), last = all.filter(a => a.destructive);
+  const item = (a: (typeof all)[number]) => <Item key={a.label} disabled={a.disabled} variant={a.destructive ? 'destructive' : 'default'} onSelect={a.run}>{a.label}</Item>;
+  return <>{plain.map(item)}{plain.length > 0 && last.length > 0 && <Line />}{last.map(item)}</>;
+}
+function RowMore({ actions }: { actions: RowActions }) {
+  if (!actions.some(Boolean)) return null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" className="size-7" aria-label="Actions" onClick={e => e.stopPropagation()}><Ellipsis /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52" onClick={e => e.stopPropagation()}><ActionItems actions={actions} Item={DropdownMenuItem} Line={DropdownMenuSeparator} /></DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A count that opens its list. Plain ink, underlined on hover: red figures in a table read as negative numbers. */
+export function Count({ n, to, onClick, label }: { n: number; to?: string; onClick?: () => void; label?: string }) {
+  if (!n) return <span className="text-muted-foreground tabular-nums">0</span>;
+  const cls = 'tabular-nums underline-offset-2 outline-none hover:underline focus-visible:underline';
+  return to ? <a href={to} className={cls} aria-label={label} onClick={e => { e.stopPropagation(); linkClick(e, to); }}>{num(n)}</a>
+    : onClick ? <button type="button" className={cls} aria-label={label} onClick={e => { e.stopPropagation(); onClick(); }}>{num(n)}</button> : <span className="tabular-nums">{num(n)}</span>;
+}
+
 /** Sort order kept in the page address (?sort=name or ?sort=-updated), so a copied link opens the list in the same order. */
-export function useUrlSort(def: SortingState): [SortingState, (s: SortingState) => void] {
-  const raw = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get('sort');
+export function useUrlSort(def: SortingState, param = 'sort'): [SortingState, (s: SortingState) => void] {
+  const raw = new URLSearchParams(typeof location !== 'undefined' ? location.search : '').get(param);
   const value: SortingState = raw ? [{ id: raw.replace(/^-/, ''), desc: raw.startsWith('-') }] : def;
   const set = (s: SortingState) => {
     const x = s[0], d = def[0];
-    setQuery({ sort: !x || (d && x.id === d.id && x.desc === d.desc) ? null : `${x.desc ? '-' : ''}${x.id}` });
+    setQuery({ [param]: !x || (d && x.id === d.id && x.desc === d.desc) ? null : `${x.desc ? '-' : ''}${x.id}` });
   };
   return [value, set];
 }
@@ -483,17 +555,29 @@ export function useUrlSort(def: SortingState): [SortingState, (s: SortingState) 
 type Density = 'compact' | 'comfortable' | 'relaxed';
 const ROW_H: Record<Density, number> = { compact: 28, comfortable: 36, relaxed: 48 };
 const DENSITY_ROW: Record<Density, string> = { compact: 'h-7', comfortable: 'h-9', relaxed: 'h-12' };
-const DENSITY_CELL: Record<Density, string> = { compact: 'py-0', comfortable: 'py-1', relaxed: 'py-2.5' };
+const DENSITY_CELL: Record<Density, string> = { compact: 'py-0', comfortable: 'py-0', relaxed: 'py-1 whitespace-normal' };
 const DENSITY_LABEL: Record<Density, string> = { compact: 'Compact', comfortable: 'Standard', relaxed: 'Spacious' };
 // Dense by default: the team reads lists the way it reads spreadsheets. "Use as defaults" changes it for every list.
 const defaultDensity = (): Density => (localStorage.getItem('onenasscom.density') as Density) || 'compact';
 const setDefaultDensity = (d: Density) => { try { localStorage.setItem('onenasscom.density', d); } catch { /* storage blocked */ } };
+const isListView = (v: string | null): v is ListView => v === 'table' || v === 'cards' || v === 'grid';
 const BASE_LAYOUTS = [
   { value: 'table', label: 'Table', icon: <Rows3 /> },
   { value: 'cards', label: 'Cards', icon: <LayoutList /> },
   { value: 'grid', label: 'Grid', icon: <LayoutGrid /> },
 ];
+const colId = (c: any): string => c.id ?? c.accessorKey;
+/** The width each column would take with nothing cut: the browser lays the table out freely for a moment, before anything is painted. */
+function contentWidths(t: HTMLTableElement, ids: string[]) {
+  const heads = [...t.tHead!.rows[0]!.cells], widths = heads.map(h => h.style.width), css = t.style.cssText;
+  t.style.cssText = 'table-layout:auto;width:max-content;min-width:0'; heads.forEach(h => { h.style.width = 'auto'; });
+  const out = Object.fromEntries(ids.map((id, i) => [id, Math.ceil(heads[i]?.getBoundingClientRect().width ?? 0)]));
+  t.style.cssText = css; heads.forEach((h, i) => { h.style.width = widths[i]!; });
+  return out;
+}
 const colLabel = (c: any) => String(c.columnDef.meta?.label ?? (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id));
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-1.5 border-b px-3 py-2.5 last:border-b-0"><h3 className="text-xs font-medium text-muted-foreground">{title}</h3>{children}</section>;
 
 /**
  * Every view choice in one panel, as in a Finder window's view options: layout, sort, row height, columns and their
@@ -522,11 +606,11 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
   };
   const sorted = [...columns].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   const s = sort?.value[0];
-  const Section = ({ title, children }: { title: string; children: ReactNode }) => <section className="flex flex-col gap-1.5 border-b px-3 py-2.5 last:border-b-0"><h3 className="text-xs font-medium text-muted-foreground">{title}</h3>{children}</section>;
   return (
     <Popover>
       <PopoverTrigger asChild><Button variant="outline" size="sm"><SlidersHorizontal /> View</Button></PopoverTrigger>
-      <PopoverContent align="end" className="max-h-[min(80dvh,680px)] w-80 overflow-y-auto p-0">
+      <PopoverContent align="end" className="flex max-h-[min(var(--radix-popover-content-available-height),680px)] w-80 flex-col overflow-hidden p-0">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {layouts.length > 1 && <Section title="Layout">
           <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${layouts.length}, minmax(0, 1fr))` }} role="group" aria-label="Layout">
             {layouts.map(l => (
@@ -555,7 +639,7 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
           </ToggleGroup>
         </Section>}
         {sorted.length > 0 && <Section title="Show columns">
-          <ul className="max-h-64 overflow-auto rounded-md border">
+          <ul className="rounded-md border">
             {sorted.map((c, i) => (
               <li key={c.id} className="flex items-center gap-2 border-b px-2 py-0.5 last:border-b-0">
                 <Checkbox id={`col-${c.id}`} checked={c.visible} onCheckedChange={v => c.toggle(!!v)} />
@@ -570,7 +654,6 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
           {presets.length > 0 && <ul className="rounded-md border">{presets.map(x => (
             <li key={x.name} className="flex items-center gap-1 border-b px-2 py-0.5 last:border-b-0">
               <button type="button" className="min-w-0 flex-1 truncate py-1 text-start text-xs hover:underline" onClick={() => { applyPreset(x.columns); ok(`Columns set to ${x.name}`); }}>{x.name}</button>
-              <span className="text-xs text-muted-foreground tabular-nums">{x.columns.length}</span>
               <Button variant="ghost" size="icon-xs" aria-label={`Delete preset ${x.name}`} onClick={() => store(presets.filter(y => y.name !== x.name), `Preset ${x.name} deleted`)}><X /></Button>
             </li>
           ))}</ul>}
@@ -579,7 +662,8 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
             <Button type="submit" variant="outline" size="sm" disabled={!name.trim()}>Save</Button>
           </form>
         </Section>}
-        {(useAsDefault || reset) && <div className="flex gap-2 px-3 py-2.5">
+        </div>
+        {(useAsDefault || reset) && <div className="flex shrink-0 gap-2 border-t px-3 py-2.5">
           {useAsDefault && <Button variant="outline" size="sm" className="flex-1" onClick={useAsDefault}>Use as defaults</Button>}
           {reset && <Button variant="ghost" size="sm" className="flex-1" onClick={reset}>Reset</Button>}
         </div>}
@@ -590,12 +674,13 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
 
 /** The status bar: how many there are, how many are loaded, the sort, and what narrows the list. */
 function summary(shown: number, total: number, noun: [string, string], sort: SortingState | undefined, table: any, filters: number, search?: string) {
-  const parts = [`${num(total)} ${total === 1 ? noun[0] : noun[1]}${shown < total ? ` · ${num(shown)} loaded` : ''}`];
+  const parts = [`${num(total)} ${total === 1 ? noun[0] : noun[1]}`];
+  if (shown < total) parts.push(`${num(shown)} loaded`);
   const s = sort?.[0];
   if (s) { const c = table.getColumn(s.id); parts.push(`Sorted by ${(c ? colLabel(c) : s.id).toLowerCase()}, ${s.desc ? 'descending' : 'ascending'}`); }
   if (search) parts.push(`Matching “${search}”`);
   if (filters) parts.push(`${filters} ${filters === 1 ? 'filter' : 'filters'}`);
-  return parts.join(' · ');
+  return parts;
 }
 
 /** Choose the rows and fields, the format, and confirm internal use; the export is logged with its filters (Account, Exports). */
@@ -620,7 +705,7 @@ function ExportDialog({ id, fields, total, selected, noun, busy, onClose, onExpo
             <div className="flex items-center gap-2"><RadioGroupItem value="all" id="ex-all" /><Label htmlFor="ex-all" className="font-normal">The whole list ({num(total)} {total === 1 ? noun[0] : noun[1]})</Label></div>
             <div className="flex items-center gap-2"><RadioGroupItem value="selected" id="ex-sel" disabled={!selected} /><Label htmlFor="ex-sel" className="font-normal">Ticked rows only ({num(selected)})</Label></div>
           </RadioGroup>
-          {scope === 'all' && total > 200 && <FieldDescription>Long lists are prepared in the background, up to 50,000 rows, and kept under Exports for 30 days.</FieldDescription>}
+          {scope === 'all' && total > 50_000 && <FieldDescription>The first 50,000 rows are exported</FieldDescription>}
         </FieldSet>
         <FieldSet>
           <div className="flex items-center justify-between">
@@ -641,9 +726,9 @@ function ExportDialog({ id, fields, total, selected, noun, busy, onClose, onExpo
         <Field orientation="horizontal">
           <Checkbox id="ex-ok" checked={agree} onCheckedChange={v => setAgree(!!v)} />
           <FieldContent><FieldLabel htmlFor="ex-ok" className="font-normal">This export is for internal Nasscom use only</FieldLabel>
-            <FieldDescription>It holds personal and business data. Exports are logged with your name, the filters and the fields.</FieldDescription></FieldContent>
+            </FieldContent>
         </Field>
-        <Button disabled={busy || !agree || !chosen.length} onClick={() => onExport({ fields: chosen, format, scope })}>{busy && <Spinner />} Export</Button>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !agree || !chosen.length} onClick={() => onExport({ fields: chosen, format, scope })}>{busy && <Spinner over />} Export</Button></DialogActions>
       </div>
     </ResponsiveDialog>
   );
@@ -672,7 +757,7 @@ function SavedSearches() {
             <DropdownMenuItem key={v.id} onSelect={() => open(v)} className="group/sv">
               <span className="min-w-0 flex-1 truncate">{v.name}</span>
               {!!v.new && <Badge variant="secondary" className="tabular-nums">{num(v.new)} new</Badge>}
-              <Button variant="ghost" size="icon-xs" aria-label={`Delete ${v.name}`} className="opacity-0 group-hover/sv:opacity-100 focus-visible:opacity-100" onClick={e => { e.stopPropagation(); e.preventDefault(); remove(v); }}><Trash2 /></Button>
+              <Button variant="ghost" size="icon-xs" aria-label={`Delete ${v.name}`} className="-my-1 text-muted-foreground hover:text-foreground" onClick={e => { e.stopPropagation(); e.preventDefault(); remove(v); }}><Trash2 /></Button>
             </DropdownMenuItem>
           ))}
         </DropdownMenuContent>
@@ -688,16 +773,16 @@ function SaveSearchDialog({ path, alertable, onClose, onSaved }: { path: string;
   const [busy, setBusy] = useState(false);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
-    try { await post('/api/saved-views', { path, query: location.search, name: name.trim(), alert }); ok('Search saved. Find it under Saved and on Home.'); onSaved(); } catch (err) { fail(err); }
+    try { await post('/api/saved-views', { path, query: location.search, name: name.trim(), alert }); ok('Search saved'); onSaved(); } catch (err) { fail(err); }
     setBusy(false);
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Save this search" description="Keeps the tab, filters and search text as they are now.">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Save this search">
       <form onSubmit={save} className="flex flex-col gap-4">
         <Field><FieldLabel htmlFor="sv-name">Name</FieldLabel><Input id="sv-name" autoFocus value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
         {alertable && <Field orientation="horizontal"><Switch id="sv-alert" checked={alert} onCheckedChange={setAlert} />
-          <div className="flex flex-col gap-1"><FieldLabel htmlFor="sv-alert" className="font-normal">Tell me when a new organisation matches</FieldLabel><FieldDescription>An in-app notification; nothing is emailed.</FieldDescription></div></Field>}
-        <Button type="submit" disabled={busy || !name.trim()}>{busy && <Spinner />} Save search</Button>
+          <div className="flex flex-col gap-1"><FieldLabel htmlFor="sv-alert" className="font-normal">Notify me of new matches</FieldLabel></div></Field>}
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !name.trim()}>{busy && <Spinner over />} Save search</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -705,14 +790,19 @@ function SaveSearchDialog({ path, alertable, onClose, onSaved }: { path: string;
 
 // ------------------------------------------------------------------------------------------- cells
 
-/** Cell text clamped to two lines; the full value shows in a tooltip only when it is cut off. */
+/** A cell's main value with a quieter second value: beside it in dense rows, under it in spacious ones. */
+export function TwoPart({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 in-data-[density=relaxed]:flex-col in-data-[density=relaxed]:items-stretch in-data-[density=relaxed]:gap-0">
+      <div className="min-w-0 shrink-0 truncate not-last:max-w-[70%] in-data-[density=relaxed]:not-last:max-w-full">{main}</div>
+      {sub && <div className="min-w-0 truncate text-xs text-muted-foreground">{sub}</div>}
+    </div>
+  );
+}
+
+/** Cell text on one line in dense rows and up to two in spacious ones. The full value shows on hover (src/lib/full-text.ts). */
 export function Clamp({ children, className, lines = 2 }: { children: ReactNode; className?: string; lines?: 1 | 2 }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const [cut, setCut] = useState(false);
-  const body = <span ref={ref} onMouseEnter={() => { const el = ref.current; if (el) setCut(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1); }}
-    className={cn(lines === 1 ? 'line-clamp-1' : 'line-clamp-2', 'break-words', className)}>{children}</span>;
-  if (!cut) return body;
-  return <Tooltip><TooltipTrigger asChild>{body}</TooltipTrigger><TooltipContent arrow={false} sideOffset={4} collisionPadding={8} className="max-w-sm border bg-popover text-sm break-words whitespace-pre-line text-popover-foreground shadow-md [&_[data-slot=badge]]:h-auto [&_[data-slot=badge]]:shrink [&_[data-slot=badge]]:rounded-none [&_[data-slot=badge]]:border-0 [&_[data-slot=badge]]:bg-transparent [&_[data-slot=badge]]:p-0 [&_[data-slot=badge]]:text-sm [&_[data-slot=badge]]:whitespace-normal">{children}</TooltipContent></Tooltip>;
+  return <span className={cn('break-words whitespace-normal', lines === 1 ? 'line-clamp-1' : 'line-clamp-2 in-data-[density=comfortable]:line-clamp-1 in-data-[density=compact]:line-clamp-1', className)}>{children}</span>;
 }
 
 /** Endless lists outside a table: loads the next page as this marker scrolls into view. */

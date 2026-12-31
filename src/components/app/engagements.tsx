@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
-import { date, num } from '@/lib/format';
+import { date, num, plural } from '@/lib/format';
 import { linkClick } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -18,7 +18,7 @@ export function EngagementsDialog({ kind, id, name, onClose }: { kind: 'person' 
   useEffect(load, [kind, id]);
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Engagements of ${name}`}
-      description={rows ? `${num(rows.length)} ${kind === 'person' ? 'startups' : 'organizations'} share a record (connect, application or deliverable) with ${name}.` : undefined}>
+      description={rows ? plural(rows.length, kind === 'person' ? 'startup' : 'organization') : undefined}>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <BlockSkeleton /> : (
         <ScrollArea className="max-h-[60vh] rounded-md border">
           <Table>

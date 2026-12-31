@@ -95,7 +95,7 @@ on('GET', '/api/bootstrap', async ({ env, user }) => {
   const users = (await env.DB.prepare("SELECT id, name, email, role FROM users WHERE role != 'applicant' AND disabled = 0 ORDER BY name").all()).results;
   const programs = (await env.DB.prepare('SELECT id, name, short, description, lead_id, position FROM programs WHERE archived = 0 ORDER BY position, name').all()).results;
   const site = await readSettings(env);
-  const settings = { event_categories: site.event_categories, notice_categories: site.notice_categories, currency: site.currency, timezone: site.timezone };
+  const settings = { event_categories: site.event_categories, notice_categories: site.notice_categories, currency: site.currency, timezone: site.timezone, working_days: site.working_days };
   return json({ settings, programs, spaces, users, templates: TEMPLATES.map(t => ({ id: t.id, name: t.name, kind: t.kind, section: t.section, description: t.description, icon: t.icon, color: t.color })), fieldTypes: FIELD_TYPES });
 });
 

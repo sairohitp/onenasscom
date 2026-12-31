@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Building2, ListPlus, Plus, Trash2, X } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { ListPlus, Plus } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { useStaff, useTeams } from '@/lib/directory';
@@ -11,19 +11,21 @@ import { useMoney } from '@/lib/money';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Clamp, DataTable, useCursor, useUrlSort } from '@/components/app/data-table';
+import { Clamp, Count, DataTable, TwoPart, useCursor, useUrlSort } from '@/components/app/data-table';
 import { EntityLink, StaffPicker } from '@/components/app/fields';
-import { FacetFilter, FilterPanel, type FilterGroup, type FilterValues, type Match } from '@/components/app/filters';
+import { BLANK, FilterPanel, type FilterGroup, type FilterValues, type Match } from '@/components/app/filters';
 import { EngagementsDialog } from '@/components/app/engagements';
 import { ListPicker } from '@/components/app/org-intel';
-import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { MoreMenu, Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { RecycleBin } from '@/components/app/recycle-bin';
 
 export type OrgRow = {
@@ -49,6 +51,7 @@ export default function Organizations() {
   const [sorting, setSorting] = useUrlSort([{ id: 'name', desc: false }]);
   const [engaged, setEngaged] = useState<OrgRow | null>(null);
   const teams = useTeams(), staff = useStaff();
+  const noun: [string, string] = tab === 'startups' ? ['startup', 'startups'] : tab === 'corporates' ? ['corporate', 'corporates'] : ['organization', 'organizations'];
   useCrumbs([{ label: 'Directory' }, { label: 'Organizations', to: '/organizations' }, { label: TABS[tab][0] }]);
   useEffect(() => { setQuery({ q: dq || null }); }, [dq]);
 
@@ -63,38 +66,35 @@ export default function Organizations() {
   if (country) params.set('country', country);
   if (status && tab === 'corporates') params.set('partner_status', status);
   if (match === 'any') params.set('match', 'any');
-  if (sorting[0]?.id === 'updated_at') params.set('sort', 'updated');
+  if (sorting[0]) { params.set('sort', sorting[0].id); params.set('dir', sorting[0].desc ? 'desc' : 'asc'); }
   const source = useCursor<OrgRow>(`/api/organizations?${params}`);
 
   const columns = useMemo<ColumnDef<OrgRow>[]>(() => {
     const name: ColumnDef<OrgRow> = {
-      id: 'name', accessorKey: 'name', header: tab === 'corporates' ? 'Corporate' : 'Organization', size: 260, enableHiding: false, meta: { priority: true },
+      id: 'name', accessorKey: 'name', header: tab === 'corporates' ? 'Corporate' : tab === 'startups' ? 'Startup' : 'Organization', size: 260, enableHiding: false, meta: { priority: true },
       cell: ({ row: { original: o } }) => (
-        <div className="min-w-0">
-          <Clamp lines={1}><EntityLink id={o.id} type="organization">{o.name}</EntityLink></Clamp>
-          {o.parent_name && <p className="truncate text-xs text-muted-foreground">{RELATION[o.relation] ?? 'Entity'} of {o.parent_name}</p>}
-        </div>
+        <TwoPart main={<EntityLink id={o.id} type="organization">{o.name}</EntityLink>} sub={o.parent_name && `${RELATION[o.relation] ?? 'Entity'} of ${o.parent_name}`} />
       ),
     };
     const cols: ColumnDef<OrgRow>[] = [name];
-    if (tab === 'all') cols.push({ id: 'type', header: 'Type', size: 130, enableSorting: false, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.is_startup ? 'Startup' : null, o.is_corporate ? 'Corporate' : null].filter(Boolean).join(', ') || cap(o.kind)}</Clamp> });
-    if (tab === 'corporates') cols.push({ id: 'partner_status', header: 'Partner status', size: 150, enableSorting: false, meta: { priority: true },
+    if (tab === 'all') cols.push({ id: 'type', accessorFn: o => o.kind, header: 'Type', size: 130, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.is_startup ? 'Startup' : null, o.is_corporate ? 'Corporate' : null].filter(Boolean).join(', ') || cap(o.kind)}</Clamp> });
+    if (tab === 'corporates') cols.push({ id: 'partner_status', accessorKey: 'partner_status', header: 'Partner status', size: 150, meta: { priority: true },
       cell: ({ row: { original: o } }) => o.partner_status ? <Badge variant={o.partner_status === 'current' ? 'secondary' : 'outline'} className="font-normal">{PARTNER_STATUS[o.partner_status]}</Badge> : null });
-    cols.push({ id: 'sector', accessorKey: 'sector', header: 'Sector', size: 200, enableSorting: false, cell: ({ getValue }) => <Clamp>{getValue() as string}</Clamp> });
-    if (tab === 'startups') cols.push({ id: 'funding_stage', accessorKey: 'funding_stage', header: 'Funding stage', size: 140, enableSorting: false, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> });
+    cols.push({ id: 'sector', accessorKey: 'sector', header: 'Sector', size: 200, cell: ({ getValue }) => <Clamp>{getValue() as string}</Clamp> });
+    if (tab === 'startups') cols.push({ id: 'stage', accessorKey: 'funding_stage', header: 'Funding stage', size: 140, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> });
     cols.push(
-      { id: 'city', accessorFn: o => [o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', '), header: 'Location', size: 140, enableSorting: false, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', ')}</Clamp> },
-      { id: 'team', accessorKey: 'team_name', header: 'Team', size: 140, enableSorting: false, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> },
-      { id: 'spoc', accessorKey: 'spoc_name', header: 'SPOC', size: 160, enableSorting: false, cell: ({ row: { original: o } }) => o.spoc_id ? <Clamp lines={1}><EntityLink id={o.spoc_id} type="person" className="font-normal">{o.spoc_name}</EntityLink></Clamp> : null },
-      { id: 'people', header: 'People', size: 90, enableSorting: false, meta: { align: 'end' },
-        cell: ({ row: { original: o } }) => o.people_count ? <a className="hover:underline" href={`/organizations/${o.id}?tab=people`} onClick={e => linkClick(e, `/organizations/${o.id}?tab=people`)}>{num(o.people_count)}</a> : <span className="text-muted-foreground">0</span> },
+      { id: 'location', accessorFn: o => [o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', '), header: 'Location', size: 140, cell: ({ row: { original: o } }) => <Clamp lines={1}>{[o.city, o.country && o.country !== 'India' ? o.country : ''].filter(Boolean).join(', ')}</Clamp> },
+      { id: 'team', accessorKey: 'team_name', header: 'Team', size: 140, cell: ({ getValue }) => <Clamp lines={1}>{getValue() as string}</Clamp> },
+      { id: 'spoc', accessorKey: 'spoc_name', header: 'SPOC', size: 160, cell: ({ row: { original: o } }) => o.spoc_id ? <Clamp lines={1}><EntityLink id={o.spoc_id} type="person" className="font-normal">{o.spoc_name}</EntityLink></Clamp> : null },
+      { id: 'people', accessorFn: o => o.people_count, header: 'People', size: 90, sortDescFirst: true, meta: { align: 'end' },
+        cell: ({ row: { original: o } }) => <Count n={o.people_count} to={`/organizations/${o.id}?tab=people`} label={`${o.people_count} people at ${o.name}`} /> },
     );
-    if (tab !== 'startups') cols.push({ id: 'entities', header: 'Entities', size: 90, enableSorting: false, meta: { align: 'end' }, cell: ({ row: { original: o } }) => o.entity_count ? num(o.entity_count) : <span className="text-muted-foreground">0</span> });
+    if (tab !== 'startups') cols.push({ id: 'entities', accessorFn: o => o.entity_count, header: 'Entities', size: 90, sortDescFirst: true, meta: { align: 'end' }, cell: ({ row: { original: o } }) => <Count n={o.entity_count} /> });
     cols.push(
-      { id: 'engaged', header: tab === 'startups' ? 'Corporates engaged' : 'Startups engaged', size: 150, enableSorting: false, meta: { align: 'end', priority: true, label: 'Engaged' },
-        cell: ({ row: { original: o } }) => o.engaged_count ? <Button variant="link" size="sm" className="h-auto p-0 tabular-nums" onClick={() => setEngaged(o)}>{num(o.engaged_count)}</Button> : <span className="text-muted-foreground">0</span> },
-      { id: 'website', accessorKey: 'website', header: 'Website', size: 170, enableSorting: false, cell: ({ row: { original: o } }) => { const u = safeUrl(o.website); return u ? <Clamp lines={1}><a href={u} target="_blank" rel="noopener noreferrer" className="hover:underline">{host(o.website)}</a></Clamp> : null; } },
-      { id: 'updated_at', accessorKey: 'updated_at', header: 'Updated', size: 120, sortDescFirst: true, cell: ({ getValue }) => <span className="tabular-nums text-muted-foreground">{date(getValue() as number)}</span> },
+      { id: 'engaged', accessorFn: o => o.engaged_count, header: 'Engagements', size: 120, sortDescFirst: true, meta: { align: 'end', priority: true },
+        cell: ({ row: { original: o } }) => <Count n={o.engaged_count} onClick={() => setEngaged(o)} label={`${o.engaged_count} engagements of ${o.name}`} /> },
+      { id: 'website', accessorKey: 'website', header: 'Website', size: 170, cell: ({ row: { original: o } }) => { const u = safeUrl(o.website); return u ? <Clamp lines={1}><a href={u} target="_blank" rel="noopener noreferrer" className="hover:underline">{host(o.website)}</a></Clamp> : null; } },
+      { id: 'updated', accessorKey: 'updated_at', header: 'Updated', size: 124, sortDescFirst: true, cell: ({ getValue }) => <span className="tabular-nums text-muted-foreground">{date(getValue() as number)}</span> },
     );
     return cols;
   }, [tab]);
@@ -103,14 +103,16 @@ export default function Organizations() {
   const split = (v: string | null) => v ? v.split('|').filter(Boolean) : [];
   const values: FilterValues = { team: split(team), spoc: split(spoc), sector: split(sector), city: split(city), country: split(country), stage: split(stage), ...(tab === 'corporates' ? { status: split(status) } : {}) };
   const LABEL: Record<string, string> = { team: 'Team', spoc: 'SPOC', sector: 'Sector', city: 'City', country: 'Country', stage: 'Stage', status: 'Partner status' };
-  const nameOf = (k: string, v: string) => k === 'team' ? teams.find(t => t.id === v)?.name ?? 'Team' : k === 'spoc' ? staff.find(s => s.id === v)?.full_name ?? 'SPOC' : k === 'status' ? PARTNER_STATUS[v] ?? v : v;
+  const nameOf = (k: string, v: string) => v === BLANK ? 'Blank' : k === 'team' ? teams.find(t => t.id === v)?.name ?? 'Team' : k === 'spoc' ? staff.find(s => s.id === v)?.full_name ?? 'SPOC' : k === 'status' ? PARTNER_STATUS[v] ?? v : v;
   const applied = Object.entries(values).flatMap(([k, vs]) => vs.map(v => ({ key: `${k}:${v}`, label: `${LABEL[k]}: ${nameOf(k, v)}`, onRemove: () => setQuery({ [k]: vs.filter(x => x !== v).join('|') || null }) })));
   const clearAll = () => setQuery({ team: null, spoc: null, status: null, sector: null, city: null, stage: null, country: null, match: null });
-  const opt = (rows: { value: string; count: number }[] | undefined) => (rows ?? []).map(r => ({ value: r.value, label: r.value, count: r.count }));
+  // Choices by size, with "Blank" (never filled in) at the end so gaps in the directory can be found and closed.
+  const opt = (rows: { value: string; count: number }[] | undefined, name: (v: string) => string | undefined = v => v) => [...rows ?? []].sort((a, b) => Number(a.value === BLANK) - Number(b.value === BLANK))
+    .flatMap(r => { const label = r.value === BLANK ? 'Blank' : name(r.value); return label ? [{ value: r.value, label, count: r.count }] : []; });
   const groups: FilterGroup[] = [
-    { title: 'Ownership', filters: [{ key: 'team', label: 'Team', options: teams.map(t => ({ value: t.id, label: t.name, count: facets ? facets.team.find(x => x.value === t.id)?.count ?? 0 : undefined })).sort((a, b) => (b.count ?? 0) - (a.count ?? 0)) }, { key: 'spoc', label: 'SPOC', options: staff.map(s => ({ value: s.id, label: s.full_name })) }] },
+    { title: 'Ownership', filters: [{ key: 'team', label: 'Team', options: opt(facets?.team, v => teams.find(t => t.id === v)?.name) }, { key: 'spoc', label: 'SPOC', options: opt(facets?.spoc, v => staff.find(s => s.id === v)?.full_name) }] },
     { title: 'Company', filters: [{ key: 'sector', label: 'Sector', options: opt(facets?.sector) }, ...(tab !== 'corporates' ? [{ key: 'stage', label: 'Funding stage', options: opt(facets?.stage) }] : []),
-      ...(tab === 'corporates' ? [{ key: 'status', label: 'Partner status', options: (facets?.partner_status ?? []).map(r => ({ value: r.value, label: PARTNER_STATUS[r.value] ?? r.value, count: r.count })) }] : [])] },
+      ...(tab === 'corporates' ? [{ key: 'status', label: 'Partner status', options: opt(facets?.partner_status, v => PARTNER_STATUS[v] ?? v) }] : [])] },
     { title: 'Location', filters: [{ key: 'country', label: 'Country', options: opt(facets?.country), regions: true }, { key: 'city', label: 'City', options: opt(facets?.city) }] },
   ];
   const toQuery = (v: FilterValues, m: Match) => ({ team: v.team?.join('|') || null, spoc: v.spoc?.join('|') || null, sector: v.sector?.join('|') || null, city: v.city?.join('|') || null,
@@ -126,22 +128,19 @@ export default function Organizations() {
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="Organizations"
-        actions={<div className="flex items-center gap-2">{admin && <Button variant="outline" onClick={() => setBin(true)}><Trash2 /> Recycle bin</Button>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></div>} />
-      <AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
-        <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
-      </Tabs>
-      <DataTable id={`orgs-${tab}`} columns={columns} source={source} noun={['organization', 'organizations']} saved
-        search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} ${tab === 'all' ? 'organizations' : TABS[tab][0].toLowerCase()} by name, sector or website` }}
-        sort={{ value: sorting, onChange: s => setSorting(s.length ? [{ id: s[0].id === 'updated_at' ? 'updated_at' : 'name', desc: s[0].id === 'updated_at' }] : [{ id: 'name', desc: false }]) }}
-        filters={<>
-          <FacetFilter title="Team" value={team} onChange={v => setQuery({ team: v })} options={teams.map(t => ({ value: t.id, label: t.name, count: t.organizations }))} />
-          <FacetFilter title="SPOC" value={spoc} onChange={v => setQuery({ spoc: v })} options={staff.map(s => ({ value: s.id, label: s.full_name }))} />
-          <FilterPanel groups={groups} values={values} match={match} noun={['organization', 'organizations']} count={countFor} onApply={(v, m) => setQuery(toQuery(v, m))} />
+        tabs={<>
+          <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
+            <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
+          </Tabs>
+          <AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />
         </>}
+        actions={<>{admin && <MoreMenu><DropdownMenuItem onSelect={() => setBin(true)}>Recycle bin</DropdownMenuItem></MoreMenu>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></>} />
+      <DataTable id={`orgs-${tab}`} columns={columns} source={source} noun={noun} saved
+        search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} ${noun[1]}` }}
+        sort={{ value: sorting, onChange: setSorting }}
+        filters={<FilterPanel groups={groups} values={values} match={match} noun={noun} count={countFor} onApply={(v, m) => setQuery(toQuery(v, m))} />}
         applied={applied} onClearAll={clearAll} knownParams={['team', 'spoc', 'status', 'sector', 'city', 'country', 'stage', 'match']}
         preview={{ title: o => o.name, href: o => `/organizations/${o.id}`, body: o => <OrgPreview o={o} /> }}
-        guide={{ title: 'Working with this list', body: <>Search by name, sector or website. Filters narrows by team, sector, stage or location, and can match all or any of them. Save a filtered list under Saved to find it on Home and be told when new organizations match. The eye icon previews a row without leaving the list.</> }}
         onOpen={o => navigate(`/organizations/${o.id}`)}
         selectable
         bulk={(ids, clear) => <>
@@ -159,7 +158,7 @@ export default function Organizations() {
         exportRow={o => ({ Name: o.name, Type: [o.is_startup ? 'Startup' : '', o.is_corporate ? 'Corporate' : ''].filter(Boolean).join(', ') || o.kind, 'Partner status': PARTNER_STATUS[o.partner_status] ?? '',
           Sector: o.sector, 'Funding stage': o.funding_stage ?? '', City: o.city, Country: o.country, Website: o.website, Team: o.team_name ?? '', SPOC: o.spoc_name ?? '',
           'Group entity': o.parent_name ?? '', People: o.people_count, Engaged: o.engaged_count })}
-        empty={{ title: 'No organizations yet', description: 'Add one, or import a list from Excel.', icon: <Building2 /> }}
+        empty={{ title: `No ${noun[1]} yet` }}
       />
       {engaged && <EngagementsDialog kind="organization" id={engaged.id} name={engaged.name} onClose={() => setEngaged(null)} />}
       <NewOrganization open={query.get('new') === '1'} defaultKind={tab === 'corporates' ? 'corporate' : 'startup'} onClose={() => setQuery({ new: null })}
@@ -190,20 +189,14 @@ function NewOrganization({ open, defaultKind, onClose, onCreated, teams, staff }
     } finally { setBusy(false); }
   };
   return (
-    <Dialog open={open} onOpenChange={o => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <form onSubmit={submit} noValidate>
-          <DialogHeader>
-            <DialogTitle>New organization</DialogTitle>
-            <DialogDescription>Add the details you know now; the rest can wait for the profile page.</DialogDescription>
-          </DialogHeader>
-          <FieldGroup className="py-5">
+    <ResponsiveDialog open={open} onOpenChange={o => !o && onClose()} title="New organization">
+        <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+          <FieldGroup>
             <Field data-invalid={!!(err.name || err.dup)}>
               <FieldLabel htmlFor="org-name">Name</FieldLabel>
-              <Input id="org-name" autoFocus value={v.name} aria-invalid={!!(err.name || err.dup)} maxLength={300} onChange={e => { setV({ ...v, name: e.target.value }); setErr({}); }} placeholder="Common name, for example Hindustan Unilever" />
+              <Input id="org-name" autoFocus required value={v.name} aria-invalid={!!(err.name || err.dup)} maxLength={300} onChange={e => { setV({ ...v, name: e.target.value }); setErr({}); }} placeholder="Hindustan Unilever" />
               {err.name && <FieldError>{err.name}</FieldError>}
               {err.dup && <FieldError>This organization is already in the directory. <a className="underline" href={`/organizations/${err.dup}`} onClick={e => { linkClick(e, `/organizations/${err.dup}`); onClose(); }}>Open it</a></FieldError>}
-              <FieldDescription>Separate legal entities (an Indian entity and its global parent, say) are added separately and linked as a group on the profile.</FieldDescription>
             </Field>
             <Field>
               <FieldLabel>Type</FieldLabel>
@@ -214,25 +207,24 @@ function NewOrganization({ open, defaultKind, onClose, onCreated, teams, staff }
               </RadioGroup>
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field><FieldLabel htmlFor="org-web">Website <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="org-web" value={v.website} onChange={e => setV({ ...v, website: e.target.value })} placeholder="example.com" /></Field>
-              <Field><FieldLabel htmlFor="org-city">City <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Input id="org-city" value={v.city} onChange={e => setV({ ...v, city: e.target.value })} /></Field>
+              <Field><FieldLabel htmlFor="org-web">Website</FieldLabel><Input id="org-web" value={v.website} onChange={e => setV({ ...v, website: e.target.value })} placeholder="example.com" /></Field>
+              <Field><FieldLabel htmlFor="org-city">City</FieldLabel><Input id="org-city" value={v.city} onChange={e => setV({ ...v, city: e.target.value })} /></Field>
               <Field>
-                <FieldLabel htmlFor="org-team">Team <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel>
+                <FieldLabel htmlFor="org-team">Team</FieldLabel>
                 <Select value={v.team_id || '__none'} onValueChange={x => setV({ ...v, team_id: x === '__none' ? '' : x })}>
                   <SelectTrigger id="org-team" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="__none">No team</SelectItem>{teams.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}</SelectContent>
                 </Select>
               </Field>
-              <Field><FieldLabel htmlFor="org-spoc">SPOC <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><StaffPicker id="org-spoc" value={v.spoc_id} onChange={spoc_id => setV({ ...v, spoc_id })} staff={staff} /></Field>
+              <Field><FieldLabel htmlFor="org-spoc">SPOC</FieldLabel><StaffPicker id="org-spoc" value={v.spoc_id} onChange={spoc_id => setV({ ...v, spoc_id })} staff={staff} /></Field>
             </div>
           </FieldGroup>
-          <DialogFooter>
+          <DialogActions>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy}>{busy && <Spinner />}Add organization</Button>
-          </DialogFooter>
+            <Button type="submit" disabled={busy}>{busy && <Spinner over />}Add organization</Button>
+          </DialogActions>
         </form>
-      </DialogContent>
-    </Dialog>
+    </ResponsiveDialog>
   );
 }
 
@@ -251,10 +243,12 @@ function AskBar({ onApply }: { onApply: (q: Record<string, string>) => void }) {
     } catch (e) { fail(e); } finally { setBusy(false); }
   };
   return (
-    <div className="flex flex-col gap-1">
-      <form onSubmit={e => { e.preventDefault(); go(); }} className="flex gap-2" aria-label="Describe what to show">
-        <Input value={text} onChange={e => setText(e.target.value)} placeholder="Describe what to show, for example: fintech startups in Bengaluru at seed stage" maxLength={300} aria-label="Describe what to show" />
-        <Button type="submit" variant="outline" disabled={busy || !text.trim()}>Show</Button>
+    <div className="flex min-w-0 flex-1 basis-full flex-col gap-1 sm:basis-0">
+      <form onSubmit={e => { e.preventDefault(); go(); }} aria-label="Describe what to show">
+        <InputGroup className="h-8">
+          <InputGroupInput value={text} onChange={e => setText(e.target.value)} placeholder="Fintech startups in Bengaluru at seed stage" maxLength={300} aria-label="Describe what to show" />
+          <InputGroupAddon align="inline-end"><InputGroupButton type="submit" disabled={busy || !text.trim()}>{busy ? <Spinner /> : 'Show'}</InputGroupButton></InputGroupAddon>
+        </InputGroup>
       </form>
       {note && <p className="text-xs text-muted-foreground" aria-live="polite">
         {note.used.length ? `Applied ${note.used.join(', ')}.` : 'No filter matched those words; the list is unchanged.'}
@@ -266,7 +260,7 @@ function AskBar({ onApply }: { onApply: (q: Record<string, string>) => void }) {
 }
 
 type Facet = { value: string; count: number };
-type Facets = { team: Facet[]; sector: Facet[]; city: Facet[]; country: Facet[]; stage: Facet[]; partner_status: Facet[] };
+type Facets = { team: Facet[]; spoc: Facet[]; sector: Facet[]; city: Facet[]; country: Facet[]; stage: Facet[]; partner_status: Facet[] };
 /** Filter options with counts for one tab, loaded once per tab. */
 function useFacets(kind: string) {
   const [f, setF] = useState<Facets | null>(null);

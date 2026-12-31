@@ -1,14 +1,14 @@
 // Badges (Sched S:8): a template gallery, an editor with the badge at the right that follows every change, front and back,
 // and a print sheet. Sizes are real millimetres, so the screen preview is the printed size.
 import { useEffect, useMemo, useState } from 'react';
-import { IdCard, LayoutTemplate, Pencil, Printer, Users } from 'lucide-react';
+import { LayoutTemplate, Pencil, Printer } from 'lucide-react';
 import { api, patch } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { plural } from '@/lib/format';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -97,7 +97,7 @@ export function EventBadges({ e, admin, onChanged, tickets }: { e: { id: string;
 
   if (mode === 'gallery') return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={() => setMode('sheet')}>Back</Button><p className="text-sm text-muted-foreground">Choose a template to open it in the editor.</p></div>
+      <div className="flex items-center gap-2"><Button variant="outline" size="sm" onClick={() => setMode('sheet')}>Back</Button><h3 className="font-semibold">Badge templates</h3></div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{TEMPLATES.map(([k, l, about]) => (
         <button key={k} type="button" className="flex flex-col items-center gap-2 rounded-lg border p-3 text-start transition-colors hover:bg-muted/50" onClick={() => { setDraft({ ...design, template: k }); setMode('editor'); }}>
           <div className="pointer-events-none h-[250px] origin-top scale-[0.62]" aria-hidden><Face d={{ ...design, template: k }} side="front" p={SAMPLE} event={e} banner={d.has_banner} /></div>
@@ -121,11 +121,9 @@ export function EventBadges({ e, admin, onChanged, tickets }: { e: { id: string;
         <Button className="ms-auto" onClick={() => print()} disabled={!all.length}><Printer /> Print {plural(all.length, 'badge')}{design.back.on ? ' with backs' : ''}</Button>
       </div>
       <p className="text-sm text-muted-foreground print:hidden">
-        {TEMPLATES.find(t => t[0] === design.template)?.[1]}, {SIZES.find(s => s[0] === design.size)?.[1]}, {MEDIA.find(m => m[0] === design.medium)?.[1].toLowerCase()}.
-        {' '}{design.roles.length ? 'For the roles and tickets chosen in the editor.' : 'For confirmed attendees and speakers.'} {design.front.qr ? 'The QR code' : 'The barcode'} is the ticket code; a scanner at Check-in reads it.
-        {design.back.on ? ' Print double-sided, flipping on the long edge.' : ''}
+        {TEMPLATES.find(t => t[0] === design.template)?.[1]}, {SIZES.find(s => s[0] === design.size)?.[1]}, {MEDIA.find(m => m[0] === design.medium)?.[1].toLowerCase()}{design.back.on ? ', double-sided, flipped on the long edge' : ''}
       </p>
-      {!all.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Users /></EmptyMedia><EmptyTitle>No badges yet</EmptyTitle><EmptyDescription>Badges appear for confirmed attendees and speakers{design.roles.length ? ' in the roles and tickets chosen' : ''}.</EmptyDescription></EmptyHeader></Empty> : (
+      {!all.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No badges yet</EmptyTitle></EmptyHeader></Empty> : (
         <div className="badge-sheet flex flex-col gap-6 print:gap-0">
           <div className={`flex flex-wrap ${design.medium === 'sheet' ? 'gap-[2mm]' : 'gap-0'}`}>{all.map(p => <Face key={p.id} d={design} side="front" p={p} event={e} banner={d.has_banner} />)}</div>
           {design.back.on && <div className={`flex flex-wrap break-before-page ${design.medium === 'sheet' ? 'gap-[2mm]' : 'gap-0'}`} aria-label="Backs of the badges">
@@ -159,7 +157,7 @@ function Editor({ e, start, tickets, hasBanner, sample, onCancel, onSave }: { e:
           {sel('bd-medium', 'Print medium', v.medium, MEDIA, medium => setV({ ...v, medium }))}
           {sel('bd-design', 'Design', v.template, TEMPLATES, template => setV({ ...v, template }))}
           {sel('bd-theme', 'Base colour theme', v.theme, THEMES, theme => setV({ ...v, theme }))}
-          <FieldSet><FieldLegend variant="label">Roles and tickets</FieldLegend><FieldDescription>Who gets this badge. None ticked means every confirmed attendee and speaker.</FieldDescription>
+          <FieldSet><FieldLegend variant="label">Roles and tickets</FieldLegend><FieldDescription>None ticked means everyone confirmed</FieldDescription>
             <FieldGroup data-slot="checkbox-group" className="gap-2">
               {([['attendees', 'All attendees'], ['speakers', 'Speakers, moderators and artists'], ...tickets.map(t => [`ticket:${t.id}`, `Ticket: ${t.name}`])] as [string, string][]).map(([k, l]) => (
                 <Field key={k} orientation="horizontal"><Checkbox id={`bd-r-${k}`} checked={v.roles.includes(k)} onCheckedChange={c => role(k, !!c)} /><FieldLabel htmlFor={`bd-r-${k}`} className="font-normal">{l}</FieldLabel></Field>))}
@@ -168,26 +166,26 @@ function Editor({ e, start, tickets, hasBanner, sample, onCancel, onSave }: { e:
             <FieldSet><FieldLegend variant="label">Text fields</FieldLegend><FieldGroup className="gap-3">
               {sw('bd-ev', 'Event name', v.front.event, c => front('event', c))}{sw('bd-org', 'Organisation', v.front.org, c => front('org', c))}{sw('bd-tk', 'Ticket type or role', v.front.ticket, c => front('ticket', c))}
             </FieldGroup></FieldSet>
-            <FieldSet><FieldLegend variant="label">Images</FieldLegend>{sw('bd-img', 'Event banner', v.front.banner && hasBanner, c => front('banner', c), hasBanner ? 'The banner from Details.' : 'Upload a banner under Details first.', !hasBanner)}</FieldSet>
+            <FieldSet><FieldLegend variant="label">Images</FieldLegend>{sw('bd-img', 'Event banner', v.front.banner && hasBanner, c => front('banner', c), hasBanner ? undefined : 'No banner uploaded', !hasBanner)}</FieldSet>
             <FieldSet><FieldLegend variant="label">QR code</FieldLegend><FieldGroup className="gap-3">
-              {sw('bd-qr', 'QR code', v.front.qr, c => front('qr', c), 'Carries the ticket code, so the Check-in scanner identifies the person.')}
+              {sw('bd-qr', 'QR code', v.front.qr, c => front('qr', c))}
               {sw('bd-bc', 'Barcode instead', v.front.barcode, c => front('barcode', c))}
             </FieldGroup></FieldSet>
           </> : <FieldSet><FieldLegend variant="label">Back of the badge</FieldLegend><FieldGroup className="gap-3">
-            {sw('bd-back', 'Print a back', v.back.on, on => back({ on }), 'Prints after the fronts, ready for double-sided printing.')}
-            {sw('bd-bn', 'Name on the back too', v.back.name, name => back({ name }), 'Badges often turn round on a lanyard.', !v.back.on)}
+            {sw('bd-back', 'Print a back', v.back.on, on => back({ on }))}
+            {sw('bd-bn', 'Name on the back too', v.back.name, name => back({ name }), undefined, !v.back.on)}
             <Field><FieldLabel htmlFor="bd-bh">Heading</FieldLabel><Input id="bd-bh" maxLength={80} disabled={!v.back.on} placeholder="Wi-Fi and help" value={v.back.heading} onChange={x => back({ heading: x.target.value })} /></Field>
             <Field><FieldLabel htmlFor="bd-bt">Text</FieldLabel><Textarea id="bd-bt" rows={5} maxLength={600} disabled={!v.back.on} placeholder={'Network: Summit-Guest\nHelp desk: Hall A entrance'} value={v.back.text} onChange={x => back({ text: x.target.value })} />
               <FieldDescription>{v.back.text.length} of 600 characters.</FieldDescription></Field>
-            {sw('bd-bq', 'QR code to the event page', v.back.qr_event, qr_event => back({ qr_event }), 'Opens the schedule on a phone.', !v.back.on)}
+            {sw('bd-bq', 'QR code to the event page', v.back.qr_event, qr_event => back({ qr_event }), undefined, !v.back.on)}
           </FieldGroup></FieldSet>}
         </FieldGroup>
         <div className="flex flex-1 flex-col items-center gap-3 rounded-lg bg-muted/40 p-4">
           <ToggleGroup type="single" variant="outline" size="sm" value={side} onValueChange={x => x && setSide(x as 'front' | 'back')} aria-label="Side of the badge">
             <ToggleGroupItem value="front">Front</ToggleGroupItem><ToggleGroupItem value="back">Back</ToggleGroupItem></ToggleGroup>
-          {side === 'back' && !v.back.on ? <Empty className="border bg-background"><EmptyHeader><EmptyMedia variant="icon"><IdCard /></EmptyMedia><EmptyTitle>No back</EmptyTitle><EmptyDescription>Turn on Print a back to design it.</EmptyDescription></EmptyHeader></Empty>
+          {side === 'back' && !v.back.on ? <Empty className="border bg-background"><EmptyHeader><EmptyTitle>No back</EmptyTitle></EmptyHeader></Empty>
             : <Face d={v} side={side} p={sample} event={e} banner={hasBanner} />}
-          <p className="text-xs text-muted-foreground">Shown at printed size{sample.id === 'sample' ? ', with a sample attendee' : `, with ${sample.name}`}.</p>
+          <p className="text-xs text-muted-foreground">Printed size</p>
         </div>
       </div>
     </div>

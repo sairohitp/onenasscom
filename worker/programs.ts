@@ -27,7 +27,9 @@ on('GET', '/api/programs', async ({ env, req, user }) => {
   if (status === 'active') where.push('pr.archived = 0');
   if (status === 'inactive') where.push('pr.archived = 1');
   if (p.get('fav') === '1') where.push('f.user_id IS NOT NULL');
-  const { results } = await env.DB.prepare(`SELECT pr.id, pr.name, pr.short, pr.archived, f.user_id IS NOT NULL AS favourite,
+  const { results } = await env.DB.prepare(`SELECT pr.id, pr.name, pr.short, pr.archived, pr.created_at, f.user_id IS NOT NULL AS favourite,
+    COALESCE((SELECT u.name FROM program_members m JOIN users u ON u.id = m.user_id WHERE m.program_id = pr.id AND m.role = 'lead' ORDER BY u.name LIMIT 1), (SELECT name FROM users WHERE id = pr.lead_id)) AS lead,
+    (SELECT COUNT(*) FROM program_members m WHERE m.program_id = pr.id) AS members,
     (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role = 'campaign') AS campaigns,
     (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role = 'cohort') AS cohorts,
     (SELECT COUNT(*) FROM spaces s WHERE s.program_id = pr.id AND s.archived = 0 AND s.role NOT IN ('campaign','cohort')) AS trackers

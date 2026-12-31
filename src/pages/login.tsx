@@ -101,12 +101,12 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
   );
   const codeForm = (purpose: 'email' | 'reset', label: string) => (
     <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); verify(); }}>
-      <p className="text-muted-foreground">If {email.trim()} can sign in, we have sent it a six-digit code. It expires in 10 minutes.</p>
+      <p className="text-muted-foreground">If {email.trim()} can sign in, a six-digit code is on its way. It expires in 10 minutes.</p>
       <Field>
         <FieldLabel htmlFor="otp">Six-digit code</FieldLabel>
         <Otp key={flow} value={code} onChange={setCode} onComplete={v => verify(v)} />
       </Field>
-      <Button type="submit" disabled={busy || code.length !== 6}>{busy && <Spinner />} {label}</Button>
+      <Button type="submit" disabled={busy || code.length !== 6}>{busy && <Spinner over />} {label}</Button>
       <Button type="button" variant="ghost" disabled={busy} onClick={() => sendCode(purpose, step, true)}>Send a new code</Button>
       <Button type="button" variant="ghost" onClick={() => go(purpose === 'reset' ? 'reset' : 'code')}>Use a different email</Button>
       {back}
@@ -129,7 +129,7 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
               </div>
               <Input id="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
             </Field>
-            <Button type="submit" disabled={busy}>{busy && <Spinner />} Sign in</Button>
+            <Button type="submit" disabled={busy}>{busy && <Spinner over />} Sign in</Button>
             <Button type="button" variant="ghost" onClick={() => go('code')}>Email me a sign-in code instead</Button>
           </form>
           <FieldSeparator>or</FieldSeparator>
@@ -146,7 +146,7 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
           <p className="text-muted-foreground">{step === 'code' ? 'We will email you a code that signs you in. No password needed.'
             : creating ? 'We will email you a code to confirm the address. Then you choose a password.' : 'We will email you a code to confirm it is you. Then you choose a new password.'}</p>
           {emailField}
-          <Button type="submit" disabled={busy}>{busy && <Spinner />} Email me a code</Button>
+          <Button type="submit" disabled={busy}>{busy && <Spinner over />} Email me a code</Button>
           {back}
         </form>
       )}
@@ -159,7 +159,7 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
             {recovery ? <Input id="recovery" autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} value={code} onChange={e => setCode(e.target.value)} autoFocus />
               : <Otp value={code} onChange={setCode} onComplete={v => secondStep(v)} />}
           </Field>
-          <Button type="submit" disabled={busy || !code}>{busy && <Spinner />} Sign in</Button>
+          <Button type="submit" disabled={busy || !code}>{busy && <Spinner over />} Sign in</Button>
           <Button type="button" variant="ghost" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use the authenticator app' : 'Use a recovery code instead'}</Button>
           <Button type="button" variant="ghost" onClick={() => { history.replaceState(null, '', `/login?next=${encodeURIComponent(next)}`); go('password'); }}>Back to sign in</Button>
         </form>
@@ -169,18 +169,18 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
 
       {step === 'resetNew' && (
         <form className="flex flex-col gap-3" noValidate onSubmit={e => { e.preventDefault(); savePassword(); }}>
-          <p className="text-muted-foreground">Email confirmed for {email.trim()}. This screen expires in 10 minutes.</p>
+          <p className="text-muted-foreground">{email.trim()}, confirmed for 10 minutes</p>
           <input type="email" autoComplete="username" value={email.trim()} readOnly hidden />
           <Field>
             <FieldLabel htmlFor="new-password">New password</FieldLabel>
             <Input id="new-password" type="password" autoComplete="new-password" autoFocus value={password} onChange={e => setPassword(e.target.value)} />
-            <FieldDescription>At least 12 characters. A short phrase is easier to remember. Passwords found in known data breaches are refused.</FieldDescription>
+            <FieldDescription>At least 12 characters</FieldDescription>
           </Field>
           <Field>
             <FieldLabel htmlFor="confirm-password">Confirm new password</FieldLabel>
             <Input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} />
           </Field>
-          <Button type="submit" disabled={busy || !password || !confirm}>{busy && <Spinner />} Save password</Button>
+          <Button type="submit" disabled={busy || !password || !confirm}>{busy && <Spinner over />} Save password</Button>
           {back}
         </form>
       )}
@@ -188,7 +188,7 @@ export function SignIn({ next = '/', heading = false, mfa = '' }: { next?: strin
       {step === 'resetDone' && (
         <div className="flex flex-col gap-3">
           <p>{creating ? 'Your account is ready and your password is saved.' : 'Your password has been changed.'} You are signed in as {email.trim()}. Use this password the next time you sign in.</p>
-          {!creating && <p className="text-muted-foreground">For your security, other devices have been signed out.</p>}
+          {!creating && <p className="text-muted-foreground">Other devices have been signed out</p>}
           <Button onClick={() => location.assign(dest)}>Continue</Button>
         </div>
       )}
@@ -210,15 +210,15 @@ export function PasswordDialog({ open, onOpenChange }: { open: boolean; onOpenCh
     setBusy(false);
   };
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={has ? 'Change password' : 'Set a password'} description="Sign in with your email and this password. Saving signs you out on other devices.">
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title={has ? 'Change password' : 'Set a password'} description="Saving signs you out on other devices">
       <form className="flex flex-col gap-3" onSubmit={save}>
         {has && <Field><FieldLabel htmlFor="cur-pw">Current password</FieldLabel><Input id="cur-pw" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} /></Field>}
         <Field>
           <FieldLabel htmlFor="new-pw">New password</FieldLabel>
           <Input id="new-pw" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} />
-          <FieldDescription>At least 12 characters. Passwords found in known data breaches are refused.</FieldDescription>
+          <FieldDescription>At least 12 characters</FieldDescription>
         </Field>
-        <Button type="submit" disabled={busy || has === null || password.length < 12}>{busy && <Spinner />} Save password</Button>
+        <Button type="submit" disabled={busy || has === null || password.length < 12}>{busy && <Spinner over />} Save password</Button>
       </form>
     </ResponsiveDialog>
   );

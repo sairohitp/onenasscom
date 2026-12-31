@@ -58,14 +58,14 @@ function General({ space }: { space: Space }) {
     try { const r = await post<{ id: string }>(`/api/spaces/${space.id}/duplicate`, { name: name === space.name ? `${name} (copy)` : name }); await reload(); ok('Copy created. It starts closed and unpublished.'); navigate(`/s/${r.id}?panel=settings`); } catch (err) { fail(err); }
   };
   const archive = async () => {
-    if (!await confirm({ title: `Archive ${space.name}?`, description: 'It disappears for everyone. The records are kept and can be restored from the database.', action: 'Archive space', destructive: true })) return;
+    if (!await confirm({ title: `Archive ${space.name}?`, description: 'It disappears for everyone. Its records are kept.', action: 'Archive space', destructive: true })) return;
     try { await del(`/api/spaces/${space.id}`); await reload(); navigate('/'); } catch (err) { fail(err); }
   };
   return (
     <form onSubmit={save} className="max-w-2xl">
       <FieldGroup>
         <Field><FieldLabel htmlFor="g-name">Name</FieldLabel><Input id="g-name" value={s.name} maxLength={80} required onChange={e => setS({ ...s, name: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="g-desc">Description <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="g-desc" rows={2} value={s.description} maxLength={500} onChange={e => setS({ ...s, description: e.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="g-desc">Description</FieldLabel><Textarea id="g-desc" rows={2} value={s.description} maxLength={500} onChange={e => setS({ ...s, description: e.target.value })} /></Field>
         <div className="grid gap-6 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="g-title">What one record is called</FieldLabel>
@@ -86,7 +86,7 @@ function General({ space }: { space: Space }) {
               <AccordionTrigger>Public page</AccordionTrigger>
               <AccordionContent className="space-y-2">
                 <Field orientation="horizontal"><Switch id="g-pub" checked={!!s.settings.publish} onCheckedChange={v => setting('publish', v)} /><FieldLabel htmlFor="g-pub" className="font-normal">Publish on the public site</FieldLabel></Field>
-                <FieldDescription>Anyone with the link can read it at {location.origin}/r/{space.key}. Only fields marked public, and records in a stage with a public label, are shown.</FieldDescription>
+                <FieldDescription>Anyone can read it at {location.host}/r/{space.key}</FieldDescription>
               </AccordionContent>
             </AccordionItem>
           )}
@@ -101,7 +101,7 @@ function General({ space }: { space: Space }) {
               <AccordionTrigger>Applications</AccordionTrigger>
               <AccordionContent className="space-y-3">
                 <Field orientation="horizontal"><Switch id="g-open" checked={!!s.settings.open} onCheckedChange={v => setting('open', v)} /><FieldLabel htmlFor="g-open" className="font-normal">Accepting applications</FieldLabel></Field>
-                <Field><FieldLabel htmlFor="g-intro">Introduction above the form <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="g-intro" rows={3} maxLength={2000} value={s.settings.intro || ''} onChange={e => setting('intro', e.target.value)} /></Field>
+                <Field><FieldLabel htmlFor="g-intro">Introduction above the form</FieldLabel><Textarea id="g-intro" rows={3} maxLength={2000} value={s.settings.intro || ''} onChange={e => setting('intro', e.target.value)} /></Field>
               </AccordionContent>
             </AccordionItem>
             <AccordionItem value="criteria">
@@ -142,7 +142,6 @@ function Stages({ space, initial, onSaved }: { space: Space; initial: Stage[]; o
   const save = async () => { try { await put(`/api/spaces/${space.id}/stages`, { stages: rows }); await reload(); ok('Stages saved'); onSaved(); } catch (e) { fail(e); } };
   return (
     <div className="flex max-w-4xl flex-col gap-4">
-      <p className="text-sm text-muted-foreground">Stages are the board's columns, in order. Open and Active count as in progress; Done and Closed as finished. Records in a removed stage move to the first one.</p>
       <div className="overflow-x-auto rounded-lg border">
         <Table>
           <TableHeader><TableRow><TableHead className="w-20">Order</TableHead><TableHead>Name</TableHead><TableHead className="w-36">Type</TableHead>{shows && <TableHead>{space.kind === 'program' ? 'Applicant sees' : 'Public sees'}</TableHead>}<TableHead className="w-12"><span className="sr-only">Remove</span></TableHead></TableRow></TableHeader>
@@ -178,12 +177,11 @@ function Fields({ space, initial, onSaved }: { space: Space; initial: F[]; onSav
   const shows = space.kind === 'program' || space.settings.publish;
   const save = async () => { try { await put(`/api/spaces/${space.id}/fields`, { fields: rows }); ok('Fields saved'); onSaved(); } catch (e) { fail(e); } };
   const remove = async (i: number) => {
-    if (rows[i].id && !await confirm({ title: `Remove "${rows[i].label}"?`, description: 'Its values stay in each record\'s history but disappear from the records once you save.', action: 'Remove field', destructive: true })) return;
+    if (rows[i].id && !await confirm({ title: `Remove "${rows[i].label}"?`, description: 'Its values disappear from the records once you save. They stay in each record\'s history.', action: 'Remove field', destructive: true })) return;
     setRows(rows.filter((_, j) => j !== i));
   };
   return (
     <div className="flex flex-col gap-4">
-      <p className="max-w-3xl text-sm text-muted-foreground">Every record has a title{space.settings.hideStages ? '' : ' and a stage'}. Add the other details your team keeps here. "In table" shows a field as a column. A field's type cannot change once saved.</p>
       <div className="overflow-x-auto rounded-lg border">
         <Table className="min-w-[56rem]">
           <TableHeader><TableRow>

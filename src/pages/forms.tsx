@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, Copy, ExternalLink, FileText, Link2, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, ExternalLink, Link2, Plus, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
-import { ago, date, dateTime, num, plural } from '@/lib/format';
+import { date, dateTime, plural } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
-import { useDebounced } from '@/hooks/use-debounced';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarSeparator, MenubarShortcut, MenubarTrigger } from '@/components/ui/menubar';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -23,14 +20,14 @@ import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { DatePicker } from '@/components/app/fields';
-import { FacetFilter, ResetFilters } from '@/components/app/filters';
 import { FormFill, type Question } from '@/components/app/form-fill';
+import { CampaignField, ProgramField } from '@/components/app/picker';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { RowsTable, type Col } from '@/components/app/rows-table';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 
@@ -58,57 +55,25 @@ function FormList() {
   const { query } = useLocation();
   const [forms, setForms] = useState<FormRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [q, setQ] = useState('');
-  const [adding, setAdding] = useState(false);
-  const dq = useDebounced(q, 150).toLowerCase();
-  const type = query.get('type'), status = query.get('status'), prog = query.get('program');
   useCrumbs([{ label: 'Work' }, { label: 'Forms' }]);
-  const load = () => api('/api/forms').then(r => setForms(r.forms)).catch(e => setErr(e.message));
+  const load = () => api('/api/forms').then(r => { setForms(r.forms); setErr(null); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
-  const all = forms ?? [];
-  const list = all.filter(f => (!type || f.type === type) && (!status || f.status === status) && (!prog || f.program_id === prog) && (!dq || f.title.toLowerCase().includes(dq)));
-  const count = (k: keyof FormRow, v: string) => all.filter(f => f[k] === v).length;
+  const cols = useMemo<Col<FormRow>[]>(() => [
+    { id: 'title', label: 'Form', value: f => f.title, size: 340 },
+    { id: 'type', label: 'Type', kind: 'choice', value: f => f.type, names: FORM_TYPE, size: 120, priority: true },
+    { id: 'program', label: 'Program', kind: 'choice', value: f => f.program_id, names: Object.fromEntries(boot.programs.map(p => [p.id, p.short || p.name])), size: 140 },
+    { id: 'campaign', label: 'Campaign', kind: 'choice', value: f => f.space_id, names: Object.fromEntries(boot.spaces.map(s => [s.id, s.name])), size: 260 },
+    { id: 'status', label: 'Status', kind: 'choice', value: f => f.status, names: STATUS, cell: f => <StatusBadge s={f.status} />, size: 100, priority: true },
+    { id: 'responses', label: 'Responses', kind: 'number', value: f => f.responses },
+    { id: 'updated', label: 'Changed', kind: 'moment', value: f => f.updated_at },
+  ], [boot]);
+  const add = isAdmin(me) && <Button onClick={() => setQuery({ new: '1' })}><Plus /> New form</Button>;
 
   return (
     <Page>
-      <PageHeader title="Forms"
-        actions={isAdmin(me) && <Button onClick={() => setAdding(true)}><Plus /> New form</Button>} />
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-8 w-full sm:w-72">
-          <InputGroupAddon><Search /></InputGroupAddon>
-          <InputGroupInput value={q} onChange={e => setQ(e.target.value)} placeholder={`Search ${plural(all.length, 'form')}`} aria-label="Search forms" />
-        </InputGroup>
-        <FacetFilter title="Type" value={type} onChange={v => setQuery({ type: v })} options={Object.entries(FORM_TYPE).map(([value, label]) => ({ value, label, count: count('type', value) }))} />
-        <FacetFilter title="Status" value={status} onChange={v => setQuery({ status: v })} options={Object.entries(STATUS).map(([value, label]) => ({ value, label, count: count('status', value) }))} />
-        <FacetFilter title="Program" value={prog} onChange={v => setQuery({ program: v })} options={boot.programs.map(p => ({ value: p.id, label: p.short, count: count('program_id', p.id) }))} />
-        <ResetFilters show={!!(type || status || prog)} onClick={() => setQuery({ type: null, status: null, program: null })} />
-      </div>
-      {err ? <LoadError message={err} retry={load} /> : !forms ? <Skeleton className="h-64 w-full" /> : !list.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><FileText /></EmptyMedia><EmptyTitle>{all.length ? 'No forms match' : 'No forms yet'}</EmptyTitle>
-          <EmptyDescription>{all.length ? 'Clear the search or filters.' : 'Create a survey, registration or feedback form, or an application form from a campaign.'}</EmptyDescription></EmptyHeader></Empty>
-      ) : (
-        <div className="overflow-hidden rounded-lg border">
-          <Table>
-            <TableHeader className="bg-muted/50"><TableRow>
-              <TableHead className="ps-4">Form</TableHead><TableHead>Type</TableHead><TableHead className="hidden md:table-cell">Program</TableHead>
-              <TableHead className="hidden lg:table-cell">Campaign</TableHead><TableHead>Status</TableHead><TableHead className="text-end">Responses</TableHead>
-              <TableHead className="hidden pe-4 md:table-cell">Changed</TableHead>
-            </TableRow></TableHeader>
-            <TableBody>{list.map(f => (
-              <TableRow key={f.id}>
-                <TableCell className="ps-4 font-medium"><a href={`/forms/${f.id}`} onClick={e => linkClick(e, `/forms/${f.id}`)} className="hover:underline">{f.title}</a></TableCell>
-                <TableCell>{FORM_TYPE[f.type]}</TableCell>
-                <TableCell className="hidden md:table-cell">{boot.programs.find(p => p.id === f.program_id)?.short ?? ''}</TableCell>
-                <TableCell className="hidden max-w-64 truncate lg:table-cell">{boot.spaces.find(s => s.id === f.space_id)?.name ?? ''}</TableCell>
-                <TableCell><StatusBadge s={f.status} /></TableCell>
-                <TableCell className="text-end tabular-nums">{num(f.responses)}</TableCell>
-                <TableCell className="hidden pe-4 text-muted-foreground md:table-cell">{ago(f.updated_at)}</TableCell>
-              </TableRow>
-            ))}</TableBody>
-          </Table>
-        </div>
-      )}
-      <NewForm open={adding} onClose={() => setAdding(false)} />
+      <PageHeader title="Forms" actions={add} />
+      <RowsTable id="forms" rows={forms} cols={cols} noun={['form', 'forms']} error={err} reload={load} sort="-updated" href={f => `/forms/${f.id}`} saved empty={{ title: 'No forms yet', action: add }} />
+      <NewForm open={query.get('new') === '1'} onClose={() => setQuery({ new: null })} />
     </Page>
   );
 }
@@ -118,14 +83,13 @@ function NewForm({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [v, setV] = useState({ title: '', type: 'survey', program_id: '', space_id: '' });
   const [busy, setBusy] = useState(false);
   const linked = v.type === 'application' || v.type === 'evaluation';
-  const campaigns = boot.spaces.filter(s => s.role === 'campaign' && (!v.program_id || s.program_id === v.program_id));
   const create = async () => {
     if (!v.title.trim() || (linked && !v.space_id)) return;
     setBusy(true);
     try { const r = await post('/api/forms', { ...v, space_id: linked ? v.space_id : '' }); navigate(`/forms/${r.id}`); } catch (e) { fail(e); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open={open} onOpenChange={o => !o && onClose()} title="New form" description="You can change the questions and settings next. It stays a draft until you open it."
+    <ResponsiveDialog open={open} onOpenChange={o => !o && onClose()} title="New form"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={create} disabled={busy || !v.title.trim() || (linked && !v.space_id)}>Create form</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="nf-title">Title</FieldLabel><Input id="nf-title" autoFocus maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} onKeyDown={e => e.key === 'Enter' && create()} /></Field>
@@ -133,12 +97,9 @@ function NewForm({ open, onClose }: { open: boolean; onClose: () => void }) {
           <Select value={v.type} onValueChange={type => setV({ ...v, type })}><SelectTrigger id="nf-type" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>{Object.entries(FORM_TYPE).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
         <Field><FieldLabel htmlFor="nf-prog">Program</FieldLabel>
-          <Select value={v.program_id || 'none'} onValueChange={p => setV({ ...v, program_id: p === 'none' ? '' : p, space_id: '' })}><SelectTrigger id="nf-prog" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="none">None</SelectItem>{boot.programs.map(p => <SelectItem key={p.id} value={p.id}>{p.short}</SelectItem>)}</SelectContent></Select></Field>
+          <ProgramField id="nf-prog" none="No program" value={v.program_id} onChange={p => setV({ ...v, program_id: p ?? '', space_id: boot.spaces.find(s => s.id === v.space_id)?.program_id === p ? v.space_id : '' })} /></Field>
         {linked && <Field><FieldLabel htmlFor="nf-camp">Campaign</FieldLabel>
-          <Select value={v.space_id} onValueChange={space_id => setV({ ...v, space_id })}><SelectTrigger id="nf-camp" className="w-full"><SelectValue placeholder="Choose a campaign" /></SelectTrigger>
-            <SelectContent>{campaigns.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-          <FieldDescription>{v.type === 'application' ? 'Each submission adds an application to this campaign.' : 'Its score questions become the jury criteria for this campaign.'}</FieldDescription></Field>}
+          <CampaignField id="nf-camp" value={v.space_id} onChange={c => setV({ ...v, space_id: c ?? '', program_id: boot.spaces.find(s => s.id === c)?.program_id ?? v.program_id })} /></Field>}
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -215,8 +176,8 @@ function FormPage({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <Field><FieldLabel htmlFor="fm-title">Title</FieldLabel><Input id="fm-title" maxLength={200} value={f.title} disabled={!admin} onChange={e => set({ title: e.target.value })} /></Field>
       <Field><FieldLabel htmlFor="fm-intro">Introduction</FieldLabel><Textarea id="fm-intro" rows={3} maxLength={4000} value={f.description} disabled={!admin} onChange={e => set({ description: e.target.value })} />
-        <FieldDescription>Shown above the first question.</FieldDescription></Field>
-      {!f.questions.length ? <p className="text-sm text-muted-foreground">No questions yet. Use Add question.</p> : (
+        </Field>
+      {!f.questions.length ? <p className="text-sm text-muted-foreground">No questions yet</p> : (
         <Accordion type="single" collapsible value={open} onValueChange={setOpen} className="rounded-lg border">
           {f.questions.map((q, i) => (
             <AccordionItem key={q.id} value={q.id} className="px-4">
@@ -245,7 +206,7 @@ function FormPage({ id }: { id: string }) {
 
   return (
     <Page>
-      <PageHeader title={f.title} description={<>{FORM_TYPE[f.type]} form{space ? ` for ${space.name}` : ''}, {plural(f.responses ?? 0, 'response')}</>}
+      <PageHeader title={f.title} meta={<>{FORM_TYPE[f.type]} form{space ? ` for ${space.name}` : ''}, {plural(f.responses ?? 0, 'response')}</>}
         actions={<>
           <StatusBadge s={f.status} />
           {admin && dirty && <Button variant="outline" onClick={() => save()}>Save</Button>}
@@ -293,14 +254,14 @@ function QuestionEditor({ q, i, n, types, disabled, mapFields, onChange, onMove,
       {HAS_OPTIONS.includes(q.type) && <Field><FieldLabel htmlFor={`${id}-opts`}>Choices</FieldLabel>
         <Textarea id={`${id}-opts`} rows={Math.min(8, (q.options?.length ?? 1) + 1)} disabled={disabled} value={(q.options ?? []).join('\n')}
           onChange={e => onChange({ options: e.target.value.split('\n') })} onBlur={() => onChange({ options: (q.options ?? []).map(o => o.trim()).filter(Boolean) })} />
-        <FieldDescription>One per line.</FieldDescription></Field>}
+        <FieldDescription>One per line</FieldDescription></Field>}
       {q.type === 'score' && <Field className="w-40"><FieldLabel htmlFor={`${id}-max`}>Highest score</FieldLabel>
         <Input id={`${id}-max`} type="number" min={1} max={100} disabled={disabled} value={q.max ?? 10} onChange={e => onChange({ max: Number(e.target.value) })} /></Field>}
       {mapFields.length > 0 && q.type !== 'section' && <Field><FieldLabel htmlFor={`${id}-map`}>Saves into the application</FieldLabel>
         <Select value={q.map ?? 'none'} disabled={disabled} onValueChange={m => onChange({ map: m === 'none' ? undefined : m })}>
           <SelectTrigger id={`${id}-map`} className="w-full"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="none">Only in the response</SelectItem>{mapFields.filter(x => x.type !== 'link' && x.type !== 'user').map(x => <SelectItem key={x.key} value={x.key}>{x.label}</SelectItem>)}</SelectContent></Select>
-        <FieldDescription>The campaign keeps the answer in this field, so it shows in its table.</FieldDescription></Field>}
+        </Field>}
       <div className="flex flex-wrap items-center gap-2">
         {q.type !== 'section' && <div className="flex items-center gap-2"><Switch id={`${id}-req`} checked={!!q.required} disabled={disabled} onCheckedChange={required => onChange({ required })} /><FieldLabel htmlFor={`${id}-req`}>Required</FieldLabel></div>}
         {!disabled && <div className="ms-auto flex gap-1">
@@ -314,7 +275,6 @@ function QuestionEditor({ q, i, n, types, disabled, mapFields, onChange, onMove,
 }
 
 function Settings({ f, admin, set, setS, save, dirty }: { f: Form; admin: boolean; set: (p: Partial<Form>) => void; setS: (p: Record<string, any>) => void; save: () => void; dirty: boolean }) {
-  const { boot } = useApp();
   const linked = f.type === 'application' || f.type === 'evaluation';
   const s = f.settings;
   return (
@@ -327,17 +287,15 @@ function Settings({ f, admin, set, setS, save, dirty }: { f: Form; admin: boolea
               <Select value={f.type} disabled={!admin} onValueChange={type => set({ type })}><SelectTrigger id="fs-type" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{Object.entries(FORM_TYPE).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
             <Field><FieldLabel htmlFor="fs-prog">Program</FieldLabel>
-              <Select value={f.program_id ?? 'none'} disabled={!admin} onValueChange={p => set({ program_id: p === 'none' ? null : p })}><SelectTrigger id="fs-prog" className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="none">None</SelectItem>{boot.programs.map(p => <SelectItem key={p.id} value={p.id}>{p.short}</SelectItem>)}</SelectContent></Select></Field>
+              <ProgramField id="fs-prog" none="No program" value={f.program_id} disabled={!admin} onChange={program_id => set({ program_id })} /></Field>
           </div>
           {linked && <Field><FieldLabel htmlFor="fs-camp">Campaign</FieldLabel>
-            <Select value={f.space_id ?? 'none'} disabled={!admin} onValueChange={v => set({ space_id: v === 'none' ? null : v })}><SelectTrigger id="fs-camp" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="none">None</SelectItem>{boot.spaces.filter(x => x.role === 'campaign').map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select></Field>}
+            <CampaignField id="fs-camp" none="No campaign" value={f.space_id} disabled={!admin} onChange={space_id => set({ space_id })} /></Field>}
           <Separator />
           <Field orientation="horizontal"><Switch id="fs-login" checked={linked || !!s.login_required} disabled={!admin || linked} onCheckedChange={v => setS({ login_required: v })} />
-            <div><FieldLabel htmlFor="fs-login">People sign in to respond</FieldLabel>{linked && <FieldDescription>Always on for applications and evaluations, so each one is tied to a person.</FieldDescription>}</div></Field>
+            <div><FieldLabel htmlFor="fs-login">People sign in to respond</FieldLabel>{linked && <FieldDescription>Always on for applications and evaluations</FieldDescription>}</div></Field>
           <Field orientation="horizontal"><Switch id="fs-one" checked={!!s.one_response} disabled={!admin} onCheckedChange={v => setS({ one_response: v })} />
-            <div><FieldLabel htmlFor="fs-one">One response per person</FieldLabel><FieldDescription>Needs sign-in to tell people apart.</FieldDescription></div></Field>
+            <div><FieldLabel htmlFor="fs-one">One response per person</FieldLabel><FieldDescription>Needs sign-in</FieldDescription></div></Field>
           <Separator />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field><FieldLabel htmlFor="fs-opens">Opens on</FieldLabel><DatePicker id="fs-opens" value={s.opens_at ?? null} disabled={!admin} placeholder="When opened" onChange={v => setS({ opens_at: v })} /></Field>
@@ -370,8 +328,8 @@ function Responses({ form }: { form: Form }) {
   return (
     <>
       <DataTable id={`responses-${form.id}`} columns={columns} source={source} noun={['response', 'responses']} onOpen={setOpen} activeId={open?.id}
-        exportName={form.title.replace(/[^\w]+/g, '-')} exportRow={r => ({ Submitted: new Date(r.created_at).toISOString(), From: r.user_name ?? '', Email: r.email ?? '', ...Object.fromEntries(qs.map(q => [q.label, show(r.data[q.id])])) })}
-        empty={{ title: 'No responses yet', description: form.status === 'open' ? 'Share the link from the Questions tab.' : 'Open the form to start collecting responses.', icon: <FileText /> }} />
+        exportName={form.title.replace(/[^\w]+/g, '-')} exportRow={r => ({ Submitted: dateTime(r.created_at), From: r.user_name ?? '', Email: r.email ?? '', ...Object.fromEntries(qs.map(q => [q.label, show(r.data[q.id])])) })}
+        empty={{ title: 'No responses yet' }} />
       <Sheet open={!!open} onOpenChange={o => !o && setOpen(null)}>
         <SheetContent className="w-full sm:max-w-lg">
           <SheetHeader><SheetTitle>{open?.user_name || open?.email || 'Anonymous'}</SheetTitle><SheetDescription>{open && `Submitted ${dateTime(open.created_at)}`}</SheetDescription></SheetHeader>

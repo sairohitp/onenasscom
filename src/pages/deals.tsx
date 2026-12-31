@@ -7,8 +7,8 @@ import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -62,7 +62,7 @@ function Board() {
           <ToggleGroup type="single" variant="outline" value={view} onValueChange={v => v && setQuery({ view: v === 'board' ? null : v })} className="ml-auto">
             <ToggleGroupItem value="board">Board</ToggleGroupItem><ToggleGroupItem value="list">List</ToggleGroupItem></ToggleGroup>
         </div>
-        {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No deals here</EmptyTitle><EmptyDescription>Founders list deals from their portal; you can add one with Add deal. New listings wait in review until you make them live.</EmptyDescription></EmptyHeader></Empty>
+        {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No deals here</EmptyTitle></EmptyHeader></Empty>
           : view === 'board' && group ? (
             <div className="flex gap-3 overflow-x-auto pb-2">{group.stages.map(s => {
               const list = rows.filter(r => r.group_id === group.id && r.stage === s);
@@ -105,12 +105,12 @@ function DealPage({ id }: { id: string }) {
   const x = d.deal, group = d.groups.find(g => g.id === x.group_id);
   const change = async (p: Record<string, unknown>, msg: string) => { try { await patch(`/api/deals/${id}`, { ...p, updated_at: x.updated_at }); ok(msg); load(); } catch (e) { fail(e); } };
   const remove = async () => {
-    if (!(await confirm({ title: `Delete ${x.title}?`, description: 'The listing and the interest it drew are removed. Withdrawing keeps the record; delete only listings made in error.', action: 'Delete deal', destructive: true }))) return;
+    if (!(await confirm({ title: `Delete ${x.title}?`, description: 'The listing and the interest it drew are removed.', action: 'Delete deal', destructive: true }))) return;
     try { await del(`/api/deals/${id}`); ok('Deal deleted'); navigate('/deals'); } catch (e) { fail(e); }
   };
   return (
     <Page>
-      <PageHeader title={x.title} description={[x.round, amountText(x), x.org_name && x.org_name !== x.title ? x.org_name : null].filter(Boolean).join(' · ')}
+      <PageHeader title={x.title} meta={[x.round, amountText(x), x.org_name && x.org_name !== x.title ? x.org_name : null].filter(Boolean).join(' · ')}
         actions={<>
           <Button variant="outline" onClick={() => navigate('/deals')}><ArrowLeft /> Deal room</Button>
           <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>
@@ -124,7 +124,7 @@ function DealPage({ id }: { id: string }) {
             <Field><FieldLabel htmlFor="dl-st">Status</FieldLabel>
               <Select value={x.status} onValueChange={v => change({ status: v }, `Status: ${DEAL_STATUS[v as Deal['status']]}`)}><SelectTrigger id="dl-st" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{Object.entries(DEAL_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>
-              <FieldDescription>Investors see live listings only.</FieldDescription></Field>
+              </Field>
             {d.groups.length > 1 && <Field><FieldLabel htmlFor="dl-g">Group</FieldLabel>
               <Select value={x.group_id} onValueChange={v => change({ group_id: v }, 'Moved')}><SelectTrigger id="dl-g" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>{d.groups.map(g => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}</SelectContent></Select></Field>}
@@ -136,7 +136,7 @@ function DealPage({ id }: { id: string }) {
               <span className="text-muted-foreground">Listed by {x.listed_by_name ?? 'unknown'} on {date(new Date(x.created_at).toISOString())}</span>
             </div>
           </FieldGroup></CardContent></Card>
-          <Card><CardHeader><CardTitle className="text-base">Interest</CardTitle><CardDescription>{d.interest.length ? `${d.interest.length} investor${d.interest.length === 1 ? '' : 's'}` : 'No investor has said they are interested yet.'}</CardDescription></CardHeader>
+          <Card><CardHeader><CardTitle className="text-base">Interest</CardTitle><CardDescription>{d.interest.length ? `${d.interest.length} investor${d.interest.length === 1 ? '' : 's'}` : 'No interest yet'}</CardDescription></CardHeader>
             {d.interest.length > 0 && <CardContent><ul className="flex flex-col gap-3 text-sm">{d.interest.map(i => <li key={i.user_id}>
               <p className="font-medium">{i.name}{i.firm && <span className="font-normal text-muted-foreground">, {i.firm}</span>}</p>
               <p className="text-muted-foreground">{i.email} · {ago(i.at)}</p>{i.note && <p className="mt-1 whitespace-pre-wrap">{i.note}</p>}
@@ -163,7 +163,7 @@ function GroupsDialog({ groups, onClose, onSaved }: { groups: Group[]; onClose: 
     } catch (e) { fail(e); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Groups and stages" description="Each group has its own stages, one per line, in order. A stage that still holds deals cannot be removed."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Groups and stages" description="One stage per line, in order"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={save}>Save</Button></>}>
       <FieldGroup>
         {rows.map((g, i) => <div key={g.id} className="grid gap-2 rounded-md border p-3">

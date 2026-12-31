@@ -5,9 +5,9 @@ import { fail, ok, type Me } from '@/lib/app';
 import { ago, dateTime } from '@/lib/format';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldContent, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
@@ -44,7 +44,7 @@ export function JoinPrompt({ eventId, community }: { eventId: string; community:
   return (
     <Card>
       <CardHeader><CardTitle>Have an account?</CardTitle>
-        <CardDescription>Sign in to keep your tickets in one place, reserve session places{community ? ', see who else is going and join the attendee chat' : ''}. New here? Signing in with your email creates your account.</CardDescription></CardHeader>
+        </CardHeader>
       <CardFooter><Button variant="outline" asChild><a href={`/login?next=${encodeURIComponent(`/e/${eventId}`)}`}>Sign in or create an account</a></Button></CardFooter>
     </Card>
   );
@@ -84,13 +84,13 @@ function ProfileDialog({ eventId, data, onClose, onSaved }: { eventId: string; d
   const set = (x: Partial<Profile>) => setP(v => ({ ...v, ...x }));
   const save = () => put(`/api/portal/events/${eventId}/profile`, p).then(() => { ok('Profile saved'); onSaved(); }).catch(fail);
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="My event profile" description={`Other attendees see your name, ${data.name}, and what you add here. Your email is never shown.`}
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="My event profile" description={`Shown to attendees as ${data.name}, without your email`}
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></>}>
       <FieldGroup>
         <Field orientation="horizontal"><Switch id="pv" checked={!!p.visible} onCheckedChange={c => set({ visible: c ? 1 : 0, ...(c ? {} : { schedule_visible: 0 }) })} />
-          <FieldContent><FieldLabel htmlFor="pv">Show me in the attendee list</FieldLabel><FieldDescription>Off by default. Switch it off at any time to hide your profile.</FieldDescription></FieldContent></Field>
+          <FieldContent><FieldLabel htmlFor="pv">Show me in the attendee list</FieldLabel></FieldContent></Field>
         <Field orientation="horizontal"><Switch id="ps" disabled={!p.visible} checked={!!p.schedule_visible} onCheckedChange={c => set({ schedule_visible: c ? 1 : 0 })} />
-          <FieldContent><FieldLabel htmlFor="ps">Show the sessions I am going to</FieldLabel><FieldDescription>So people can meet you there.</FieldDescription></FieldContent></Field>
+          <FieldContent><FieldLabel htmlFor="ps">Show the sessions I am going to</FieldLabel></FieldContent></Field>
         <Field><FieldLabel htmlFor="ph">Headline</FieldLabel><Input id="ph" maxLength={120} value={p.headline} onChange={x => set({ headline: x.target.value })} placeholder="Product lead, fintech" /></Field>
         <Field><FieldLabel htmlFor="pc">Organisation</FieldLabel><Input id="pc" maxLength={160} value={p.company} onChange={x => set({ company: x.target.value })} /></Field>
         <Field><FieldLabel htmlFor="pa">About</FieldLabel><Textarea id="pa" maxLength={1000} rows={3} value={p.about} onChange={x => set({ about: x.target.value })} placeholder="What you would like to talk about" /></Field>
@@ -108,8 +108,8 @@ export function AttendeeDirectory({ eventId, me, attending }: { eventId: string;
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   useEffect(() => { if (me && attending) api<{ people: Person[] }>(`/api/portal/events/${eventId}/people`).then(r => setPeople(r.people)).catch(x => setError(x.message)); }, [eventId, me?.id, attending]);
-  if (!me) return <p className="text-muted-foreground">Sign in and register to see who else is going.</p>;
-  if (!attending) return <p className="text-muted-foreground">Register for the event to see who else is going.</p>;
+  if (!me) return <p className="text-muted-foreground">For registered attendees</p>;
+  if (!attending) return <p className="text-muted-foreground">For registered attendees</p>;
   if (error) return <p className="text-muted-foreground">{error}</p>;
   if (!people) return null;
   const term = q.trim().toLowerCase();
@@ -118,7 +118,7 @@ export function AttendeeDirectory({ eventId, me, attending }: { eventId: string;
     <section className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2"><h2 className="me-auto text-base font-semibold">Who is going</h2>
         <Input className="w-56" aria-label="Search attendees" placeholder="Search attendees" value={q} onChange={x => setQ(x.target.value)} /></div>
-      {!people.length ? <p className="text-muted-foreground">No one has shared a profile yet. Use My event profile to be the first.</p>
+      {!people.length ? <p className="text-muted-foreground">No profiles yet</p>
         : <ItemGroup className="grid gap-2 sm:grid-cols-2">{shown.map(p => (
           <Item key={p.id} variant="outline" size="sm" className="items-start">
             <ItemMedia><Avatar className="size-10"><AvatarFallback>{initials(p.name)}</AvatarFallback></Avatar></ItemMedia>
@@ -155,8 +155,8 @@ export function EventChat({ eventId, me, attending }: { eventId: string; me: Me 
     return () => clearInterval(tick);
   }, [eventId, me?.id, attending]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'nearest' }); }, [msgs.length]);
-  if (!me) return <p className="text-muted-foreground">Sign in and register to join the attendee chat.</p>;
-  if (!attending) return <p className="text-muted-foreground">Register for the event to join the attendee chat.</p>;
+  if (!me) return <p className="text-muted-foreground">For registered attendees</p>;
+  if (!attending) return <p className="text-muted-foreground">For registered attendees</p>;
   if (error) return <p className="text-muted-foreground">{error}</p>;
   const send = (x: React.FormEvent) => { x.preventDefault(); if (!text.trim()) return; post(`/api/portal/events/${eventId}/chat`, { body: text }).then(() => { setText(''); pull(); }).catch(fail); };
   const remove = (id: number) => del(`/api/portal/event-chat/${id}`).then(() => pull(true)).catch(fail);
@@ -164,7 +164,7 @@ export function EventChat({ eventId, me, attending }: { eventId: string; me: Me 
     <section className="flex flex-col gap-3">
       <h2 className="text-base font-semibold">Attendee chat</h2>
       <Card><CardContent className="flex max-h-[28rem] flex-col gap-3 overflow-y-auto" aria-live="polite">
-        {!msgs.length && <p className="text-muted-foreground">No messages yet. Say hello.</p>}
+        {!msgs.length && <p className="text-muted-foreground">No messages yet</p>}
         {msgs.map(m => (
           <div key={m.id} className="group flex flex-col gap-0.5">
             <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">{m.mine ? 'You' : m.name}</span> · {ago(m.at)}</p>
@@ -180,7 +180,7 @@ export function EventChat({ eventId, me, attending }: { eventId: string; me: Me 
         <Input aria-label="Message" maxLength={1000} placeholder="Write a message" value={text} onChange={x => setText(x.target.value)} />
         <Button type="submit" aria-label="Send"><Send /></Button>
       </form></CardFooter></Card>
-      <p className="text-xs text-muted-foreground">Messages are seen by registered attendees and the event's team. Be kind; the team can remove messages.</p>
+      <p className="text-xs text-muted-foreground">Seen by registered attendees and the event team</p>
     </section>
   );
 }

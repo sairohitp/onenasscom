@@ -31,7 +31,7 @@ export function MyData({ me }: { me: Me }) {
   const load = () => api('/api/me/deletion').then(setD).catch(fail);
   useEffect(() => { load(); }, []);
   const ask = async () => {
-    if (!await confirm({ title: 'Ask to delete your account?', description: 'An admin reviews the request. Once carried out, you are signed out everywhere, your profile, preferences, event profiles, chats and sign-in history are removed, and you cannot sign in again with this account. Paid orders keep the buyer name and email because tax records require it.', action: 'Send request', destructive: true })) return;
+    if (!await confirm({ title: 'Ask to delete your account?', description: 'Once an admin approves, your profile, preferences, chats and sign-in history are removed and you cannot sign in again. Paid orders keep your name and email for tax records.', action: 'Send request', destructive: true })) return;
     post('/api/me/deletion', { reason }).then(() => { ok('Request sent to the admins'); setReason(''); load(); }).catch(fail);
   };
   const r = d?.retention, open = d?.request?.status === 'requested';
@@ -40,7 +40,7 @@ export function MyData({ me }: { me: Me }) {
       <Card><CardHeader><CardTitle>Download my data</CardTitle></CardHeader>
         <CardFooter><Button variant="outline" asChild><a href="/api/me/export" download><Download /> Download (JSON)</a></Button></CardFooter></Card>
 
-      <Card><CardHeader><CardTitle>How long we keep things</CardTitle><CardDescription>Older records are removed automatically once a day.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>How long we keep things</CardTitle></CardHeader>
         <CardContent>{r && <ul className="flex flex-col divide-y rounded-md border">
           {([['Sign-in history', r.sign_ins], ['Notifications', r.notifications], ['Event chat messages', r.event_chat], ['Security audit log', r.audit]] as [string, number][]).map(([l, n]) => (
             <li key={l} className="flex items-center gap-2 px-3 py-2"><span className="me-auto">{l}</span><span className="tabular-nums">{days(n)}</span></li>
@@ -49,21 +49,21 @@ export function MyData({ me }: { me: Me }) {
           <li className="flex items-center gap-2 px-3 py-2"><span className="me-auto">Applications, orders and records</span><span>While your account exists</span></li>
         </ul>}</CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Cookies and storage</CardTitle><CardDescription>onenasscom uses no analytics or advertising cookies and no third-party trackers.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Cookies and storage</CardTitle></CardHeader>
         <CardContent><FieldGroup>
           <Field orientation="horizontal"><Switch id="ck-need" checked disabled />
-            <FieldContent><FieldLabel htmlFor="ck-need">Sign-in cookie</FieldLabel><FieldDescription>Keeps you signed in and protects forms from forgery. Always on: the site cannot work without it.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ck-need">Sign-in cookie</FieldLabel><FieldDescription>Always on</FieldDescription></FieldContent></Field>
           <Field orientation="horizontal"><Switch id="ck-draft" checked={drafts} onCheckedChange={c => { setDraftsOn(c); setDrafts(c); ok(c ? 'Form drafts are kept on this device' : 'Form drafts switched off and cleared'); }} />
-            <FieldContent><FieldLabel htmlFor="ck-draft">Keep unsent form answers</FieldLabel><FieldDescription>Saves what you type into forms on this device for 24 hours, so a dropped connection does not lose it. Applies to this browser only.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ck-draft">Keep unsent form answers</FieldLabel><FieldDescription>On this browser, for 24 hours</FieldDescription></FieldContent></Field>
           <Field orientation="horizontal"><Switch id="ck-ana" checked={false} disabled />
-            <FieldContent><FieldLabel htmlFor="ck-ana">Analytics and advertising</FieldLabel><FieldDescription>Not used.</FieldDescription></FieldContent></Field>
+            <FieldContent><FieldLabel htmlFor="ck-ana">Analytics and advertising</FieldLabel><FieldDescription>Not used</FieldDescription></FieldContent></Field>
         </FieldGroup></CardContent></Card>
 
-      <Card><CardHeader><CardTitle>Delete my account</CardTitle><CardDescription>{me.role === 'owner' ? 'The superadmin account cannot be deleted. Hand the role to someone else first.' : 'Send a request to the admins. You can withdraw it until they act on it.'}</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Delete my account</CardTitle>{me.role === 'owner' && <CardDescription>The superadmin account cannot be deleted</CardDescription>}</CardHeader>
         <CardContent className="flex flex-col gap-3">
           {d?.request && <Alert><AlertTitle>{{ requested: 'Your request is with the admins', declined: 'Your last request was declined', done: 'Carried out', withdrawn: 'You withdrew your last request' }[d.request.status]}</AlertTitle>
             <AlertDescription>Sent {date(new Date(d.request.requested_at).toISOString().slice(0, 10))}.{d.request.note ? ` Note from the admins: ${d.request.note}` : ''}</AlertDescription></Alert>}
-          {me.role !== 'owner' && !open && <Field><FieldLabel htmlFor="del-r">Reason (optional)</FieldLabel><Textarea id="del-r" rows={2} maxLength={1000} value={reason} onChange={x => setReason(x.target.value)} /></Field>}
+          {me.role !== 'owner' && !open && <Field><FieldLabel htmlFor="del-r">Reason</FieldLabel><Textarea id="del-r" rows={2} maxLength={1000} value={reason} onChange={x => setReason(x.target.value)} /></Field>}
         </CardContent>
         {me.role !== 'owner' && <CardFooter className="gap-2">{open ? <Button variant="outline" onClick={() => del('/api/me/deletion').then(() => { ok('Request withdrawn'); load(); }).catch(fail)}>Withdraw request</Button>
           : <Button variant="destructive" onClick={ask}><Trash2 /> Ask to delete my account</Button>}</CardFooter>}</Card>
@@ -91,7 +91,7 @@ export function ApiAccess() {
   useEffect(() => { load(); }, []);
   const active = tokens?.find(t => !t.revoked_at);
   const create = async () => {
-    if (active && !await confirm({ title: 'Replace your token?', description: 'Your current token stops working at once. Update any system that uses it.', action: 'Create new token' })) return;
+    if (active && !await confirm({ title: 'Replace your token?', description: 'Your current token stops working at once.', action: 'Create new token' })) return;
     post<{ token: string }>('/api/me/tokens', { name, scope }).then(r => { setFresh(r.token); setName(''); load(); }).catch(fail);
   };
   const revoke = async (t: Token) => {
@@ -100,7 +100,7 @@ export function ApiAccess() {
   };
   return (
     <div className="flex flex-col gap-6">
-      {fresh && <Alert><KeyRound /><AlertTitle>Copy your token now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown only this once. Store it in your password manager or the other system's secret settings.
+      {fresh && <Alert><KeyRound /><AlertTitle>Copy your token now</AlertTitle><AlertDescription className="flex flex-col gap-2">It is shown only once.
         <div className="flex gap-2"><Input readOnly value={fresh} className="font-mono text-xs" onFocus={x => x.currentTarget.select()} />
           <Button variant="outline" size="icon" aria-label="Copy token" onClick={() => navigator.clipboard.writeText(fresh).then(() => ok('Token copied'))}><Copy /></Button></div></AlertDescription></Alert>}
       <Card><CardHeader><CardTitle>Personal access token</CardTitle></CardHeader>
@@ -114,8 +114,8 @@ export function ApiAccess() {
           <FieldGroup>
             <Field className="max-w-sm"><FieldLabel htmlFor="tk-n">Name</FieldLabel><Input id="tk-n" maxLength={80} value={name} onChange={x => setName(x.target.value)} placeholder="Event app sync" /></Field>
             <RadioGroup value={scope} onValueChange={x => setScope(x as 'read' | 'write')}>
-              <Field orientation="horizontal"><RadioGroupItem id="tk-r" value="read" /><FieldContent><FieldLabel htmlFor="tk-r">Read only</FieldLabel><FieldDescription>Can read; email addresses are always left out.</FieldDescription></FieldContent></Field>
-              <Field orientation="horizontal"><RadioGroupItem id="tk-w" value="write" /><FieldContent><FieldLabel htmlFor="tk-w">Read and write</FieldLabel><FieldDescription>Can also change sessions and speakers on events you manage.</FieldDescription></FieldContent></Field>
+              <Field orientation="horizontal"><RadioGroupItem id="tk-r" value="read" /><FieldContent><FieldLabel htmlFor="tk-r">Read only</FieldLabel><FieldDescription>Without email addresses</FieldDescription></FieldContent></Field>
+              <Field orientation="horizontal"><RadioGroupItem id="tk-w" value="write" /><FieldContent><FieldLabel htmlFor="tk-w">Read and write</FieldLabel><FieldDescription>Sessions and speakers on events you manage</FieldDescription></FieldContent></Field>
             </RadioGroup>
           </FieldGroup>
         </CardContent>

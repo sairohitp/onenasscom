@@ -308,7 +308,7 @@ async function runSkill(env: Env, key: string, arg: string, att?: Attachment): P
       const { results } = await env.DB.prepare("SELECT id, name, sector, city, updated_at FROM organizations WHERE archived = 0 AND kind != 'nasscom' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 50").bind(since).all<any>();
       const total = (await env.DB.prepare("SELECT COUNT(*) AS n FROM organizations WHERE archived = 0 AND kind != 'nasscom' AND updated_at >= ?").bind(since).first<any>())!.n;
       return { text: total ? `${n(total)} organisations changed in the last 7 days.${total > 50 ? ' The 50 most recent are below.' : ''}` : 'No organisation changed in the last 7 days.',
-        understood: ['Source: Organizations', 'Changed in the last 7 days'], sources: [{ label: 'Organizations, newest changes first', link: '/organizations?tab=all' }],
+        understood: ['Source: Organizations', 'Changed in the last 7 days'], sources: [{ label: 'Organizations, newest changes first', link: '/organizations?tab=all&sort=-updated' }],
         records: results.map(r => ({ id: r.id, title: r.name, type: 'organization' as const, detail: [r.sector, r.city, new Date(r.updated_at + 330 * 60_000).toISOString().slice(0, 10)].filter(Boolean).join(' · ') })) };
     }
     case 'members-expiring': {
@@ -323,7 +323,7 @@ async function runSkill(env: Env, key: string, arg: string, att?: Attachment): P
       const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM organizations o WHERE ${where}`).first<any>())!.n;
       const { results } = await env.DB.prepare(`SELECT o.id, o.name, o.sector, o.city FROM organizations o WHERE ${where} ORDER BY o.name_key LIMIT 50`).all<any>();
       return { text: total ? `${n(total)} startups and corporates have no SPOC.${total > 50 ? ' The first 50 by name are below.' : ''}` : 'Every startup and corporate has a SPOC.',
-        understood: ['Source: Organizations', 'Startups and corporates', 'No SPOC'], sources: [{ label: 'Organizations', link: '/organizations?tab=all' }],
+        understood: ['Source: Organizations', 'Startups and corporates', 'No SPOC'], sources: [{ label: 'Organizations', link: '/organizations?tab=all&spoc=__blank' }],
         records: results.map(r => ({ id: r.id, title: r.name, type: 'organization' as const, detail: [r.sector, r.city].filter(Boolean).join(' · ') })) };
     }
     case 'match-list': {

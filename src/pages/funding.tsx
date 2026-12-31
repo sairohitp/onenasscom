@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { HandCoins, Plus, Search, Trash2 } from 'lucide-react';
+import { Plus, Search, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, recordPath, useApp, type Item } from '@/lib/app';
 import { date, isoDay, num, plural } from '@/lib/format';
@@ -7,8 +7,8 @@ import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Progress } from '@/components/ui/progress';
@@ -19,7 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { FacetFilter, ResetFilters } from '@/components/app/filters';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, NotFound, useConfirm } from '@/components/app/states';
 import { StartupPicker } from '@/pages/startups';
@@ -95,8 +95,8 @@ function FundList() {
             <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setQuery({ archived: archived ? null : '1' })}>{archived ? 'Show current funds' : 'Show archived'}</Button>
           </div>
           {err ? <LoadError message={err} retry={load} /> : !funds ? <Skeleton className="h-64 w-full" /> : !list.length ? (
-            <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><HandCoins /></EmptyMedia><EmptyTitle>{all.length ? 'No funds match' : archived ? 'No archived funds' : 'No funds yet'}</EmptyTitle>
-              <EmptyDescription>{all.length ? 'Clear the search or filters.' : archived ? 'Archived funds appear here.' : 'Add a fund, then nominate startups to it from any startup pipeline.'}</EmptyDescription></EmptyHeader></Empty>
+            <Empty className="border"><EmptyHeader><EmptyTitle>{all.length ? 'No funds match' : archived ? 'No archived funds' : 'No funds yet'}</EmptyTitle>
+              </EmptyHeader></Empty>
           ) : (
             <div className="overflow-hidden rounded-lg border">
               <Table>
@@ -161,7 +161,7 @@ function FundPage({ id }: { id: string }) {
 
   const fundingTable = (rows: Funding[], recipient: boolean) => !rows.length ? (
     <Empty className="border"><EmptyHeader><EmptyTitle>{recipient ? 'No recipients yet' : 'No nominations yet'}</EmptyTitle>
-      <EmptyDescription>{recipient ? 'Move a nomination here once it is approved, or record a payment against it.' : 'Nominate startups from any startup pipeline.'}</EmptyDescription></EmptyHeader></Empty>
+      </EmptyHeader></Empty>
   ) : (
     <div className="overflow-hidden rounded-lg border">
       <Table>
@@ -205,7 +205,7 @@ function FundPage({ id }: { id: string }) {
   return (
     <Page>
       <PageHeader title={<span className="flex flex-wrap items-center gap-2">{f.name}<StatusBadge s={f.status} labels={FUND_STATUS} />{f.archived ? <Badge variant="outline" className="font-normal">Archived</Badge> : null}</span>}
-        description={[FUND_KIND[f.kind], SOURCE[f.source_type] + (f.source ? `: ${f.source}` : ''), window_(f)].filter(Boolean).join(', ')}
+        meta={[FUND_KIND[f.kind], SOURCE[f.source_type] + (f.source ? `: ${f.source}` : ''), window_(f)].filter(Boolean).join(', ')}
         actions={<div className="flex gap-2">
           {admin && <Button variant="outline" onClick={archive}>{f.archived ? 'Restore' : 'Archive'}</Button>}
           {admin && <Button variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
@@ -257,7 +257,7 @@ function Requests({ funds, onChanged }: { funds: Fund[]; onChanged: () => void }
 
 function RequestTable({ rows, funds, showFund, onChanged }: { rows: Req[]; funds: Pick<Fund, 'id' | 'name' | 'status' | 'archived'>[]; showFund?: boolean; onChanged: () => void }) {
   const [deciding, setDeciding] = useState<{ r: Req; status: 'approved' | 'rejected' } | null>(null);
-  if (!rows.length) return <Empty className="border"><EmptyHeader><EmptyTitle>No funding requests</EmptyTitle><EmptyDescription>Founders ask for funding from their portal; requests appear here for review.</EmptyDescription></EmptyHeader></Empty>;
+  if (!rows.length) return <Empty className="border"><EmptyHeader><EmptyTitle>No funding requests</EmptyTitle></EmptyHeader></Empty>;
   return (
     <div className="overflow-hidden rounded-lg border">
       <Table>
@@ -298,15 +298,15 @@ function DecideDialog({ r, status, funds, onClose, onDone }: { r: Req; status: '
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${approve ? 'Approve' : 'Reject'} the request from ${r.startup}`}
-      description={approve ? 'Approving adds an approved nomination to the fund. The founder is notified.' : 'The founder is notified with your reply.'} className="sm:max-w-md">
-      <form onSubmit={submit} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      className="sm:max-w-md">
+      <form onSubmit={submit} className="flex flex-col gap-3">
         {needFund && <Field><FieldLabel htmlFor="dr-f">Fund</FieldLabel>
           <Select value={fundId} onValueChange={setFundId}><SelectTrigger id="dr-f" className="w-full"><SelectValue placeholder="Choose the fund" /></SelectTrigger>
             <SelectContent>{funds.filter(f => !f.archived).map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent></Select></Field>}
         {approve && <Field><FieldLabel htmlFor="dr-a">Amount (INR)</FieldLabel><Input id="dr-a" inputMode="decimal" value={amount} onChange={e => setAmount(e.target.value.replace(/[^\d.]/g, ''))} /></Field>}
         <Field><FieldLabel htmlFor="dr-r">Reply to the founder</FieldLabel><Textarea id="dr-r" rows={3} maxLength={2000} value={response} onChange={e => setResponse(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={approve ? 'default' : 'destructive'} disabled={busy || (needFund && !fundId)}>{busy && <Spinner />} {approve ? 'Approve' : 'Reject'}</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant={approve ? 'default' : 'destructive'} disabled={busy || (needFund && !fundId)}>{busy && <Spinner over />} {approve ? 'Approve' : 'Reject'}</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -337,7 +337,7 @@ function FundDialog({ fund, onClose, onSaved }: { fund?: Fund; onClose: () => vo
   );
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={fund ? 'Edit fund' : 'New fund'} className="sm:max-w-2xl">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="fn-n">Name</FieldLabel><Input id="fn-n" required maxLength={120} value={v.name} onChange={e => set({ name: e.target.value })} /></Field>
         <div className="grid gap-3 sm:grid-cols-3">
           {pick('fn-k', 'Type', v.kind, FUND_KIND, kind => set({ kind }))}
@@ -352,7 +352,7 @@ function FundDialog({ fund, onClose, onSaved }: { fund?: Fund; onClose: () => vo
         </div>
         <div className="grid gap-3 sm:grid-cols-4">
           <Field className="sm:col-span-2"><FieldLabel htmlFor="fn-c">Corpus</FieldLabel><Input id="fn-c" inputMode="decimal" value={v.corpus} onChange={e => set({ corpus: e.target.value.replace(/[^\d.]/g, '') })} />
-            <FieldDescription>Remaining is worked out from recipients' amounts.</FieldDescription></Field>
+            </Field>
           {pick('fn-cur', 'Currency', v.currency, { INR: 'INR', USD: 'USD', EUR: 'EUR', GBP: 'GBP' }, currency => set({ currency }))}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -361,7 +361,7 @@ function FundDialog({ fund, onClose, onSaved }: { fund?: Fund; onClose: () => vo
         </div>
         <Field><FieldLabel htmlFor="fn-d">Description</FieldLabel><Textarea id="fn-d" rows={3} maxLength={4000} value={v.description} onChange={e => set({ description: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="fn-e">Eligibility</FieldLabel><Textarea id="fn-e" rows={3} maxLength={4000} value={v.eligibility} onChange={e => set({ eligibility: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.name.trim()}>{busy && <Spinner />} Save</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.name.trim()}>{busy && <Spinner over />} Save</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -382,8 +382,8 @@ function NominateDialog({ fund, onClose, onSaved }: { fund: Fund; onClose: () =>
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Nominate a startup to ${fund.name}`} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
-        {!pipelines.length ? <p className="text-muted-foreground">There is no startup pipeline you can edit. Create one from its program first.</p> : <>
+      <form onSubmit={save} className="flex flex-col gap-3">
+        {!pipelines.length ? <p className="text-muted-foreground">No startup pipelines you can edit</p> : <>
           <Field><FieldLabel htmlFor="nm-p">Startup pipeline</FieldLabel>
             <Select value={spaceId} onValueChange={id => { setSpaceId(id); setItem(null); }}><SelectTrigger id="nm-p" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
               <SelectContent>{pipelines.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></Field>
@@ -394,7 +394,7 @@ function NominateDialog({ fund, onClose, onSaved }: { fund: Fund; onClose: () =>
           </div>
           <Field><FieldLabel htmlFor="nm-n">Notes</FieldLabel><Textarea id="nm-n" rows={2} value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
         </>}
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !item}>{busy && <Spinner />} Nominate</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !item}>{busy && <Spinner over />} Nominate</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -411,14 +411,14 @@ function TrancheDialog({ funding, currency, onClose, onSaved }: { funding: Fundi
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Record a payment to ${funding.startup}`}
-      description={funding.amount == null ? 'No committed amount is set, so payments are not capped.' : `${amt(funding.disbursed, currency)} of ${amt(funding.amount, currency)} paid so far.`} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      description={funding.amount == null ? 'No committed amount' : `${amt(funding.disbursed, currency)} of ${amt(funding.amount, currency)} paid`} className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="tr-a">Amount ({currency})</FieldLabel><Input id="tr-a" required inputMode="decimal" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
           <Field><FieldLabel htmlFor="tr-d">Paid on</FieldLabel><Input id="tr-d" type="date" required value={v.on_date} onChange={e => setV({ ...v, on_date: e.target.value })} /></Field>
         </div>
         <Field><FieldLabel htmlFor="tr-c">Conditions</FieldLabel><Textarea id="tr-c" rows={2} maxLength={1000} placeholder="For example, released on completing the second milestone" value={v.conditions} onChange={e => setV({ ...v, conditions: e.target.value })} /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !Number(v.amount)}>{busy && <Spinner />} Record payment</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !Number(v.amount)}>{busy && <Spinner over />} Record payment</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );

@@ -138,7 +138,7 @@ export function EmailDesigner({ value, onChange, fields = [] }: { value: Design;
               className={cn('mx-auto block h-[520px] rounded border bg-white', device === 'mobile' ? 'w-[375px]' : 'w-full', dark && 'invert hue-rotate-180')} />
           ) : (
             <div className="mx-auto flex flex-col gap-2" style={{ maxWidth: device === 'mobile' ? 375 : value.style.width }}>
-              {!value.blocks.length && <p className="py-12 text-center text-sm text-muted-foreground">Add a block to start the message.</p>}
+              {!value.blocks.length && <p className="py-12 text-center text-sm text-muted-foreground">No blocks yet</p>}
               {value.blocks.map(b => (
                 <div key={b.id} onClick={() => setSel(b.id)} className={cn('group rounded-md border p-2', sel === b.id ? 'border-ring ring-2 ring-ring/30' : 'border-dashed')}>
                   <div className="mb-1 flex items-center gap-1 text-xs text-muted-foreground">

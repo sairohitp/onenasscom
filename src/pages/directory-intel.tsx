@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bell, Building2, Columns3, KanbanSquare, ListChecks, Plus, Rows3, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Bell, Columns3, Plus, Rows3, Settings2, Trash2, X } from 'lucide-react';
 import { api, del, patch, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { download, toCsv } from '@/lib/csv';
@@ -10,10 +10,10 @@ import { cn } from '@/lib/utils';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -26,7 +26,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { DirectoryPicker, EntityLink, MultiChoice } from '@/components/app/fields';
-import { EDIT_FIELDS, MEMBER_STATUS, Money, MoneySwitch, REQUEST_KIND, RequestDialog } from '@/components/app/org-intel';
+import { EDIT_FIELDS, MEMBER_STATUS, MoneySwitch, REQUEST_KIND, RequestDialog } from '@/components/app/org-intel';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, NotFound, useConfirm } from '@/components/app/states';
@@ -85,7 +85,7 @@ function Lists() {
         <TabsList><TabsTrigger value="lists">Lists and boards</TabsTrigger><TabsTrigger value="following">Following</TabsTrigger></TabsList>
       </Tabs>
       {tab === 'lists' ? (lists.err ? <LoadError message={lists.err} retry={lists.load} /> : !lists.d ? <Loading /> : !lists.d.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><ListChecks /></EmptyMedia><EmptyTitle>No lists yet</EmptyTitle><EmptyDescription>Start one here, or pick organisations in the directory and choose Add to list.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No lists yet</EmptyTitle></EmptyHeader></Empty>
       ) : (
         <div className="overflow-hidden rounded-lg border">
           <Table>
@@ -104,7 +104,7 @@ function Lists() {
           </Table>
         </div>
       )) : following.err ? <LoadError message={following.err} retry={following.load} /> : !following.d ? <Loading /> : !following.d.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Bell /></EmptyMedia><EmptyTitle>You follow no organisation</EmptyTitle><EmptyDescription>Open a profile and choose Follow to be told when it changes.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>You follow no organisation</EmptyTitle></EmptyHeader></Empty>
       ) : <OrgTable rows={following.d.rows} extra={{ head: 'Last change', cell: o => <span className="tabular-nums text-muted-foreground">{ago((o as any).updated_at)}</span> }} />}
       {create && <ListDialog board={create === 'board'} onClose={() => setCreate(null)} onDone={id => navigate(`/directory/lists/${id}`)} />}
     </Page>
@@ -165,10 +165,9 @@ function ListDialog({ board, list, onClose, onDone }: { board: boolean; list?: a
       <Progress value={(step + 1) / steps.length * 100} className="mb-4 h-1" aria-label="Progress" />
       {step === 0 && <FieldGroup>
         <Field><FieldLabel htmlFor="ls-name">Name</FieldLabel><Input id="ls-name" autoFocus value={v.name} maxLength={120} onChange={e => setV({ ...v, name: e.target.value })} placeholder={isBoard ? 'Deep tech startups in Bengaluru' : 'GCC summit invitees'} /></Field>
-        <Field><FieldLabel htmlFor="ls-desc">Purpose <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="ls-desc" rows={3} maxLength={1000} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="ls-desc">Purpose</FieldLabel><Textarea id="ls-desc" rows={3} maxLength={1000} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
       </FieldGroup>}
       {isBoard && step === 1 && <div className="flex flex-col gap-4">
-        <p className="text-sm text-muted-foreground">An organisation matches when it meets every condition of at least one mandate. Leave a condition empty to ignore it.</p>
         {v.mandates.map((m, i) => (
           <FieldSet key={i} className="rounded-lg border p-4">
             <FieldLegend variant="label" className="flex w-full items-center justify-between">Mandate {i + 1}{v.mandates.length > 1 && <Button variant="ghost" size="icon-sm" aria-label={`Remove mandate ${i + 1}`} onClick={() => setV({ ...v, mandates: v.mandates.filter((_, j) => j !== i) })}><X /></Button>}</FieldLegend>
@@ -185,12 +184,11 @@ function ListDialog({ board, list, onClose, onDone }: { board: boolean; list?: a
         {v.mandates.length < 5 && <Button variant="outline" className="self-start" onClick={() => setV({ ...v, mandates: [...v.mandates, {}] })}><Plus /> Add a mandate</Button>}
       </div>}
       {last && <FieldGroup>
-        {isBoard && <Field orientation="horizontal"><Switch id="ls-alert" checked={v.alert} onCheckedChange={alert => setV({ ...v, alert })} /><div><FieldLabel htmlFor="ls-alert" className="font-normal">Notify me when a new organisation matches</FieldLabel><FieldDescription>In-app notification. Matches are also kept under Alerts on the board.</FieldDescription></div></Field>}
+        {isBoard && <Field orientation="horizontal"><Switch id="ls-alert" checked={v.alert} onCheckedChange={alert => setV({ ...v, alert })} /><div><FieldLabel htmlFor="ls-alert" className="font-normal">Notify me when a new organisation matches</FieldLabel></div></Field>}
         <Field><FieldLabel>Who can see it</FieldLabel>
           <RadioGroup value={v.sharing} onValueChange={sharing => setV({ ...v, sharing })}>
             {Object.entries(SHARING).map(([k, l]) => <label key={k} className="flex items-center gap-2 text-sm"><RadioGroupItem value={k} /> {l}</label>)}
           </RadioGroup>
-          <FieldDescription>Sharing reaches Nasscom staff only. Only you can change settings or delete it.</FieldDescription>
         </Field>
       </FieldGroup>}
     </ResponsiveDialog>
@@ -222,7 +220,7 @@ function ListDetail({ id }: { id: string }) {
   return (
     <Page>
       <PageHeader title={<span className="flex items-center gap-2">{l.name}{board && <Badge variant="outline" className="font-normal">Sourcing board</Badge>}</span>}
-        description={[l.description, `${l.mine ? 'Yours' : `Owned by ${l.owner_name}`}, ${SHARING[l.sharing].toLowerCase()}`].filter(Boolean).join(' · ')}
+        meta={[l.description, `${l.mine ? 'Yours' : `Owned by ${l.owner_name}`}, ${SHARING[l.sharing].toLowerCase()}`].filter(Boolean).join(' · ')}
         actions={<>
           <Button variant="outline" size="sm" onClick={() => navigate('/directory/lists')}><ArrowLeft /> Lists</Button>
           <Button variant="outline" size="sm" onClick={exportCsv} disabled={!d.rows.length}>Export CSV</Button>
@@ -248,16 +246,16 @@ function ListDetail({ id }: { id: string }) {
           <span className="flex-1" />
           {sel.size > 0 && <Button variant="outline" onClick={compare} disabled={sel.size < 2}>Compare {sel.size > 10 ? 'first 10' : sel.size}</Button>}
         </div>
-        {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Building2 /></EmptyMedia><EmptyTitle>Nothing on this list yet</EmptyTitle><EmptyDescription>{board ? 'Open Matching now to add the organisations that meet the mandate.' : 'Find organisations above, or add them from a profile.'}</EmptyDescription></EmptyHeader></Empty>
+        {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>Nothing on this list yet</EmptyTitle></EmptyHeader></Empty>
           : <OrgTable rows={d.rows} selected={sel} onSelect={setSel} onRemove={l.can_edit ? remove : undefined} />}
         <p className="text-sm text-muted-foreground">{num(d.rows.length)} of 1,000 places used.</p>
       </>}
-      {tab === 'matches' && (!matches ? <Loading /> : !matches.rows.length ? <p className="text-sm text-muted-foreground">Every organisation that meets the mandate is already on the board.</p> : <>
+      {tab === 'matches' && (!matches ? <Loading /> : !matches.rows.length ? <p className="text-sm text-muted-foreground">Every matching organization is on the board</p> : <>
         <div className="flex items-center justify-between gap-2"><p className="text-sm text-muted-foreground">{plural(matches.total, 'organization')} match and are not on the board yet{matches.total > matches.rows.length ? `; the ${num(matches.rows.length)} most recently updated are shown` : ''}.</p>
           {l.can_edit && <Button size="sm" onClick={() => add(matches.rows.map(r => r.id))}>Add {num(matches.rows.length)} to the board</Button>}</div>
         <OrgTable rows={matches.rows} />
       </>)}
-      {tab === 'alerts' && (!d.alerts.length ? <p className="text-sm text-muted-foreground">No alerts yet. When a new or updated organisation meets the mandate, it appears here{l.alert ? ' and you get a notification' : ''}.</p> : (
+      {tab === 'alerts' && (!d.alerts.length ? <p className="text-sm text-muted-foreground">No alerts yet</p> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted"><TableRow><TableHead>Organization</TableHead><TableHead>Matched</TableHead><TableHead>On the board</TableHead></TableRow></TableHeader>
           <TableBody>{d.alerts.map(a => <TableRow key={a.org_id}><TableCell className="font-medium">{orgLink({ id: a.org_id, name: a.name })}</TableCell><TableCell className="tabular-nums text-muted-foreground">{ago(a.at)}</TableCell>
@@ -314,7 +312,7 @@ function Pipeline() {
           {p && <Button variant="outline" onClick={() => setPipeDlg(p)}><Settings2 /> Stages</Button>}
           <Button onClick={() => setPipeDlg('new')}><Plus /> New pipeline</Button>
         </>} />
-      {!p ? (pipes.d ? <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><KanbanSquare /></EmptyMedia><EmptyTitle>No pipelines</EmptyTitle><EmptyDescription>Create one to start tracking conversations.</EmptyDescription></EmptyHeader></Empty> : <Loading />) : <>
+      {!p ? (pipes.d ? <Empty className="border"><EmptyHeader><EmptyTitle>No pipelines</EmptyTitle></EmptyHeader></Empty> : <Loading />) : <>
         <div className="flex flex-wrap items-end gap-2">
           <Field className="w-full max-w-md"><FieldLabel htmlFor="pl-add" className="sr-only">Add organizations</FieldLabel><DirectoryPicker id="pl-add" target="organizations" multiple value={adding} refs={{}} onChange={setAdding} placeholder={`Add organizations to ${p.stages[0]}`} /></Field>
           <Button onClick={addOrgs} disabled={!adding.length}><Plus /> Add {adding.length || ''}</Button>
@@ -416,7 +414,7 @@ function PipeDialog({ pipe, onClose, onDone }: { pipe: Pipe | null; onClose: () 
     try { await del(`/api/crm/pipelines/${pipe.id}`); ok('Pipeline deleted'); onDone(''); } catch (e) { fail(e); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={pipe ? `${pipe.name}: stages` : 'New pipeline'} description="Stages run left to right. Renaming a stage keeps its organisations in place."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={pipe ? `${pipe.name}: stages` : 'New pipeline'}
       footer={<>{pipe && isAdmin(me) && !pipe.is_default && <Button variant="ghost" className="mr-auto text-destructive" onClick={remove}><Trash2 /> Delete</Button>}<Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!name.trim() || stages.filter(s => s.name.trim()).length < 2}>{pipe ? 'Save' : 'Create'}</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="pp-name">Name</FieldLabel><Input id="pp-name" autoFocus maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="Investor relations" /></Field>
@@ -457,7 +455,7 @@ function Compare() {
     <Page>
       <PageHeader title="Compare" actions={<MoneySwitch />} />
       <Field className="max-w-2xl"><FieldLabel htmlFor="cmp-pick">Organizations</FieldLabel><DirectoryPicker id="cmp-pick" target="organizations" multiple value={ids} refs={Object.fromEntries(rows.map(r => [r.id, { title: r.name, type: 'organization' as const }]))} onChange={setIds} placeholder="Add an organization" />
-        <FieldDescription>{ids.length}/10 chosen. Pick organisations in a list or the directory and choose Compare to start from there.</FieldDescription></Field>
+        <FieldDescription>{ids.length} of 10</FieldDescription></Field>
       {err ? <LoadError message={err} retry={load} /> : !ids.length ? null : !d ? <Loading /> : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
@@ -501,7 +499,7 @@ function Sectors() {
         {d.unconverted > 0 && <span>{plural(d.unconverted, 'round')} in another currency {d.unconverted === 1 ? 'is' : 'are'} left out of the totals until an admin sets a rate for {d.unconverted === 1 ? 'it' : 'them'}. </span>}
         {d.no_sector > 0 && <span>{plural(d.no_sector, 'organization')} {d.no_sector === 1 ? 'has' : 'have'} no sector and {d.no_sector === 1 ? 'is' : 'are'} not counted.</span>}
       </AlertDescription></Alert>}
-      {err ? <LoadError message={err} retry={load} /> : !d ? <Loading /> : !d.rows.length ? <p className="text-sm text-muted-foreground">No organisation has a sector yet.</p> : (
+      {err ? <LoadError message={err} retry={load} /> : !d ? <Loading /> : !d.rows.length ? <p className="text-sm text-muted-foreground">No sectors recorded yet</p> : (
         <div className="overflow-x-auto rounded-lg border">
           <Table>
             <TableHeader className="bg-muted"><TableRow><TableHead className="w-10 text-right">#</TableHead><TableHead className="w-[30%]">Sector</TableHead><TableHead className="w-[22%]">Funding</TableHead><TableHead className="text-right">Rounds</TableHead><TableHead className="text-right">Organizations</TableHead><TableHead className="text-right">Startups</TableHead><TableHead className="text-right">Corporates</TableHead></TableRow></TableHeader>
@@ -543,7 +541,7 @@ function RatesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => v
   useEffect(() => { api('/api/directory/fx').then(r => setRows(r.currencies.filter((c: string) => c !== 'INR').map((c: string) => { const x = r.rates.find((y: any) => y.currency === c); return { currency: c, inr: x ? String(x.inr) : '', as_of: x?.as_of ?? '' }; }))).catch(fail); }, []);
   const save = async () => { try { await put('/api/directory/fx', { rates: rows }); ok('Rates saved'); onDone(); } catch (e) { fail(e); } };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Currency rates" description="Rupees for one unit of each currency, with the date the rate is from (for example the RBI reference rate). Amounts are restated only where a rate is set; clear a rate to stop using it."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Currency rates"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!rows}>Save rates</Button></>}>
       {!rows ? <Loading /> : <div className="flex flex-col gap-2">{rows.map((r, i) => (
         <div key={r.currency} className="grid grid-cols-[3.5rem_1fr_1fr] items-center gap-2">
@@ -581,7 +579,7 @@ function Membership() {
     try { await post(`/api/memberships/${m.id}/renew`, {}); ok(`${m.org_name} renewed`); members.load(); } catch (e) { fail(e); }
   };
   const cancel = async (m: Member) => {
-    if (!await confirm({ title: `Cancel ${m.org_name}'s membership?`, description: 'It stops counting as a member straight away. You can reinstate it from the profile history if this was a mistake.', action: 'Cancel membership', destructive: true })) return;
+    if (!await confirm({ title: `Cancel ${m.org_name}'s membership?`, description: 'It stops counting as a member straight away.', action: 'Cancel membership', destructive: true })) return;
     try { await patch(`/api/memberships/${m.id}`, { cancelled: true }); ok('Membership cancelled'); members.load(); } catch (e) { fail(e); }
   };
   const exportCsv = () => download('memberships.csv', toCsv([['Organization', 'Sector', 'Plan', 'Starts', 'Ends', 'Status'], ...rows.map(m => [m.org_name, m.sector, m.plan_name, m.starts_on, m.ends_on, MEMBER_STATUS[m.status]])]));
@@ -599,7 +597,7 @@ function Membership() {
           <ToggleGroupItem value="all">All {num(members.d.rows.length)}</ToggleGroupItem>
           {['active', 'grace', 'expired', 'upcoming'].map(s => <ToggleGroupItem key={s} value={s}>{MEMBER_STATUS[s]} {num(counts(s))}</ToggleGroupItem>)}
         </ToggleGroup>
-        {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No members here</EmptyTitle><EmptyDescription>Add a member, or approve a membership request.</EmptyDescription></EmptyHeader></Empty> : (
+        {!rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No members here</EmptyTitle></EmptyHeader></Empty> : (
           <div className="overflow-x-auto rounded-lg border"><Table>
             <TableHeader className="bg-muted"><TableRow><TableHead className="w-[30%]">Organization</TableHead><TableHead>Plan</TableHead><TableHead>Status</TableHead><TableHead>Starts</TableHead><TableHead>Ends</TableHead><TableHead className="w-40" /></TableRow></TableHeader>
             <TableBody>{rows.map(m => (
@@ -618,7 +616,7 @@ function Membership() {
           </Table></div>
         )}
       </>)}
-      {tab === 'requests' && (!requests.d ? <Loading /> : !requests.d.rows.length ? <p className="text-sm text-muted-foreground">No open membership requests. Staff raise them from an organisation's profile, under Request.</p> : (
+      {tab === 'requests' && (!requests.d ? <Loading /> : !requests.d.rows.length ? <p className="text-sm text-muted-foreground">No open membership requests</p> : (
         <div className="overflow-hidden rounded-lg border"><Table>
           <TableHeader className="bg-muted"><TableRow><TableHead>Organization</TableHead><TableHead>Raised by</TableHead><TableHead>Notes</TableHead><TableHead>When</TableHead><TableHead className="w-48" /></TableRow></TableHeader>
           <TableBody>{requests.d.rows.map(q => (
@@ -681,7 +679,7 @@ function MemberDialog({ plans, preset, onClose, onDone }: { plans: Plan[]; prese
           <Field><FieldLabel htmlFor="mb-plan">Plan</FieldLabel><Select value={v.plan_id} onValueChange={plan_id => setV({ ...v, plan_id })}><SelectTrigger id="mb-plan" className="w-full"><SelectValue /></SelectTrigger><SelectContent>{plans.map(x => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field><FieldLabel htmlFor="mb-start">Starts on</FieldLabel><Input id="mb-start" type="date" value={v.starts_on} onChange={e => setV({ ...v, starts_on: e.target.value })} /></Field>
         </div>
-        <Field><FieldLabel htmlFor="mb-notes">Notes <span className="font-normal text-muted-foreground">(optional)</span></FieldLabel><Textarea id="mb-notes" rows={3} maxLength={2000} value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
+        <Field><FieldLabel htmlFor="mb-notes">Notes</FieldLabel><Textarea id="mb-notes" rows={3} maxLength={2000} value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );
@@ -729,7 +727,7 @@ function Requests() {
         <ToggleGroup type="single" variant="outline" size="sm" value={scope} onValueChange={v => v && setQuery({ scope: v === 'mine' ? null : v })}><ToggleGroupItem value="mine">Mine</ToggleGroupItem><ToggleGroupItem value="all">Everyone's</ToggleGroupItem></ToggleGroup>
         <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setQuery({ status: v === 'open' ? null : v })}><ToggleGroupItem value="open">Open</ToggleGroupItem><ToggleGroupItem value="closed">Closed</ToggleGroupItem><ToggleGroupItem value="any">All</ToggleGroupItem></ToggleGroup>
       </div>
-      {err ? <LoadError message={err} retry={load} /> : !d ? <Loading /> : !d.rows.length ? <p className="text-sm text-muted-foreground">No requests here.{scope === 'mine' ? ' Mine shows requests you raised or that are assigned to you.' : ''}</p> : (
+      {err ? <LoadError message={err} retry={load} /> : !d ? <Loading /> : !d.rows.length ? <p className="text-sm text-muted-foreground">No requests</p> : (
         <div className="overflow-x-auto rounded-lg border"><Table>
           <TableHeader className="bg-muted"><TableRow><TableHead>Kind</TableHead><TableHead className="w-[22%]">Organization</TableHead><TableHead className="w-[30%]">Request</TableHead><TableHead>Raised by</TableHead><TableHead>Assigned</TableHead><TableHead>Status</TableHead><TableHead>Raised</TableHead></TableRow></TableHeader>
           <TableBody>{d.rows.map(r => (
@@ -767,10 +765,9 @@ function RequestReview({ r, onClose, onDone }: { r: any; onClose: () => void; on
           <Field><FieldLabel htmlFor="rr-who">Assigned to</FieldLabel><Select value={v.assigned_to || '__none'} onValueChange={a => setV({ ...v, assigned_to: a === '__none' ? '' : a })}><SelectTrigger id="rr-who" className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="__none">Nobody</SelectItem>{staff.map(u => <SelectItem key={u.id} value={u.id}>{u.name}</SelectItem>)}</SelectContent></Select></Field>
         </div>
-        {r.kind === 'edit' && v.status === 'done' && r.status !== 'done' && (r.field === 'name'
-          ? <FieldDescription>Rename the organisation on its profile, so duplicates are checked.</FieldDescription>
-          : <Field orientation="horizontal"><Switch id="rr-apply" checked={v.apply} onCheckedChange={apply => setV({ ...v, apply })} /><FieldLabel htmlFor="rr-apply" className="font-normal">Write the corrected value to the profile</FieldLabel></Field>)}
-        <Field><FieldLabel htmlFor="rr-res">Answer or resolution</FieldLabel><Textarea id="rr-res" rows={4} maxLength={4000} value={v.resolution} onChange={e => setV({ ...v, resolution: e.target.value })} /><FieldDescription>The person who raised it is notified in the app when the status changes.</FieldDescription></Field>
+        {r.kind === 'edit' && v.status === 'done' && r.status !== 'done' && r.field !== 'name'
+          && <Field orientation="horizontal"><Switch id="rr-apply" checked={v.apply} onCheckedChange={apply => setV({ ...v, apply })} /><FieldLabel htmlFor="rr-apply" className="font-normal">Write the corrected value to the profile</FieldLabel></Field>}
+        <Field><FieldLabel htmlFor="rr-res">Answer or resolution</FieldLabel><Textarea id="rr-res" rows={4} maxLength={4000} value={v.resolution} onChange={e => setV({ ...v, resolution: e.target.value })} /></Field>
       </FieldGroup>
     </ResponsiveDialog>
   );

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react';
-import type { ColumnDef, SortingState } from '@tanstack/react-table';
-import { Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, LayoutGrid, List, Printer, UserCheck, Inbox, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import {
+  Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, LayoutGrid, List, Printer, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload,
+} from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { ago, date, isOverdue, num, plural } from '@/lib/format';
@@ -13,21 +15,20 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { Clamp, DataTable, useCursor, useUrlSort, ViewOptions } from '@/components/app/data-table';
+import { Clamp, DataTable, TwoPart, useCursor, useUrlSort, ViewOptions } from '@/components/app/data-table';
 import { setListView } from '@/lib/list-prefs';
 import { RefList, Value } from '@/components/app/fields';
 import { FilterBuilder, type FilterField } from '@/components/app/filters';
 import { RecordSheet, tracksWork } from '@/components/app/record-sheet';
 import { RecycleBin } from '@/components/app/recycle-bin';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { LoadError } from '@/components/app/states';
 import { useConfirm } from '@/components/app/states';
 import { PageHeader } from '@/components/app/shell';
@@ -36,7 +37,6 @@ import { SpaceSettings } from '@/components/app/space-settings';
 import { Announce } from '@/components/app/announce';
 import { PipelineBulk, StatusBadge, STATUS_LABEL } from '@/components/app/pipeline';
 import { CohortBulk, MilestoneProgress, StartupStatusSelect, STARTUP_STATUS } from '@/components/app/startups';
-import { LoadMore } from '@/components/app/data-table';
 
 export type Meta = { space: Space; level: 'view' | 'edit' | 'manage'; fields: F[]; stages: Stage[]; total: number };
 
@@ -146,15 +146,9 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
     const cols: ColumnDef<Item>[] = [{
       id: 'title', accessorFn: i => i.title, header: a && b ? `${a.label} and ${b.label}` : titleLabel, size: a && b ? 300 : 340, enableHiding: false, meta: { priority: true, label: titleLabel },
       cell: ({ row: { original: i } }) => a && b ? (
-        <div className="min-w-0">
-          <Clamp lines={1} className="font-medium">{i.data[a.key]?.length ? <RefList ids={i.data[a.key]} refs={refs} max={1} /> : i.title}</Clamp>
-          {!!i.data[b.key]?.length && <Clamp lines={1} className="text-xs text-muted-foreground">with <RefList ids={i.data[b.key]} refs={refs} max={2} /></Clamp>}
-        </div>
+        <TwoPart main={<span className="font-medium">{i.data[a.key]?.length ? <RefList ids={i.data[a.key]} refs={refs} max={1} /> : i.title}</span>} sub={!!i.data[b.key]?.length && <>with <RefList ids={i.data[b.key]} refs={refs} max={2} /></>} />
       ) : cohort ? (
-        <div className="flex min-w-0 items-center gap-2">
-          <Avatar className="size-7 rounded-md"><AvatarFallback className="rounded-md text-xs leading-none">{i.title.slice(0, 2).toUpperCase()}</AvatarFallback></Avatar>
-          <Clamp lines={1} className="font-medium">{i.title}</Clamp>
-        </div>
+        <Clamp lines={1} className="font-medium">{i.title}</Clamp>
       ) : <Clamp className="font-medium">{i.title}</Clamp>,
     }];
     if (!hideStages) cols.push({ id: 'stage', header: space.role === 'campaign' ? 'Round' : 'Stage', size: 150, enableSorting: false, meta: { priority: true },
@@ -165,25 +159,25 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
     );
     if (pipeline) cols.push(
       { id: 'status', header: 'Status', size: 110, enableSorting: false, cell: ({ row: { original: i } }) => <StatusBadge status={i.status} /> },
-      { id: 'tags', header: 'Tags', size: 180, enableSorting: false, cell: ({ row: { original: i } }) => i.tags?.length ? <Clamp lines={1} className="text-muted-foreground">{i.tags.join(', ')}</Clamp> : null },
+      { id: 'tags', accessorFn: i => i.tags, header: 'Tags', size: 180, enableSorting: false, cell: ({ row: { original: i } }) => i.tags?.length ? <Clamp lines={1} className="text-muted-foreground">{i.tags.join(', ')}</Clamp> : null },
     );
     // Pipelines offer every answer as a column (edit columns, FR-APP-07); those not on the card start hidden.
     for (const f of meta.fields.filter(x => (x.on_card || pipeline) && !(a && b && titleFrom.includes(x.key)))) cols.push({
       id: f.key, accessorFn: i => i.data?.[f.key], header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
       cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
     });
-    if (space.kind === 'program' && !cohort) cols.push({ id: 'score', header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
+    if (space.kind === 'program' && !cohort) cols.push({ id: 'score', accessorFn: i => i.score?.avg, header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
       cell: ({ row: { original: i } }) => i.score ? <span className="tabular-nums">{i.score.avg}</span> : null });
     if (space.role === 'tasks') cols.push(
-      { id: 'owner', header: 'Owner', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => { const u = boot.users.find(x => x.id === i.owner_id); return u ? <Clamp lines={1}>{u.name}</Clamp> : null; } },
-      { id: 'due', header: 'Due', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => i.due_date ? <span className={cn('tabular-nums', isOverdue(i.due_date) && 'text-destructive')}>{date(i.due_date, true)}</span> : null },
+      { id: 'owner', accessorFn: i => i.owner_id, header: 'Owner', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => { const u = boot.users.find(x => x.id === i.owner_id); return u ? <Clamp lines={1}>{u.name}</Clamp> : null; } },
+      { id: 'due', accessorFn: i => i.due_date, header: 'Due', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => i.due_date ? <span className={cn('tabular-nums', isOverdue(i.due_date) && 'text-destructive')}>{date(i.due_date, true)}</span> : null },
     );
     cols.push({ id: 'updated', header: 'Updated', size: 120, cell: ({ row: { original: i } }) => <span className="text-muted-foreground tabular-nums">{ago(i.updated_at)}</span> });
     return cols;
   }, [meta, refs, boot.users, space]);
 
   const bulk = async (action: 'move' | 'archive' | 'unarchive' | 'delete', ids: string[], clear: () => void, stage_id?: string) => {
-    if (action === 'delete' && !await confirm({ title: `Delete ${plural(ids.length, noun[0], noun[1])}?`, description: `They go to the recycle bin with their history, where they can be restored for 30 days. Archive keeps them in place instead.`, action: 'Delete', destructive: true })) return;
+    if (action === 'delete' && !await confirm({ title: `Delete ${plural(ids.length, noun[0], noun[1])}?`, description: `They can be restored from the recycle bin for 30 days.`, action: 'Delete', destructive: true })) return;
     try {
       await post(`/api/spaces/${space.id}/bulk`, { ids, action, stage_id });
       clear(); source.reload(); reloadMeta();
@@ -215,7 +209,7 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {!embedded && <PageHeader title={space.name} description={space.description} actions={<div className="flex items-center gap-2">{toolMenu}</div>} />}
+      {!embedded && <PageHeader title={space.name} actions={<div className="flex items-center gap-2">{toolMenu}</div>} />}
       {intro}
       {view === 'table' ? (
         <DataTable<Item>
@@ -245,9 +239,8 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
             {can && <><ContextMenuSeparator /><ContextMenuItem onSelect={() => patch(`/api/items/${r.id}`, { archived: !r.archived }).then(() => { source.update(r.id, null); ok(r.archived ? 'Restored' : 'Archived'); }).catch(fail)}>{r.archived ? 'Restore' : 'Archive'}</ContextMenuItem></>}
           </>}
           empty={{
-            title: archived ? `No archived ${noun[1]}` : `No ${noun[1]} yet`, icon: <Inbox />,
-            description: archived ? 'Archived records appear here.' : space.description || `Add the first ${noun[0]}, or import a sheet.`,
-            action: can && !archived ? <div className="flex gap-2"><Button size="sm" onClick={() => setAdding(meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button><Button size="sm" variant="outline" onClick={() => setQuery({ panel: 'import' })}><Upload /> Import</Button></div> : undefined,
+            title: archived ? `No archived ${noun[1]}` : `No ${noun[1]} yet`,
+            action: can && !archived ? <><Button size="sm" onClick={() => setAdding(meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button><Button size="sm" variant="outline" onClick={() => setQuery({ panel: 'import' })}><Upload /> Import</Button></> : undefined,
           }}
         />
       ) : (
@@ -368,13 +361,12 @@ function AddDialog({ space, meta, stageId, titleLabel, onClose, onCreated }: { s
     catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={`New ${titleLabel.toLowerCase()}`} description={`In ${space.name}. Fill in the other details in the panel that opens next.`} className="sm:max-w-md">
-      <form id="add-record" onSubmit={submit} className="pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={`New ${titleLabel.toLowerCase()}`} className="sm:max-w-md">
+      <form id="add-record" onSubmit={submit}>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="add-title">{titleLabel}{optional && <span className="font-normal text-muted-foreground"> (optional)</span>}</FieldLabel>
-            <Input id="add-title" autoFocus value={title} maxLength={300} required={!optional} onChange={e => setTitle(e.target.value)} />
-            {optional && <FieldDescription>Left empty, it is filled from the {(space.settings.titleFrom as string[]).map(k => meta.fields.find(f => f.key === k)?.label.toLowerCase()).join(' and ')} you link.</FieldDescription>}
+            <FieldLabel htmlFor="add-title">{titleLabel}</FieldLabel>
+            <Input id="add-title" autoFocus value={title} maxLength={300} required={!optional} placeholder={optional ? (space.settings.titleFrom as string[]).map(k => meta.fields.find(f => f.key === k)?.label).filter(Boolean).join(' - ') : undefined} onChange={e => setTitle(e.target.value)} />
           </Field>
           {!space.settings.hideStages && meta.stages.length > 1 && (
             <Field>
@@ -385,10 +377,10 @@ function AddDialog({ space, meta, stageId, titleLabel, onClose, onCreated }: { s
               </Select>
             </Field>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || (!optional && !title.trim())}>{busy && <Spinner />} Create</Button>
-          </div>
+            <Button type="submit" disabled={busy || (!optional && !title.trim())}>{busy && <Spinner over />} Create</Button>
+          </DialogActions>
         </FieldGroup>
       </form>
     </ResponsiveDialog>

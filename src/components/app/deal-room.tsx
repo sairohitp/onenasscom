@@ -73,7 +73,7 @@ export function DealForm({ open, onClose, onSaved, startups = [], suggestWebsite
   };
   return (
     <ResponsiveDialog open={open} onOpenChange={o => !o && onClose()} title={initial ? `Edit ${initial.title}` : 'List a deal'} className="sm:max-w-xl"
-      description={`Step ${step + 1} of 4: ${STEPS[step]}.${!initial && !staff ? ' The nasscom team reviews each listing before investors see it.' : ''}`}
+      description={`Step ${step + 1} of 4: ${STEPS[step]}`}
       footer={<>
         {step > 0 ? <Button variant="outline" onClick={() => setStep(s => s - 1)}>Back</Button> : <Button variant="outline" onClick={onClose}>Cancel</Button>}
         {step < 3 ? <Button disabled={!can} onClick={() => setStep(s => s + 1)}>Next</Button> : <Button disabled={busy} onClick={save}>{initial ? 'Save' : staff ? 'Add deal' : 'Send for review'}</Button>}
@@ -84,8 +84,7 @@ export function DealForm({ open, onClose, onSaved, startups = [], suggestWebsite
           <NativeSelect id="df-org" value={v.org_id} onChange={e => { const o = startups.find(x => x.id === e.target.value); set({ org_id: e.target.value, title: o?.name ?? v.title, website: o?.website || v.website }); }}>
             {startups.map(o => <NativeSelectOption key={o.id} value={o.id}>{o.name}</NativeSelectOption>)}<NativeSelectOption value="">Another company</NativeSelectOption></NativeSelect></Field>}
         <Field><FieldLabel htmlFor="df-title">Company name</FieldLabel><Input id="df-title" value={v.title} onChange={e => set({ title: e.target.value })} maxLength={160} /></Field>
-        <Field><FieldLabel htmlFor="df-web">Website</FieldLabel><Input id="df-web" value={v.website} onChange={e => set({ website: e.target.value })} placeholder="https://" maxLength={300} />
-          {suggestWebsite && v.website === suggestWebsite && <FieldDescription>Suggested from your email address. Change it if it is not the company's site.</FieldDescription>}</Field>
+        <Field><FieldLabel htmlFor="df-web">Website</FieldLabel><Input id="df-web" value={v.website} onChange={e => set({ website: e.target.value })} placeholder="https://" maxLength={300} /></Field>
       </FieldGroup>}
       {step === 1 && <FieldGroup>
         <Field><FieldLabel htmlFor="df-round">Round</FieldLabel>
@@ -98,20 +97,20 @@ export function DealForm({ open, onClose, onSaved, startups = [], suggestWebsite
       </FieldGroup>}
       {step === 2 && <FieldGroup>
         <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" onClick={() => setSample(true)}><FileText /> See a sample listing and deck outline</Button></div>
-        <Field><FieldLabel htmlFor="df-sum">What the company does</FieldLabel><Textarea id="df-sum" rows={3} value={v.summary} onChange={e => set({ summary: e.target.value })} maxLength={2000} />
-          <FieldDescription>At least a few sentences: the customer, the problem and the product.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="df-sum">What the company does</FieldLabel><Textarea id="df-sum" rows={3} placeholder="The customer, the problem and the product" value={v.summary} onChange={e => set({ summary: e.target.value })} maxLength={2000} />
+          </Field>
         <Field><FieldLabel htmlFor="df-tr">Traction</FieldLabel><Textarea id="df-tr" rows={3} value={v.traction} onChange={e => set({ traction: e.target.value })} maxLength={2000} /></Field>
         <Field><FieldLabel htmlFor="df-use">Use of funds</FieldLabel><Textarea id="df-use" rows={2} value={v.use_of_funds} onChange={e => set({ use_of_funds: e.target.value })} maxLength={1500} /></Field>
-        <Field><FieldLabel htmlFor="df-deck">Pitch deck link</FieldLabel><Input id="df-deck" value={v.deck_url} onChange={e => set({ deck_url: e.target.value })} placeholder="https:// link to a shared PDF" maxLength={500} />
-          <FieldDescription>Share a view-only link. Investors open it only after they say they are interested.</FieldDescription></Field>
+        <Field><FieldLabel htmlFor="df-deck">Pitch deck link</FieldLabel><Input id="df-deck" value={v.deck_url} onChange={e => set({ deck_url: e.target.value })} placeholder="https://" maxLength={500} />
+          </Field>
       </FieldGroup>}
       {step === 3 && <FieldGroup>
         <Field><FieldLabel htmlFor="df-cn">Contact name</FieldLabel><Input id="df-cn" value={v.contact_name} onChange={e => set({ contact_name: e.target.value })} maxLength={120} placeholder={staff ? '' : 'Leave blank to use your name'} /></Field>
         <Field><FieldLabel htmlFor="df-ce">Contact email</FieldLabel><Input id="df-ce" type="email" value={v.contact_email} onChange={e => set({ contact_email: e.target.value })} maxLength={254} placeholder={staff ? '' : 'Leave blank to use your email'} /></Field>
         <Field><FieldLabel htmlFor="df-cp">Contact phone</FieldLabel><Input id="df-cp" value={v.contact_phone} onChange={e => set({ contact_phone: e.target.value })} maxLength={30} /></Field>
-        <p className="text-sm text-muted-foreground">Investors see these details only after they say they are interested. You get an in-app notification with their name, firm and email; nothing is emailed.</p>
+        <p className="text-sm text-muted-foreground">Shown only to investors who say they are interested</p>
       </FieldGroup>}
-      <ResponsiveDialog open={sample} onOpenChange={setSample} title="A sample listing" description="Read-only. Use it as a guide; nothing here is saved." footer={<Button variant="outline" onClick={() => setSample(false)}>Close</Button>}>
+      <ResponsiveDialog open={sample} onOpenChange={setSample} title="A sample listing" footer={<Button variant="outline" onClick={() => setSample(false)}>Close</Button>}>
         <div className="flex flex-col gap-3 text-sm">
           <p><span className="font-medium">{SAMPLE.title}</span>, {SAMPLE.round}, {amountText(SAMPLE as Deal)}</p>
           <p>{SAMPLE.summary}</p><p className="text-muted-foreground">{SAMPLE.traction}</p><p className="text-muted-foreground">{SAMPLE.use_of_funds}</p>
@@ -168,7 +167,7 @@ export function PortalDealRoom() {
           <Button size="sm" className="self-start" disabled={!agree} onClick={accept}>Open the deal room</Button>
         </AlertDescription></Alert>
       )}
-      {d.investor && !!d.accepted && (!d.deals.length ? <p className="text-sm text-muted-foreground">No live listings right now.</p> : (
+      {d.investor && !!d.accepted && (!d.deals.length ? <p className="text-sm text-muted-foreground">No live listings</p> : (
         <div className="grid gap-3 md:grid-cols-2">{d.deals.map(x => (
           <Card key={x.id}>
             <CardHeader><CardTitle className="text-base">{x.title}</CardTitle><CardDescription>{[x.round, amountText(x), x.sector, x.city].filter(Boolean).join(' · ')}</CardDescription>
@@ -188,7 +187,7 @@ export function PortalDealRoom() {
               <CardAction className="flex gap-1">{(x.status === 'review' || x.status === 'live') && <><Button size="sm" variant="outline" onClick={() => setListing(x)}>Edit</Button><Button size="sm" variant="ghost" onClick={() => withdraw(x)}>Withdraw</Button></>}</CardAction></CardHeader>
           </Card>)}
         </div>
-      ) : <p className="text-sm text-muted-foreground">Raising a round? List it here. The nasscom team reviews it, then investors on onenasscom can read it and tell you they are interested.</p>)}
+      ) : <p className="text-sm text-muted-foreground">No listings yet</p>)}
       <DealForm open={!!listing} onClose={() => setListing(null)} onSaved={() => { setListing(null); load(); }} startups={d.startups} suggestWebsite={d.suggest_website} endpoint="/api/portal/deals" initial={listing && listing !== 'new' ? listing : undefined} />
       {interest && <InterestDialog deal={interest} onClose={() => setInterest(null)} onDone={() => { setInterest(null); load(); }} />}
     </section>
@@ -199,7 +198,7 @@ function InterestDialog({ deal, onClose, onDone }: { deal: Deal; onClose: () => 
   const [firm, setFirm] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false);
   const send = async () => { setBusy(true); try { await put(`/api/portal/deals/${deal.id}/interest`, { firm, note }); ok('The founder has been told'); onDone(); } catch (e) { fail(e); setBusy(false); } };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Interested in ${deal.title}`} description="The person who listed it gets an in-app notification with your name, firm, email and note. Nothing is emailed. Their contact details and deck then show here."
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Interested in ${deal.title}`} description="They see your name, firm, email and note"
       footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy} onClick={send}>Send</Button></>}>
       <FieldGroup>
         <Field><FieldLabel htmlFor="di-firm">Your firm</FieldLabel><Input id="di-firm" value={firm} onChange={e => setFirm(e.target.value)} maxLength={120} /></Field>
@@ -229,7 +228,7 @@ export function PortalDirectoryProfile() {
     <section aria-labelledby="pd-h" className="flex flex-col gap-3">
       <h2 id="pd-h" className="text-lg font-semibold tracking-tight">Public directory</h2>
       {d.mentor && d.mentors_on && p && <Card><CardHeader><CardTitle className="text-base">Your mentor profile</CardTitle>
-        <CardDescription>{d.profile.listed ? `Listed publicly since ${ago(d.profile.consented_at!)}. Visitors see your name, headline, bio, LinkedIn link and expertise, never your email or phone.` : 'Not listed. Turn it on to appear in the public mentor directory. Visitors see your name, headline, bio, LinkedIn link and expertise, never your email or phone.'}</CardDescription></CardHeader>
+        <CardDescription>{d.profile.listed ? `Listed ${ago(d.profile.consented_at!).toLowerCase()}` : 'Not listed'}. Visitors see your name, headline, bio, LinkedIn and expertise.</CardDescription></CardHeader>
         <CardContent><FieldGroup>
           <Field><FieldLabel htmlFor="mp-h">Headline</FieldLabel><Input id="mp-h" value={p.headline} onChange={e => setP({ ...p, headline: e.target.value })} maxLength={120} placeholder="For example: Go-to-market for B2B SaaS" /></Field>
           <Field><FieldLabel htmlFor="mp-b">About you</FieldLabel><Textarea id="mp-b" rows={3} value={p.bio} onChange={e => setP({ ...p, bio: e.target.value })} maxLength={1200} /></Field>

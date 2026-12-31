@@ -161,9 +161,25 @@
 }
 @utility shimmer-none { animation: none; background: none; color: inherit; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-/* A field that turns invalid nudges once, so the error is noticed where the eye already is. */
-@keyframes nudge { 0%, 100% { translate: 0; } 25%, 75% { translate: -3px; } 50% { translate: 3px; } }
-:is(input, textarea, select, button[role="combobox"])[aria-invalid="true"] { animation: nudge 240ms ease-in-out 1; }
+/* Motion: only where it explains a change, under 300 ms, and never on things done all day (row hover, page changes). */
+/* A field that turns invalid shakes once, each swing smaller, so the error is noticed where the eye already is. */
+@keyframes nudge { 0%, 100% { translate: 0; } 20% { translate: -4px; } 45% { translate: 3px; } 70% { translate: -1.5px; } }
+:is(input, textarea, select, button[role="combobox"])[aria-invalid="true"] { animation: nudge 260ms ease-out 1; }
+/* A tick draws itself when a box is checked. */
+@keyframes draw { from { stroke-dashoffset: 24; } to { stroke-dashoffset: 0; } }
+[data-slot='checkbox'][data-state='checked'] svg path { stroke-dasharray: 24; animation: draw 160ms ease-out 1; }
+/* Placeholders wait a moment before they show, so a fast load never flashes grey bars. */
+@keyframes skeleton-pulse { 50% { opacity: 0.5; } }
+@keyframes skeleton-in { from { opacity: 0; } }
+.skeleton { animation: skeleton-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite, skeleton-in 160ms ease-out 140ms backwards; }
+/* A working button keeps its width: the spinner covers the label instead of pushing it aside. */
+:is(button, a):has(> [data-over]) { position: relative; color: transparent; }
+:is(button, a) > [data-over] { position: absolute; inset: 0; margin: auto; color: var(--foreground); }
+:is([data-variant='default'], [data-variant='destructive']) > [data-over] { color: var(--primary-foreground); }
+/* Toasts: the app's own type, and they leave faster than they arrive. */
+[data-sonner-toast][data-styled='true'] { font-size: 11pt; line-height: 1.4; gap: 0.6rem; padding: 0.75rem 1rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.1); }
+[data-sonner-toast] [data-description] { font-size: 11pt; line-height: 1.4; color: var(--muted-foreground) !important; }
+[data-sonner-toast][data-removed='true'] { transition-duration: 180ms !important; }
 
 /* Style hooks for Code Block, Trace and Questionnaire (the shadcn "cn-*" slots), in the new-york look. */
 @layer components {

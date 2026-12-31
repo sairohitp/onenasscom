@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowLeft, Download, Megaphone, Pencil, Plus, Printer, Upload, UsersRound } from 'lucide-react';
+import { ArrowLeft, Download, Megaphone, Pencil, Plus, Printer, Upload } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { download, readSheet, toCsv } from '@/lib/csv';
@@ -10,7 +10,7 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -52,8 +52,8 @@ function GroupList() {
     <Page>
       <PageHeader title="Groups" actions={<Button onClick={() => setAdding(true)}><Plus /> New group</Button>} />
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-64 w-full" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><UsersRound /></EmptyMedia><EmptyTitle>No groups yet</EmptyTitle>
-          <EmptyDescription>Build one from people who already sign in here, or upload a spreadsheet.</EmptyDescription></EmptyHeader>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No groups yet</EmptyTitle>
+          </EmptyHeader>
           <EmptyContent><Button onClick={() => setAdding(true)}><Plus /> New group</Button></EmptyContent></Empty>
       ) : (
         <div className="flex flex-col gap-3">
@@ -111,7 +111,7 @@ function AddMembers({ group, onClose, onDone }: { group?: Group; onClose: () => 
   const ready = (group || title.trim()) && (type === 'existing' ? picked.length > 0 || !group : !!sheet?.rows.length);
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={group ? `Add members to ${group.title}` : 'New group'} className="sm:max-w-lg"
-      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={submit} disabled={!ready || busy}>{busy && <Spinner />} {group ? 'Add members' : 'Create group'}</Button></>}>
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={submit} disabled={!ready || busy}>{busy && <Spinner over />} {group ? 'Add members' : 'Create group'}</Button></>}>
       <FieldGroup className="gap-4">
         {!group && <Field><FieldLabel htmlFor="g-title">Title</FieldLabel><Input id="g-title" autoFocus maxLength={120} value={title} onChange={e => setTitle(e.target.value)} /></Field>}
         <Field><FieldLabel>Type of user</FieldLabel>
@@ -139,7 +139,7 @@ function AddMembers({ group, onClose, onDone }: { group?: Group; onClose: () => 
               <Button variant="outline" size="sm" onClick={() => download('group-members-template.csv', toCsv([['Name', 'Email']]))}><Download /> Download template</Button>
               <Input id="g-sheet" type="file" accept=".csv,.xlsx" className="sm:w-64" onChange={e => read(e.target.files?.[0])} />
             </div>
-            <FieldDescription>{sheet ? `${sheet.file}: ${plural(sheet.rows.length, 'row')}` : 'Fill in Name and Email, then upload it. People do not get an account until they sign in.'}</FieldDescription></Field>
+            <FieldDescription>{sheet ? `${sheet.file}: ${plural(sheet.rows.length, 'row')}` : 'Columns: Name, Email'}</FieldDescription></Field>
         )}
       </FieldGroup>
     </ResponsiveDialog>
@@ -182,7 +182,7 @@ function GroupPage({ id }: { id: string }) {
     <Page>
       <div><Button variant="ghost" size="sm" onClick={() => navigate('/groups')}><ArrowLeft /> Groups</Button></div>
       <PageHeader title={<span className="flex items-center gap-2">{g.title}<Button variant="ghost" size="icon-sm" aria-label="Rename group" onClick={() => setRename(g.title)}><Pencil /></Button></span>}
-        description={plural(g.members, 'member')} actions={<Button onClick={announce}><Megaphone /> Send announcement</Button>} />
+        meta={plural(g.members, 'member')} actions={<Button onClick={announce}><Megaphone /> Send announcement</Button>} />
       <Tabs defaultValue="members">
         <TabsList><TabsTrigger value="members">Members</TabsTrigger><TabsTrigger value="announcements">Announcement</TabsTrigger></TabsList>
         <TabsContent value="members" className="mt-4">
@@ -194,11 +194,11 @@ function GroupPage({ id }: { id: string }) {
             </>}
             bulk={(ids, clear) => <Button variant="outline" size="sm" onClick={() => removeMembers(ids, clear)}>Remove from group</Button>}
             exportName={`group-${g.title}`} exportRow={m => ({ Name: m.name, Email: m.email, Roles: m.roles.join(', '), Added: dateTime(m.added_at) })}
-            empty={{ title: 'No members yet', description: 'Add people who sign in here, or upload a spreadsheet.', action: <Button onClick={() => setAdding(true)}><Plus /> Add members</Button> }} />
+            empty={{ title: 'No members yet', action: <Button onClick={() => setAdding(true)}><Plus /> Add members</Button> }} />
         </TabsContent>
         <TabsContent value="announcements" className="mt-4">
           <DataTable id="group-announcements" columns={annColumns} source={anns} noun={['announcement', 'announcements']} onOpen={a => navigate(`/announcements/${a.id}`)}
-            empty={{ title: 'Nothing sent to this group yet', description: 'Announcements sent to the group are listed here.', action: <Button onClick={announce}><Megaphone /> Send announcement</Button> }} />
+            empty={{ title: 'Nothing sent to this group yet', action: <Button onClick={announce}><Megaphone /> Send announcement</Button> }} />
         </TabsContent>
       </Tabs>
       {adding && <AddMembers group={g} onClose={() => setAdding(false)} onDone={() => { setAdding(false); raw.reload(); load(); }} />}

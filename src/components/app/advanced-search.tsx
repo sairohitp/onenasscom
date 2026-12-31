@@ -41,8 +41,8 @@ export function AdvancedSearch({ initial, onClose }: { initial: string; onClose:
     api(`/api/search/advanced?${new URLSearchParams({ entity, field, op, q: q.trim() })}`).then(setRes).catch(fail).finally(() => setBusy(false));
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Advanced search" description="Search one field of organizations, people or events."
-      footer={<><Button variant="outline" onClick={onClose}>Close</Button><Button type="submit" form="adv-search" disabled={!q.trim() || busy}>{busy && <Spinner />} Search</Button></>}>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Advanced search"
+      footer={<><Button variant="outline" onClick={onClose}>Close</Button><Button type="submit" form="adv-search" disabled={!q.trim() || busy}>{busy && <Spinner over />} Search</Button></>}>
       <form id="adv-search" onSubmit={run}>
         <FieldGroup className="grid gap-3 sm:grid-cols-2">
           <Field><FieldLabel htmlFor="as-e">Search in</FieldLabel>
@@ -67,7 +67,7 @@ export function AdvancedSearch({ initial, onClose }: { initial: string; onClose:
             <ItemMedia variant="icon"><E.icon /></ItemMedia>
             <ItemContent><ItemTitle>{h.title}</ItemTitle><ItemDescription>{entity === 'events' && h.sub ? dateTime(h.sub) : h.sub}{field !== 'name' && field !== 'title' && h.matched ? ` · ${String(h.matched).slice(0, 80)}` : ''}</ItemDescription></ItemContent>
           </a></Item>
-        ))}</ItemGroup></div> : <p className="mt-4 text-sm text-muted-foreground">No {E.label.toLowerCase()} match. Try Contains, or a shorter keyword.</p>)}
+        ))}</ItemGroup></div> : <p className="mt-4 text-sm text-muted-foreground">No {E.label.toLowerCase()} match</p>)}
     </ResponsiveDialog>
   );
 }

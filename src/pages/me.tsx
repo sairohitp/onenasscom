@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Bell, CheckSquare, Inbox as InboxIcon, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
 import { ago, date, dateTime, isoDay, isOverdue, num, plural } from '@/lib/format';
@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
@@ -122,7 +122,7 @@ export function TaskList({ url, itemId, founder, canAdd }: { url: string; itemId
         {canAdd && <Button size="sm" className="ms-auto" onClick={() => setEdit(null)}><Plus /> Add new task</Button>}
       </div>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-40 w-full" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><CheckSquare /></EmptyMedia><EmptyTitle>No tasks</EmptyTitle><EmptyDescription>Tasks assigned to or by you show here.</EmptyDescription></EmptyHeader>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No tasks</EmptyTitle></EmptyHeader>
           {canAdd && <EmptyContent><Button onClick={() => setEdit(null)}><Plus /> Add new task</Button></EmptyContent>}</Empty>
       ) : (
         <ItemGroup className="gap-2">{rows.map(t => {
@@ -189,7 +189,7 @@ export function Inbox({ path }: { path: string }) {
     <Page>
       <div><Button variant="ghost" size="sm" onClick={() => navigate('/inbox')}><ArrowLeft /> Inbox</Button></div>
       {!open ? <Skeleton className="h-96 w-full" /> : <>
-        <PageHeader title={open.subject} description={`${open.sender ? `From ${open.sender}, ` : ''}${dateTime(open.sent_at)}`} />
+        <PageHeader title={open.subject} meta={`${open.sender ? `From ${open.sender}, ` : ''}${dateTime(open.sent_at)}`} />
         <iframe title={open.subject} sandbox="" className="h-[70vh] w-full rounded-lg border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0">${open.html}</body>`} />
       </>}
     </Page>
@@ -199,7 +199,7 @@ export function Inbox({ path }: { path: string }) {
       <PageHeader title="Inbox" />
       <Input className="sm:w-72" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search inbox" />
       {src.error ? <LoadError message={src.error} retry={src.reload} /> : src.loading && !src.rows.length ? <Skeleton className="h-40 w-full" /> : !src.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><InboxIcon /></EmptyMedia><EmptyTitle>No mail yet</EmptyTitle><EmptyDescription>Mail delivered to you from here is listed here.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No mail yet</EmptyTitle></EmptyHeader></Empty>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">{plural(src.total, 'mail')}</p>
@@ -250,7 +250,7 @@ export function Notifications() {
         </ToggleGroup>
       </div>
       {src.error ? <LoadError message={src.error} retry={src.reload} /> : src.loading && !src.rows.length ? <Skeleton className="h-40 w-full" /> : !src.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Bell /></EmptyMedia><EmptyTitle>Nothing new</EmptyTitle><EmptyDescription>Assignments, applications and meetings that involve you show here.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>Nothing new</EmptyTitle></EmptyHeader></Empty>
       ) : (
         <div className="flex flex-col gap-4">
           <p className="text-sm text-muted-foreground">Showing {num(src.rows.length)} of {num(src.total)}</p>

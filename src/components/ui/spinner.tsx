@@ -1,11 +1,13 @@
 import { cn } from "@/lib/utils"
 import { Loader2Icon } from "lucide-react"
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+/** `over` sits on top of a button's label and hides it, so the button keeps its width while it works. */
+function Spinner({ className, over, ...props }: React.ComponentProps<"svg"> & { over?: boolean }) {
   return (
     <Loader2Icon
       role="status"
       aria-label="Loading"
+      data-over={over || undefined}
       className={cn("size-4 animate-spin", className)}
       {...props}
     />

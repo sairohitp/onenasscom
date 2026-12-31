@@ -26,11 +26,11 @@ export function StatusPage({ me }: { me: Me | null }) {
     <PublicFrame me={me} narrow>
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2">{h?.status === 'ok' ? <CircleCheck className="size-5" /> : <CircleX className="size-5" />}{error ? 'Status unknown' : h ? LABEL[h.status] : 'Checking'}</CardTitle>
-          <CardDescription>{error || (h ? `Checked ${new Date(h.checked_at).toLocaleTimeString('en-IN')}. This page checks again every minute.` : '')}</CardDescription></CardHeader>
+          <CardDescription>{error || (h ? `Checked ${new Date(h.checked_at).toLocaleTimeString('en-IN')}.` : '')}</CardDescription></CardHeader>
         {h && <CardContent><ul className="flex flex-col divide-y rounded-md border">{h.checks.map(c => (
           <li key={c.name} className="flex items-center gap-2 px-3 py-2"><span className="me-auto">{c.name}</span><span className="text-muted-foreground tabular-nums">{c.ms ? `${c.ms} ms` : ''}</span><span>{c.ok ? 'Working' : 'Not responding'}</span></li>
         ))}</ul></CardContent>}
-        <CardFooter><p className="text-sm text-muted-foreground">Our target is {h?.target ?? '99.9% monthly availability'}. onenasscom runs on Cloudflare's network; forms you are filling in are kept on your device for 24 hours, so a short outage does not lose your work.</p></CardFooter>
+        <CardFooter><p className="text-sm text-muted-foreground">Target: {h?.target ?? '99.9% monthly availability'}</p></CardFooter>
       </Card>
     </PublicFrame>
   );

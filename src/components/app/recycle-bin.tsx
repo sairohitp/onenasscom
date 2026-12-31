@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { RotateCcw, Trash2 } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, ok } from '@/lib/app';
 import { ago, date } from '@/lib/format';
 import { Button } from '@/components/ui/button';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
@@ -36,10 +36,10 @@ export function RecycleBin({ source, what, onClose, onRestored }: { source: stri
 
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Recycle bin"
-      description={`Deleted ${what} stay here for ${days} days with their history, links and attachments, then are removed for good.`}>
+      description={`Removed for good after ${days} days`}>
       {err ? <LoadError message={err} retry={load} /> : !rows ? <BlockSkeleton rows={3} /> : !rows.length ? (
         <Empty className="border-0 py-10">
-          <EmptyHeader><EmptyMedia variant="icon"><Trash2 /></EmptyMedia><EmptyTitle>Nothing deleted</EmptyTitle>
+          <EmptyHeader><EmptyTitle>Nothing deleted</EmptyTitle>
             <EmptyDescription>{`No ${what} were deleted in the last ${days} days.`}</EmptyDescription></EmptyHeader>
         </Empty>
       ) : (

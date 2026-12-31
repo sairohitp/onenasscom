@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MessageSquare, Pencil, Plus, Star, Trash2, Users } from 'lucide-react';
+import { MessageSquare, Pencil, Plus, Star, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, ok, useApp, type Item, type Space } from '@/lib/app';
 import { ago, date, dateTime, num, plural } from '@/lib/format';
@@ -7,7 +7,7 @@ import { linkClick, setQuery, useLocation } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -17,7 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { StageChart } from '@/components/app/stage-chart';
 import { NotFound, useConfirm } from '@/components/app/states';
@@ -108,8 +108,8 @@ function Relationships({ space, can }: { space: Space; can: boolean }) {
         </div>}
       </div>
       {!d ? <Skeleton className="h-40 w-full" /> : !d.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyMedia variant="icon"><Users /></EmptyMedia><EmptyTitle>No {status === 'all' ? '' : REL_STATUS[status].toLowerCase()} relationships</EmptyTitle>
-          <EmptyDescription>Add mentors on the Mentors tab, then pair them with startups: anchor mentoring runs over many sessions, a one-time meeting is a single session.</EmptyDescription></EmptyHeader></Empty>
+        <Empty className="border"><EmptyHeader><EmptyTitle>No {status === 'all' ? '' : REL_STATUS[status].toLowerCase()} relationships</EmptyTitle>
+          </EmptyHeader></Empty>
       ) : (
         <div className="grid gap-2 md:grid-cols-2">{d.rows.map(r => (
           <Card key={r.id} className="gap-2 py-3">
@@ -165,9 +165,9 @@ function RelationshipDialog({ space, kind, rel, onClose, onSaved }: { space: Spa
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={rel ? 'Edit relationship' : kind === 'anchor' ? 'Add anchor mentoring' : 'Add a one-time meeting'} className="sm:max-w-lg">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel>Mentor</FieldLabel>
-          {mentors && !mentors.length ? <p className="text-muted-foreground">No mentors in this pipeline yet. Add them on the Mentors tab.</p> : (
+          {mentors && !mentors.length ? <p className="text-muted-foreground">No mentors in this pipeline yet</p> : (
             <Select value={mentor} onValueChange={setMentor}><SelectTrigger aria-label="Mentor"><SelectValue placeholder={mentors ? 'Choose a mentor' : 'Loading'} /></SelectTrigger>
               <SelectContent>{(mentors ?? []).map(x => <SelectItem key={x.id} value={x.id}>{x.name}{x.expertise ? `, ${x.expertise}` : ''}</SelectItem>)}</SelectContent></Select>
           )}
@@ -179,7 +179,7 @@ function RelationshipDialog({ space, kind, rel, onClose, onSaved }: { space: Spa
         </Field>
         {!rel && kind === 'one_time' && <MeetingFields v={m} set={setM} required />}
         <Field><FieldLabel htmlFor="rl-n">Notes</FieldLabel><Textarea id="rl-n" rows={2} value={notes} onChange={e => setNotes(e.target.value)} placeholder="Goals or focus areas" /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !mentor || !items.length || (!rel && kind === 'one_time' && !m.when)}>{busy && <Spinner />} Save</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !mentor || !items.length || (!rel && kind === 'one_time' && !m.when)}>{busy && <Spinner over />} Save</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -214,10 +214,10 @@ export function MeetingDialog({ relId, meeting, request, onClose, onSaved }: { r
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={request ? 'Request a meeting' : confirming ? 'Confirm the requested meeting' : meeting ? 'Edit meeting' : 'Schedule a meeting'}
-      description={request ? 'Your mentor or the program team confirms the time.' : undefined} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+      className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <MeetingFields v={v} set={setV} required={!request} />
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <Spinner />} {request ? 'Send request' : confirming ? 'Confirm' : 'Save'}</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <Spinner over />} {request ? 'Send request' : confirming ? 'Confirm' : 'Save'}</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -230,8 +230,8 @@ export function WallDialog({ rel, onClose }: { rel: { id: string; mentor_name: s
   useEffect(() => { load(); }, [rel.id]);
   const send = async (e: React.FormEvent) => { e.preventDefault(); try { await post(`/api/relationships/${rel.id}/wall`, { body: text }); setText(''); load(); } catch (err) { fail(err); } };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Wall" description={`Notes and updates shared between ${rel.mentor_name} and the startups.`} className="sm:max-w-lg">
-      <div className="flex flex-col gap-3 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Wall" className="sm:max-w-lg">
+      <div className="flex flex-col gap-3">
         <form onSubmit={send} className="flex flex-col gap-2"><Textarea rows={2} aria-label="Write on the wall" value={text} onChange={e => setText(e.target.value)} placeholder="Share an update" />
           <Button type="submit" size="sm" className="self-end" disabled={!text.trim()}>Post</Button></form>
         {!rows ? <Skeleton className="h-24" /> : !rows.length ? <p className="text-muted-foreground">Nothing posted yet.</p> : (
@@ -248,7 +248,7 @@ function RelMeetingsDialog({ rel, can, onClose }: { rel: Relationship; can: bool
   useEffect(() => { load(); }, [rel.id]);
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`Meetings with ${rel.mentor_name}`} description={rel.mentees.map(m => m.title).join(', ')} className="sm:max-w-2xl">
-      <div className="pb-4 sm:pb-0">{!rows ? <Skeleton className="h-24" /> : <MeetingList rows={rows} can={can} onChange={load} />}</div>
+      <div>{!rows ? <Skeleton className="h-24" /> : <MeetingList rows={rows} can={can} onChange={load} />}</div>
     </ResponsiveDialog>
   );
 }
@@ -300,7 +300,7 @@ function Meetings({ space, can, only, onChange }: { space: Space; can: boolean; 
   useEffect(() => { setD(null); load(); }, [space.id, status]);
   return (
     <div className="flex max-w-4xl flex-col gap-3">
-      {only ? <p className="text-muted-foreground">Founders ask for meetings from their portal. Set a time to confirm one, or decline it.</p> : (
+      {!only && (
         <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Meeting status" className="self-start">
           {Object.entries(MEET_STATUS).map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l} {d ? `(${d.counts[k] ?? 0})` : ''}</ToggleGroupItem>)}
         </ToggleGroup>
@@ -327,7 +327,7 @@ function Mentors({ space, can }: { space: Space; can: boolean }) {
         <Counts items={[['mentors', active], ['with relationships', d.summary.used], ['relationships', d.summary.relations], ['meetings', d.summary.meetings]]} />
         {can && <Button size="sm" className="ms-auto" onClick={() => setAdding(true)}><Plus /> Add mentor</Button>}
       </div>
-      {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No mentors yet</EmptyTitle><EmptyDescription>Add a mentor by email. They sign in with that email to see their startups and meetings.</EmptyDescription></EmptyHeader></Empty> : (
+      {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No mentors yet</EmptyTitle></EmptyHeader></Empty> : (
         <Table>
           <TableHeader><TableRow><TableHead>Mentor</TableHead><TableHead>Expertise</TableHead><TableHead className="text-end">Relationships</TableHead><TableHead className="text-end">Requests</TableHead><TableHead className="text-end">Meetings done</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{d.rows.map(m => (
@@ -350,12 +350,12 @@ function MentorDialog({ space, onClose, onSaved }: { space: Space; onClose: () =
   const [busy, setBusy] = useState(false);
   const save = async (e: React.FormEvent) => { e.preventDefault(); setBusy(true); try { await post(`/api/spaces/${space.id}/mentors`, v); ok('Mentor added'); onSaved(); } catch (err) { fail(err); setBusy(false); } };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Add mentor" description="A new email gets a front-facing account; the mentor signs in with it." className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3 pb-4 sm:pb-0">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Add mentor" className="sm:max-w-md">
+      <form onSubmit={save} className="flex flex-col gap-3">
         <Field><FieldLabel htmlFor="mt-e">Email</FieldLabel><Input id="mt-e" type="email" required autoComplete="off" value={v.email} onChange={e => setV({ ...v, email: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="mt-n">Name</FieldLabel><Input id="mt-n" maxLength={120} value={v.name} onChange={e => setV({ ...v, name: e.target.value })} placeholder="Used if they have no account yet" /></Field>
         <Field><FieldLabel htmlFor="mt-x">Expertise</FieldLabel><Input id="mt-x" maxLength={200} value={v.expertise} onChange={e => setV({ ...v, expertise: e.target.value })} placeholder="For example go-to-market, fundraising" /></Field>
-        <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <Spinner />} Add</Button></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy}>{busy && <Spinner over />} Add</Button></DialogActions>
       </form>
     </ResponsiveDialog>
   );
@@ -369,7 +369,6 @@ function Mentees({ space }: { space: Space }) {
   return (
     <div className="flex max-w-5xl flex-col gap-3">
       <Counts items={[['startups', d.rows.length], ['benefited', d.summary.benefited], ['relationships', d.summary.relations], ['meetings', d.summary.meetings]]} />
-      <p className="text-muted-foreground">To pair a startup with a mentor, add a relationship on the Relationships tab.</p>
       {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No startups in this pipeline yet</EmptyTitle></EmptyHeader></Empty> : (
         <Table>
           <TableHeader><TableRow><TableHead>Startup</TableHead><TableHead>Email</TableHead><TableHead className="text-end">Relationships</TableHead><TableHead className="text-end">Requests</TableHead><TableHead className="text-end">Meetings</TableHead></TableRow></TableHeader>
@@ -401,9 +400,9 @@ function Feedback({ space, can }: { space: Space; can: boolean }) {
     <div className="flex max-w-5xl flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <Counts items={[['responses', d.rows.length], ['completed meetings without feedback', d.pending]]} /><span className="text-muted-foreground">Average rating {avg}</span>
-        {can && <Button size="sm" variant="outline" className="ms-auto" disabled={busy} onClick={remind}>{busy && <Spinner />} Send feedback reminder</Button>}
+        {can && <Button size="sm" variant="outline" className="ms-auto" disabled={busy} onClick={remind}>{busy && <Spinner over />} Send feedback reminder</Button>}
       </div>
-      {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No feedback yet</EmptyTitle><EmptyDescription>Mentors and founders rate a meeting from their portal once it is marked completed.</EmptyDescription></EmptyHeader></Empty> : (
+      {!d.rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No feedback yet</EmptyTitle></EmptyHeader></Empty> : (
         <Table>
           <TableHeader><TableRow><TableHead>Meeting</TableHead><TableHead>From</TableHead><TableHead>Rating</TableHead><TableHead>Comment</TableHead><TableHead>When</TableHead></TableRow></TableHeader>
           <TableBody>{d.rows.map(f => (

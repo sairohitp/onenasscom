@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, Trophy, UserRound, UsersRound, FolderOpen, X } from 'lucide-react';
+import { Ellipsis, Flag, MonitorX, BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, UserRound, UsersRound, FolderOpen, X } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
 import { date, initials, ROLE_LABEL } from '@/lib/format';
@@ -10,7 +10,7 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbP
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from '@/components/ui/command';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
@@ -52,7 +52,7 @@ export function navGroups(admin: boolean): NavGroup[] {
   const groups: NavGroup[] = [
     { label: 'Work', items: [
       { label: 'Programs', to: '/programs', icon: Layers, match: p => p.startsWith('/programs') || p.startsWith('/s/') },
-      { label: 'Campaigns', to: '/campaigns', icon: Trophy },
+      { label: 'Campaigns', to: '/campaigns', icon: Flag },
       { label: 'Startups', to: '/startups', icon: Rocket },
       { label: 'Mentoring', to: '/mentoring', icon: Handshake },
       { label: 'Forms', to: '/forms', icon: ClipboardList },
@@ -110,7 +110,7 @@ export function AppSidebar({ loading }: { loading?: boolean }) {
   const active = (n: NavEntry) => n.match ? n.match(path) : path === n.to || path.startsWith(n.to + '/');
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader>
+      <SidebarHeader className="h-12 justify-center py-0 group-data-[collapsible=icon]:hidden">
         <SidebarMenu>
           <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
             <SidebarMenuButton asChild>
@@ -168,9 +168,12 @@ export function AppSidebar({ loading }: { loading?: boolean }) {
 // ------------------------------------------------------------------------------------------- header
 
 export const openPalette = () => dispatchEvent(new CustomEvent('palette'));
+/** The shortcut key's name on this computer. */
+export const MOD = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
 export function SiteHeader() {
   const list = useCrumbList();
+  const up = list.slice(0, -1).reverse().find(c => c.to);
   const { me } = useApp();
   const signOut = () => post('/auth/logout').then(() => location.assign('/login')).catch(fail);
   const signOutAll = () => post('/api/me/sessions/end', { all: true }).then(() => location.assign('/login')).catch(fail);
@@ -183,24 +186,26 @@ export function SiteHeader() {
     addEventListener('keydown', h); return () => removeEventListener('keydown', h);
   }, []);
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+    <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       <SidebarTrigger className="-ms-1" aria-label="Toggle sidebar" />
       <Separator orientation="vertical" className="me-1 data-[orientation=vertical]:h-4" />
-      <Breadcrumb className="min-w-0 flex-1">
+      {/* Phones: the page title is right below, so only the way back is shown. */}
+      <div className="min-w-0 flex-1 md:hidden">{up && <Button variant="ghost" size="sm" className="max-w-full px-1.5" asChild><a href={up.to} onClick={e => linkClick(e, up.to!)}><ChevronLeft /><span className="truncate">{up.label}</span></a></Button>}</div>
+      <Breadcrumb className="hidden min-w-0 flex-1 md:block">
         <BreadcrumbList className="flex-nowrap">
           {list.map((c, i) => (
-            <BreadcrumbItem key={i} className={i < list.length - 1 ? 'hidden min-w-0 md:inline-flex' : 'min-w-0'}>
+            <BreadcrumbItem key={i} className="min-w-0">
               {i < list.length - 1 && c.to
                 ? <BreadcrumbLink href={c.to} onClick={e => linkClick(e, c.to!)} className="truncate">{c.label}</BreadcrumbLink>
                 : i < list.length - 1 ? <span className="truncate">{c.label}</span> : <BreadcrumbPage className="truncate">{c.label}</BreadcrumbPage>}
-              {i < list.length - 1 && <BreadcrumbSeparator className="hidden md:block" />}
+              {i < list.length - 1 && <BreadcrumbSeparator />}
             </BreadcrumbItem>
           ))}
         </BreadcrumbList>
       </Breadcrumb>
       <Button variant="outline" size="sm" className="hidden w-56 justify-start gap-2 text-muted-foreground sm:flex" onClick={openPalette}>
         <Search /> <span className="flex-1 text-start">Search</span>
-        <KbdGroup><Kbd>⌘</Kbd><Kbd>K</Kbd></KbdGroup>
+        <KbdGroup><Kbd>{MOD}</Kbd><Kbd>K</Kbd></KbdGroup>
       </Button>
       <Button variant="ghost" size="icon" className="sm:hidden" aria-label="Search" onClick={openPalette}><Search /></Button>
       <HeaderLinks />
@@ -232,7 +237,6 @@ export function SiteHeader() {
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
-            <DropdownMenuItem onSelect={openPalette}><Search /> Search<DropdownMenuShortcut>⌘K</DropdownMenuShortcut></DropdownMenuItem>
             <DropdownMenuItem asChild><a href="/explore" target="_blank" rel="noopener"><Globe /> Public site</a></DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
@@ -249,7 +253,7 @@ export function SiteHeader() {
           </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={signOut}><LogOut /> Sign out</DropdownMenuItem>
-          <DropdownMenuItem onSelect={signOutAll}><LogOut /> Sign out everywhere</DropdownMenuItem>
+          <DropdownMenuItem onSelect={signOutAll}><MonitorX /> Sign out everywhere</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </header>
@@ -269,7 +273,7 @@ function HeaderLinks() {
   const link = (to: string, label: string, Icon: typeof Bell, badge = 0) => (
     <Button variant="ghost" size="icon" className="relative" asChild>
       <a href={to} onClick={e => linkClick(e, to)} aria-label={badge ? `${label}, ${badge} unread` : label} title={label}>
-        <Icon />{badge > 0 && <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground tabular-nums">{badge > 9 ? '9+' : badge}</span>}
+        <Icon />{badge > 0 && <span className="absolute start-1/2 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground tabular-nums">{badge > 9 ? '9+' : badge}</span>}
       </a>
     </Button>
   );
@@ -280,7 +284,7 @@ function HeaderLinks() {
 
 type Hit = { id: string; title: string; type?: 'organization' | 'person' | 'event'; starts_at?: string | null; space_id?: string; space_name?: string; kind?: string; designation?: string; organization_name?: string };
 
-/** Cmd/Ctrl+K: jump to any function, program, campaign, organisation, person or record; run common actions. */
+/** Cmd/Ctrl+K: jump to any function, program, campaign, organization, person or record; run common actions. */
 export function CommandPalette() {
   const { boot, me } = useApp();
   const [open, setOpen] = useState(false);
@@ -316,13 +320,14 @@ export function CommandPalette() {
   const lq = q.trim().toLowerCase();
   const match = (s: string) => !lq || s.toLowerCase().includes(lq);
   const pages = [
-    ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Trophy], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Learning', '/learning', GraduationCap], ['Sessions', '/learning/sessions', GraduationCap], ['Courses', '/learning/courses', GraduationCap], ['Library', '/learning/library', GraduationCap], ['Funding', '/funding', HandCoins],
+    ['Home', '/', House], ['Programs', '/programs', Layers], ['Campaigns', '/campaigns', Flag], ['Startups', '/startups', Rocket], ['Mentoring', '/mentoring', Handshake], ['Forms', '/forms', ClipboardList], ['Events', '/events', CalendarDays], ['Learning', '/learning', GraduationCap], ['Sessions', '/learning/sessions', GraduationCap], ['Courses', '/learning/courses', GraduationCap], ['Library', '/learning/library', GraduationCap], ['Funding', '/funding', HandCoins],
     ['Organizations', '/organizations', Building2], ['People', '/people', UserRound], ['Teams', '/teams', UsersRound], ['Lists', '/directory/lists', ListChecks], ['Pipeline', '/directory/pipeline', KanbanSquare], ['Compare organizations', '/directory/compare', Columns3], ['Sectors', '/directory/sectors', ChartNoAxesColumn], ['Membership', '/directory/membership', BadgeCheck], ['Requests', '/directory/requests', MessageSquareMore], ['Mailing list', '/mail', Mail],
     ['Noticeboard', '/noticeboard', Pin], ['Grievances', '/grievances', MessageSquareWarning], ['Resources', '/resources', FolderOpen], ['Grants', '/grants', BookOpen], ['Use cases', '/usecases', Target],
     ...(isAdmin(me) ? [['Setup', '/setup', Settings], ['Site settings', '/setup/site', Settings], ['Calendar', '/setup/calendar', CalendarDays], ['Site usage', '/setup/usage', Gauge], ['Login history', '/setup/usage?tab=logins', Gauge], ['Access', '/admin/access', ShieldCheck], ['Duplicates', '/admin/duplicates', Copy], ['Audit log', '/admin/audit', ScrollText], ['Public site', '/setup/public-site', Globe], ['Domains', '/setup/domains', Globe], ['Developers', '/setup/developers', Settings], ['Privacy requests', '/setup/privacy', ShieldCheck]] : []),
   ].filter(([l]) => match(l as string)) as [string, string, typeof House][];
   const actions = ([
-    ['New organization', '/organizations?new=1'], ['New person', '/people?new=1'], ['New event', '/events?new=1'], ['New form', '/forms?new=1'],
+    ['New organization', '/organizations?new=1'], ['New person', '/people?new=1'],
+    ...(isAdmin(me) ? [['New program', '/programs?new=1'], ['New campaign', '/campaigns?new=1'], ['New event', '/events?new=1'], ['New form', '/forms?new=1']] : []),
   ] as [string, string][]).filter(([l]) => match(l));
   const programs = boot.programs.filter(p => match(`${p.short} ${p.name}`));
   const campaigns = boot.spaces.filter(s => s.role === 'campaign' && match(s.name));
@@ -330,16 +335,16 @@ export function CommandPalette() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogHeader className="sr-only"><DialogTitle>Search</DialogTitle><DialogDescription>Find a page, organisation, person or record</DialogDescription></DialogHeader>
-      <DialogContent className="overflow-hidden p-0 sm:max-w-xl" showCloseButton={false}>
+      <DialogContent className="sm:max-w-xl" showCloseButton={false} aria-describedby={undefined}>
+        <DialogHeader className="sr-only"><DialogTitle>Search</DialogTitle></DialogHeader>
         <Command shouldFilter={false} className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:py-2">
-          <CommandInput placeholder="Search organisations, people, events, records and pages" value={q} onValueChange={setQ} />
+          <CommandInput placeholder="Search organizations, people, events, records and pages" value={q} onValueChange={setQ} />
           <div role="group" aria-label="Search in" className="flex flex-wrap gap-1 border-b px-2 py-1.5">
             {SCOPES.map(([k, l]) => <Button key={k} type="button" size="sm" variant={scope === k ? 'secondary' : 'ghost'} aria-pressed={scope === k} className="h-7" onClick={() => setScope(k)}>{l}</Button>)}
             <Button type="button" size="sm" variant="ghost" className="ms-auto h-7" onClick={() => { setAdvanced(q); setOpen(false); }}>Advanced search</Button>
           </div>
           <CommandList className="max-h-[60vh]">
-            <CommandEmpty>{busy ? <span className="inline-flex items-center gap-2"><Spinner /> Searching</span> : q.trim().length < 2 ? 'Type at least two letters.' : `No ${SCOPES.find(x => x[0] === scope)![1].toLowerCase().replace('all', 'results')} for “${q}”. Try another scope or Advanced search.`}</CommandEmpty>
+            <CommandEmpty>{busy ? <span className="inline-flex items-center gap-2"><Spinner /> Searching</span> : q.trim().length < 2 ? 'Type a name' : `No ${SCOPES.find(x => x[0] === scope)![1].toLowerCase().replace('all', 'results')} for “${q}”`}</CommandEmpty>
             {!lq && recent.length > 0 && scope !== 'pages' && <CommandGroup heading="Recent searches">{recent.map(r => (
               <CommandItem key={r} value={`recent:${r}`} onSelect={() => setQ(r)}><Search /><span className="truncate">{r}</span>
                 <Button type="button" variant="ghost" size="icon" className="ms-auto size-6" aria-label={`Remove ${r} from recent searches`} onPointerDown={x => x.preventDefault()} onClick={x => { x.stopPropagation(); forget(r); }}><X /></Button></CommandItem>
@@ -351,15 +356,9 @@ export function CommandPalette() {
             {(orgs.length > 0 || people.length > 0 || events.length > 0 || records.length > 0) && showNav && <CommandSeparator />}
             {showNav && pages.length > 0 && <CommandGroup heading="Go to">{pages.slice(0, lq ? 5 : 20).map(([l, to, I]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><I />{l}</CommandItem>)}</CommandGroup>}
             {showNav && programs.length > 0 && <CommandGroup heading="Programs">{programs.slice(0, 6).map(p => <CommandItem key={p.id} value={p.id} onSelect={() => go(`/programs/${p.id}`)}><Layers />{p.short}<CommandShortcut className="tracking-normal">{p.name !== p.short ? p.name : ''}</CommandShortcut></CommandItem>)}</CommandGroup>}
-            {showNav && campaigns.length > 0 && <CommandGroup heading="Campaigns">{campaigns.slice(0, 6).map(s => <CommandItem key={s.id} value={s.id} onSelect={() => go(`/campaigns/${s.id}`)}><Trophy />{s.name}</CommandItem>)}</CommandGroup>}
+            {showNav && campaigns.length > 0 && <CommandGroup heading="Campaigns">{campaigns.slice(0, 6).map(s => <CommandItem key={s.id} value={s.id} onSelect={() => go(`/campaigns/${s.id}`)}><Flag />{s.name}</CommandItem>)}</CommandGroup>}
             {showNav && actions.length > 0 && <CommandGroup heading="Actions">{actions.map(([l, to]) => <CommandItem key={to} value={to} onSelect={() => go(to)}><Plus />{l}</CommandItem>)}</CommandGroup>}
           </CommandList>
-          <div className="flex items-center gap-3 border-t px-3 py-2 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd> to move</span>
-            <span className="flex items-center gap-1"><Kbd>Enter</Kbd> to open</span>
-            <span className="flex items-center gap-1"><Kbd>Esc</Kbd> to close</span>
-            <span className="ms-auto flex items-center gap-1"><Kbd>/</Kbd> or <Kbd>Ctrl</Kbd><Kbd>K</Kbd> opens search</span>
-          </div>
         </Command>
       </DialogContent>
       {advanced != null && <Suspense fallback={null}><AdvancedSearch initial={advanced} onClose={() => setAdvanced(null)} /></Suspense>}
@@ -381,16 +380,28 @@ const AdvancedSearch = lazy(() => import('./advanced-search').then(m => ({ defau
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
   return <div className={`flex w-full min-w-0 flex-col gap-4 px-3 py-3 ${className}`}>{children}</div>;
 }
-/** Title and actions (one primary at most). A description is for data only, such as an event's date; never hint text. */
-export function PageHeader({ title, description, actions, children }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+/** Title, tabs and actions on one line (one primary at most). `meta` holds facts only, such as an event's date. */
+export function PageHeader({ title, meta, tabs, actions, children }: { title: ReactNode; meta?: ReactNode; tabs?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-      <div className="min-w-0 space-y-1">
-        <h1 className="text-lg leading-7 font-semibold tracking-tight">{title}</h1>
-        {description && <p className="max-w-[70ch] text-sm text-muted-foreground">{description}</p>}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className={tabs ? 'min-w-0' : 'min-w-0 flex-1 basis-60'}>
+        <h1 className="text-lg leading-8 font-semibold">{title}</h1>
+        {meta && <div className="text-sm text-muted-foreground">{meta}</div>}
         {children}
       </div>
-      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {/* On phones the tabs take their own line under the title and the actions. */}
+      {tabs && <div className="order-last flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-4 gap-y-2 sm:order-none sm:flex-nowrap">{tabs}</div>}
+      {actions && <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  );
+}
+
+/** Actions a page seldom needs, behind one button. */
+export function MoreMenu({ children, label = 'More actions' }: { children: ReactNode; label?: string }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={label} title={label}><Ellipsis /></Button></DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
   );
 }

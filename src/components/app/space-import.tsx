@@ -150,7 +150,7 @@ export function ImportPanel({ space, meta, onClose }: { space: Space; meta: Meta
         <label className="flex max-w-3xl cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed p-10 text-center hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring/50">
           <FileUp className="size-7 text-muted-foreground" />
           <span className="font-medium">Choose an Excel (.xlsx) or CSV file</span>
-          <span className="max-w-md text-sm text-muted-foreground">The first row should hold the column names. The file is read on this device; only the rows you import are sent.</span>
+          <span className="max-w-md text-sm text-muted-foreground">Column names in the first row</span>
           <input type="file" accept=".xlsx,.csv" className="sr-only" onChange={e => e.currentTarget.files?.[0] && read(e.currentTarget.files[0])} />
         </label>
       ) : (
@@ -180,7 +180,6 @@ export function ImportPanel({ space, meta, onClose }: { space: Space; meta: Meta
 
           <section className="space-y-2" aria-labelledby="imp-map">
             <h2 id="imp-map" className="text-base font-semibold">Match columns to fields</h2>
-            <p className="text-sm text-muted-foreground">Guesses are filled in. Several columns can feed one list field.</p>
             <div className="overflow-x-auto rounded-lg border">
               <Table>
                 <TableHeader><TableRow><TableHead className="w-1/3">Column in your file</TableHead><TableHead className="w-1/3">Example</TableHead><TableHead>Goes into</TableHead></TableRow></TableHeader>
