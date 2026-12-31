@@ -1,9 +1,9 @@
 import { isAdmin, isStaff, requireStaff, User } from './access';
 import { notifyUsers } from './comms';
-import { onOrgSaved, today } from './intel';
+import { onOrgSaved } from './intel';
 import { rankStanding, type Measures } from './profile-rank';
 import { on, parse, str } from './router';
-import { audit, body, Env, HttpError, json, now, uid } from './util';
+import { audit, body, Env, HttpError, istDay, json, now, uid } from './util';
 
 // Organisation profile at the depth of the Tracxn company profile (feature repository: directory.profile,
 // directory.profile-actions; Tracxn SRS section 8). The summary says which of the 19 sections hold data and carries the
@@ -23,7 +23,7 @@ const numOrNull = (v: unknown, label: string, min: number | null = 0) => {
 const pastDay = (v: unknown, label: string, required = false) => {
   if (v === '' || v == null) { if (required) throw new HttpError(400, `Enter the ${label}`); return null; }
   if (!isDay(v)) throw new HttpError(400, `Enter a valid ${label}`);
-  if ((v as string) > today()) throw new HttpError(400, `The ${label} cannot be in the future`);   // T:16.7.4
+  if ((v as string) > istDay()) throw new HttpError(400, `The ${label} cannot be in the future`);   // T:16.7.4
   return v as string;
 };
 const currency = (v: unknown) => { const c = str(v || 'INR', 3).toUpperCase(); if (!CURRENCIES.includes(c)) throw new HttpError(400, 'Choose a supported currency'); return c; };
@@ -410,7 +410,7 @@ on('PUT', '/api/organizations/:id/facts', async ({ env, req, user, params: [id] 
   if ('capture_file_id' in b) {
     if (b.capture_file_id && !(await q(env, "SELECT 1 FROM files WHERE id = ? AND owner_kind = 'organization' AND owner_id = ? AND type LIKE 'image/%'", b.capture_file_id, id).first())) throw new HttpError(400, 'Upload an image of the website first');
     v.capture_file_id = b.capture_file_id || null;
-    v.capture_on = b.capture_file_id ? pastDay(b.capture_on || today(), 'capture date', true) : null;
+    v.capture_on = b.capture_file_id ? pastDay(b.capture_on || istDay(), 'capture date', true) : null;
   }
   if (!Object.keys(v).length) return json({ ok: true });
   const t = now();

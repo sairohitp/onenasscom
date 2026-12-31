@@ -57,7 +57,7 @@ export async function publicStartups(env: Env, req: Request) {
     FROM organizations o JOIN startup_profiles st ON st.org_id = o.id WHERE ${where.join(' AND ')} ORDER BY o.name_key, o.id LIMIT ? OFFSET ?`).bind(...args, PAGE + 1, offset).all<any>();
   const page = results.slice(0, PAGE), ids = page.map(r => r.id);
   // Programme history: cohort records, and campaign records that reached a closing "done" stage (selected or completed).
-  const hist = ids.length ? (await env.DB.prepare(`SELECT DISTINCT l.to_item AS org_id, s.name, strftime('%Y', i.created_at / 1000, 'unixepoch') AS year
+  const hist = ids.length ? (await env.DB.prepare(`SELECT DISTINCT l.to_item AS org_id, s.name, strftime('%Y', i.created_at / 1000, 'unixepoch', '+330 minutes') AS year
     FROM links l JOIN items i ON i.id = l.from_item JOIN spaces s ON s.id = i.space_id LEFT JOIN stages g ON g.id = i.stage_id
     WHERE l.to_item IN (SELECT value FROM json_each(?)) AND i.archived = 0 AND s.archived = 0 AND (s.role = 'cohort' OR (s.role = 'campaign' AND g.kind = 'done'))`).bind(JSON.stringify(ids)).all<any>()).results : [];
   const total = offset ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM organizations o JOIN startup_profiles st ON st.org_id = o.id WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;

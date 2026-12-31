@@ -1,9 +1,9 @@
 // Tools (SRS 10.2): grievances across pipelines on the tickets table, the public support form (FR-GEN-06) and the noticeboard.
 import { isStaff, requireAdmin, requireStaff, visibleSpaceIds, type User } from './access';
-import { notifyUsers } from './comms';
+import { notifyUsers, spaceTeam } from './comms';
 import { on, str } from './router';
 import { startupAccess } from './startups';
-import { audit, body, EMAIL_RE, Env, HttpError, ISSUE_TYPES, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, ISSUE_TYPES, istDay, json, now, uid } from './util';
 
 const issue = (v: unknown) => ISSUE_TYPES.includes(String(v)) ? String(v) : 'other';
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -16,9 +16,8 @@ const TICKET_FROM = `FROM tickets t LEFT JOIN users u ON u.id = t.user_id LEFT J
 
 /** Staff who should hear about a new ticket: the pipeline's managers, or the superadmin when it belongs to no pipeline. */
 async function ticketWatchers(env: Env, spaceId: string | null) {
-  const { results } = spaceId
-    ? await env.DB.prepare("SELECT user_id AS id FROM space_members WHERE space_id = ? AND level = 'manage'").bind(spaceId).all<any>()
-    : await env.DB.prepare("SELECT id FROM users WHERE role = 'owner' AND disabled = 0").all<any>();
+  if (spaceId) return spaceTeam(env, spaceId);
+  const { results } = await env.DB.prepare("SELECT id FROM users WHERE role = 'owner' AND disabled = 0").all<any>();
   return results.map(r => r.id as string);
 }
 
@@ -105,10 +104,9 @@ export async function publicSupport(env: Env, req: Request, who: User | null) {
 
 const live = (audiences: string[]) => `SELECT id, title, category, url, body, audience, ends_on, at FROM notices
   WHERE active = 1 AND (ends_on IS NULL OR ends_on >= ?) AND audience IN (${audiences.map(() => '?').join(',')}) ORDER BY at DESC LIMIT 20`;
-const today = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10); // India Standard Time, where the team works
 
 on('GET', '/api/portal/notices', async ({ env }) => {
-  const { results } = await env.DB.prepare(live(['all', 'users'])).bind(today(), 'all', 'users').all();
+  const { results } = await env.DB.prepare(live(['all', 'users'])).bind(istDay(), 'all', 'users').all();
   return json({ notices: results });
 });
 
@@ -116,9 +114,9 @@ on('GET', '/api/notices', async ({ env, req, user }) => {
   requireStaff(user);
   if (new URL(req.url).searchParams.get('all') === '1') {
     const { results } = await env.DB.prepare('SELECT n.*, u.name AS user_name FROM notices n LEFT JOIN users u ON u.id = n.created_by ORDER BY n.active DESC, n.at DESC').all();
-    return json({ notices: results, today: today() });
+    return json({ notices: results, today: istDay() });
   }
-  const { results } = await env.DB.prepare(live(['all', 'staff'])).bind(today(), 'all', 'staff').all();
+  const { results } = await env.DB.prepare(live(['all', 'staff'])).bind(istDay(), 'all', 'staff').all();
   return json({ notices: results });
 });
 

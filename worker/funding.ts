@@ -1,12 +1,12 @@
 // Funding (SRS 9.3): grant, equity and debt funds; startup fundings linked to a fund from any startup pipeline;
 // disbursement tranches; and founders' funding requests from the portal. Totals are always derived from the rows.
-import { requireAdmin, requireSpace, requireStaff, visibleSpaceIds } from './access';
+import { isStaff, requireAdmin, requireSpace, requireStaff, visibleSpaceIds } from './access';
 import { notify } from './api';
-import { notifyUsers } from './comms';
+import { notifyUsers, spaceTeam } from './comms';
 import { nameKey } from './dirmove';
-import { on, str } from './router';
+import { like, on, str } from './router';
 import { startupAccess } from './startups';
-import { audit, body, Env, HttpError, isConflict, json, now, uid } from './util';
+import { audit, body, Env, HttpError, isConflict, istDay, json, now, uid } from './util';
 
 /** A batch's first statement: aborts the whole batch (one transaction) unless the condition still holds. */
 const guard = (env: Env, holds: string, ...args: unknown[]) => env.DB.prepare(`SELECT json_extract('{}', '$conflict') WHERE NOT (${holds})`).bind(...args);
@@ -63,9 +63,10 @@ async function sameName(env: Env, key: string, id = '') {
 
 on('GET', '/api/funds', async ({ env, req, user }) => {
   requireStaff(user);
-  const archived = new URL(req.url).searchParams.get('archived') === '1' ? 1 : 0;
-  const { results } = await env.DB.prepare(`SELECT f.*, ${TOTALS} FROM funds f WHERE f.archived = ? ORDER BY f.status = 'open' DESC, f.status = 'upcoming' DESC, f.name_key`).bind(archived).all();
-  return json({ funds: results });
+  const p = new URL(req.url).searchParams, status = p.get('status') || '', q = str(p.get('q'), 80);
+  const { results } = await env.DB.prepare(`SELECT f.*, ${TOTALS} FROM funds f WHERE f.archived = ?1 AND (?2 = '' OR f.status = ?2) AND (f.name LIKE ?3 ESCAPE '\\' OR f.source LIKE ?3 ESCAPE '\\')
+    ORDER BY f.status = 'open' DESC, f.status = 'upcoming' DESC, f.name_key`).bind(p.get('archived') === '1' ? 1 : 0, status, like(q)).all();
+  return json({ rows: results });
 });
 
 on('POST', '/api/funds', async ({ env, req, user }) => {
@@ -88,7 +89,7 @@ on('GET', '/api/funds/:id', async ({ env, user, params: [id] }) => {
     env.DB.prepare(`SELECT g.*, i.title AS startup, s.name AS pipeline, (SELECT COALESCE(SUM(t.amount),0) FROM funding_tranches t WHERE t.funding_id = g.id) AS disbursed
       FROM fundings g JOIN items i ON i.id = g.item_id JOIN spaces s ON s.id = g.space_id WHERE g.fund_id = ? ORDER BY g.at DESC`).bind(id).all<any>(),
     env.DB.prepare(`SELECT t.* FROM funding_tranches t JOIN fundings g ON g.id = t.funding_id WHERE g.fund_id = ? ORDER BY t.on_date, t.at`).bind(id).all<any>(),
-    env.DB.prepare(`SELECT r.*, i.title AS startup, s.name AS pipeline, u.name AS user_name FROM funding_requests r JOIN items i ON i.id = r.item_id JOIN spaces s ON s.id = r.space_id
+    env.DB.prepare(`SELECT r.*, i.title AS startup, s.name AS pipeline, f.name AS fund, COALESCE(f.currency, 'INR') AS currency, u.name AS user_name FROM funding_requests r JOIN funds f ON f.id = r.fund_id JOIN items i ON i.id = r.item_id JOIN spaces s ON s.id = r.space_id
       LEFT JOIN users u ON u.id = r.requested_by WHERE r.fund_id = ? ORDER BY r.status = 'pending' DESC, r.at DESC`).bind(id).all<any>(),
   ]);
   return json({
@@ -183,7 +184,7 @@ on('GET', '/api/portal/funds', async ({ env, user }) => {
 
 on('GET', '/api/items/:id/funding-requests', async ({ env, user, params: [id] }) => {
   await startupAccess(env, user, id, 'view');
-  const { results } = await env.DB.prepare(`SELECT r.id, r.fund_id, f.name AS fund, r.amount, r.purpose, r.status, r.response, r.at, r.decided_at FROM funding_requests r
+  const { results } = await env.DB.prepare(`SELECT r.id, r.fund_id, f.name AS fund, COALESCE(f.currency, 'INR') AS currency, r.amount, r.purpose, r.status, r.response, r.at, r.decided_at FROM funding_requests r
     LEFT JOIN funds f ON f.id = r.fund_id WHERE r.item_id = ? ORDER BY r.at DESC`).bind(id).all();
   return json({ rows: results });
 });
@@ -205,6 +206,7 @@ on('POST', '/api/items/:id/funding-requests', async ({ env, req, user, params: [
     env.DB.prepare('INSERT INTO funding_requests (id,fund_id,space_id,item_id,amount,purpose,requested_by,at) VALUES (?,?,?,?,?,?,?,?)').bind(rid, fundId, space.id, item.id, a, purpose, user.id, now()),
     history(env, item.id, user.id, 'funding request', null, purpose.slice(0, 120)),
   ]);
+  if (!isStaff(user)) await notifyUsers(env, await spaceTeam(env, space.id), { kind: 'funding', title: `Funding request from ${item.title}`, body: purpose.slice(0, 300), link: '/funding?tab=requests' });
   await notify(env, space.id, { t: 'funding' });
   return json({ id: rid });
 });
@@ -216,7 +218,7 @@ on('GET', '/api/funding-requests', async ({ env, req, user }) => {
   const ids = new Set(await visibleSpaceIds(env, user));
   const where = ['1 = 1'], args: unknown[] = [];
   if (['pending', 'approved', 'rejected'].includes(status)) { where.push('r.status = ?'); args.push(status); }
-  const { results } = await env.DB.prepare(`SELECT r.*, i.title AS startup, s.name AS pipeline, f.name AS fund, u.name AS user_name FROM funding_requests r
+  const { results } = await env.DB.prepare(`SELECT r.*, i.title AS startup, s.name AS pipeline, f.name AS fund, COALESCE(f.currency, 'INR') AS currency, u.name AS user_name FROM funding_requests r
     JOIN items i ON i.id = r.item_id JOIN spaces s ON s.id = r.space_id LEFT JOIN funds f ON f.id = r.fund_id LEFT JOIN users u ON u.id = r.requested_by
     WHERE ${where.join(' AND ')} ORDER BY r.status = 'pending' DESC, r.at DESC LIMIT 1000`).bind(...args).all<any>();
   return json({ rows: results.filter(r => ids.has(r.space_id)) });
@@ -244,7 +246,7 @@ on('POST', '/api/funding-requests/:id', async ({ env, req, user, params: [id] })
     const a = b.amount === undefined ? r.amount : amount(b.amount, 'amount');
     ops.push(
       env.DB.prepare("INSERT INTO fundings (id,space_id,item_id,kind,fund,fund_id,amount,status,on_date,notes,created_by,at) VALUES (?,?,?,'nomination',?,?,?,'approved',?,?,?,?)")
-        .bind(fundingId, r.space_id, r.item_id, fund.name, fund.id, a, new Date(t).toISOString().slice(0, 10), `From the founder's request: ${r.purpose}`.slice(0, 2000), user.id, t),
+        .bind(fundingId, r.space_id, r.item_id, fund.name, fund.id, a, istDay(t), `From the founder's request: ${r.purpose}`.slice(0, 2000), user.id, t),
       env.DB.prepare('UPDATE funding_requests SET funding_id = ? WHERE id = ?').bind(fundingId, id),
       history(env, r.item_id, user.id, 'nomination', null, fund.name),
     );

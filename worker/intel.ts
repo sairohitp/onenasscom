@@ -2,7 +2,7 @@ import { isAdmin, requireAdmin, requireStaff, User } from './access';
 import { savedSearchAlerts } from './account';
 import { notifyUsers } from './comms';
 import { on, parse, str } from './router';
-import { audit, body, Env, HttpError, json, now, uid } from './util';
+import { audit, body, Env, HttpError, istDay, json, now, uid } from './util';
 
 // Directory intelligence (feature wave 3): lists and sourcing boards, follows and visits, notes, relationship pipelines,
 // funding rounds and currency, compare, sectors, membership, and data, coverage and research requests.
@@ -11,7 +11,6 @@ const q = (env: Env, sql: string, ...a: unknown[]) => env.DB.prepare(sql).bind(.
 const J = (v: unknown) => JSON.stringify(v);
 const MAX_LIST = 1000;
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'SGD', 'AED', 'JPY'];
-export const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);   // India date
 const isDay = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s));
 const https = (v: unknown) => { const s = str(v, 500); if (!s) return ''; if (!/^https:\/\/[^\s]+$/i.test(s)) throw new HttpError(400, 'Links must start with https://'); return s; };
 const paise = (v: unknown) => { if (v === null || v === '' || v === undefined) return null; const n = Math.round(Number(v) * 100); if (!Number.isFinite(n) || n < 0) throw new HttpError(400, 'Enter a valid amount'); return n; };
@@ -49,7 +48,7 @@ function ruleSql(rule: { mandates: Mandate[] }): [string, unknown[]] {
     if (m.places) { and.push('(LOWER(o.city) IN (SELECT value FROM json_each(?)) OR LOWER(o.state) IN (SELECT value FROM json_each(?)) OR LOWER(o.country) IN (SELECT value FROM json_each(?)))'); args.push(J(m.places), J(m.places), J(m.places)); }
     if (m.stages) { and.push('LOWER(st.funding_stage) IN (SELECT value FROM json_each(?))'); args.push(J(m.stages)); }
     if (m.tech) { and.push("EXISTS (SELECT 1 FROM json_each(COALESCE(st.technology, '[]')) t WHERE LOWER(t.value) IN (SELECT value FROM json_each(?)))"); args.push(J(m.tech)); }
-    if (m.member) { and.push(`EXISTS (SELECT 1 FROM memberships m JOIN membership_plans p ON p.id = m.plan_id WHERE m.org_id = o.id AND ${STATUS(today())} IN ('active','grace'))`); }
+    if (m.member) { and.push(`EXISTS (SELECT 1 FROM memberships m JOIN membership_plans p ON p.id = m.plan_id WHERE m.org_id = o.id AND ${STATUS(istDay())} IN ('active','grace'))`); }
     if (and.length) ors.push(`(${and.join(' AND ')})`);
   }
   return [ors.length ? `(${ors.join(' OR ')})` : '0', args];
@@ -202,7 +201,7 @@ on('GET', '/api/organizations/:id/intel', async ({ env, user, params: [id] }) =>
   const t = now();
   // A visit is recorded once per half hour per person, so a busy profile does not write on every view.
   await q(env, `INSERT INTO org_visits (org_id, user_id, at) VALUES (?,?,?) ON CONFLICT (org_id, user_id) DO UPDATE SET at = excluded.at, visits = visits + 1 WHERE org_visits.at < excluded.at - 1800000`, id, user.id, t).run();
-  const day = today();
+  const day = istDay();
   const [follow, followers, visits, lists, mine, notes, rounds, deals, members, requests] = await Promise.all([
     q(env, 'SELECT 1 FROM org_follows WHERE org_id = ? AND user_id = ?', id, user.id).first(),
     q(env, 'SELECT COUNT(*) AS n FROM org_follows WHERE org_id = ?', id).first<any>(),
@@ -269,7 +268,7 @@ function roundValues(b: any, creating: boolean) {
   if (creating || 'round' in b) { out.round = str(b.round, 80); if (!out.round) throw new HttpError(400, 'Name the round, for example Seed or Series A'); }
   if ('announced_on' in b) {
     if (b.announced_on && !isDay(b.announced_on)) throw new HttpError(400, 'Enter a valid date');
-    if (b.announced_on && b.announced_on > today()) throw new HttpError(400, 'A round that has happened cannot be dated in the future');
+    if (b.announced_on && b.announced_on > istDay()) throw new HttpError(400, 'A round that has happened cannot be dated in the future');
     out.announced_on = b.announced_on || null;
   }
   for (const k of ['pre_money', 'post_money', 'revenue_ttm'] as const) if (k in b) {
@@ -465,7 +464,7 @@ on('GET', '/api/directory/compare', async ({ env, req, user }) => {
   requireStaff(user);
   const ids = [...new Set((new URL(req.url).searchParams.get('ids') || '').split(',').map(s => s.trim()).filter(Boolean))].slice(0, 10);
   if (!ids.length) return json({ rows: [] });
-  const day = today();
+  const day = istDay();
   const { results } = await q(env, `SELECT o.id, o.name, o.kind, o.sector, o.sub_sector, o.city, o.country, (st.org_id IS NOT NULL) AS is_startup, (cp.org_id IS NOT NULL) AS is_corporate,
       st.founded_year, st.funding_stage, st.employees, st.annual_revenue, st.dpiit, st.technology, cp.partner_status, t.name AS team_name,
       (SELECT COUNT(*) FROM people x WHERE x.organization_id = o.id AND x.archived = 0) AS people_count,
@@ -564,7 +563,7 @@ const MEMBER_LIST = (t: string) => `SELECT m.id, m.org_id, o.name AS org_name, o
   FROM memberships m JOIN membership_plans p ON p.id = m.plan_id JOIN organizations o ON o.id = m.org_id`;
 on('GET', '/api/memberships', async ({ env, req, user }) => {
   requireStaff(user);
-  const t = today(), p = new URL(req.url).searchParams;
+  const t = istDay(), p = new URL(req.url).searchParams;
   // One row per organisation: the running membership if there is one (a renewal waits its turn), else the latest.
   const { results } = await q(env, `SELECT * FROM (SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.org_id ORDER BY x.status IN ('active','grace') DESC, x.ends_on DESC) AS rn
     FROM (${MEMBER_LIST(t)} WHERE o.archived = 0 AND m.cancelled = 0) x) WHERE rn = 1 ORDER BY org_name LIMIT 5000`).all<any>();
@@ -577,7 +576,7 @@ on('GET', '/api/memberships', async ({ env, req, user }) => {
   return json({ rows: results, report: { from, to, joined: report.joined ?? 0, renewed: report.renewed ?? 0, expired: report.expired ?? 0 } });
 });
 async function syncMemberFlag(env: Env, orgId: string) {
-  await q(env, `UPDATE organizations SET nasscom_member = EXISTS (SELECT 1 FROM memberships m JOIN membership_plans p ON p.id = m.plan_id WHERE m.org_id = ? AND ${STATUS(today())} IN ('active','grace')) WHERE id = ?`, orgId, orgId).run();
+  await q(env, `UPDATE organizations SET nasscom_member = EXISTS (SELECT 1 FROM memberships m JOIN membership_plans p ON p.id = m.plan_id WHERE m.org_id = ? AND ${STATUS(istDay())} IN ('active','grace')) WHERE id = ?`, orgId, orgId).run();
 }
 on('POST', '/api/memberships', async ({ env, req, user }) => {
   requireStaff(user);
@@ -585,7 +584,7 @@ on('POST', '/api/memberships', async ({ env, req, user }) => {
   await orgExists(env, org);
   const plan = await q(env, 'SELECT * FROM membership_plans WHERE id = ? AND active = 1', str(b.plan_id, 60)).first<any>();
   if (!plan) throw new HttpError(400, 'Choose an active plan');
-  const starts = b.starts_on || today();
+  const starts = b.starts_on || istDay();
   if (!isDay(starts)) throw new HttpError(400, 'Enter a valid start date');
   const clash = await q(env, 'SELECT 1 FROM memberships WHERE org_id = ? AND cancelled = 0 AND ends_on >= ?', org, starts).first();
   if (clash) throw new HttpError(409, 'This organization already has a membership running on that date. Renew it instead.');

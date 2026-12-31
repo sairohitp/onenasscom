@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Building2, CalendarDays, ExternalLink, Plus, UserRound, X } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, ok, type Field, type Refs, type User } from '@/lib/app';
-import { date, host, isoDay, num, toDate } from '@/lib/format';
+import { date, host, isoDay, num, readDate, toDate } from '@/lib/format';
+import { compact } from '@/lib/money-format';
 import { linkClick } from '@/lib/router';
 import { safeUrl } from '@/lib/sanitize';
 import { cn } from '@/lib/utils';
@@ -20,6 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { ChoiceField } from '@/components/app/picker';
 
 const NONE = '__none';
 
@@ -94,13 +96,13 @@ export function Value({ f, v, refs, users, compact }: { f: Field; v: any; refs: 
     case 'link': return <RefList ids={v} refs={refs} />;
     case 'multiselect': if (compact) return <span className="flex min-w-0 flex-nowrap gap-1 overflow-hidden">{(v as string[]).slice(0, 2).map(x => <Badge key={x} variant="outline" className="shrink-0 font-normal">{x}</Badge>)}{v.length > 2 && <Badge variant="outline" className="shrink-0 font-normal">+{v.length - 2}</Badge>}</span>;
       return <span className="flex flex-wrap gap-1">{(v as string[]).slice(0, 3).map(x => <Badge key={x} variant="outline" className="font-normal">{x}</Badge>)}{v.length > 3 && <Badge variant="outline" className="font-normal">+{v.length - 3}</Badge>}</span>;
-    case 'select': return <Badge variant="outline" className="font-normal">{v}</Badge>;
+    case 'select': return compact ? <span>{v}</span> : <Badge variant="outline" className="font-normal">{v}</Badge>;
     case 'user': return <span>{users.find(u => u.id === v)?.name ?? 'Unknown'}</span>;
     case 'date': return <span className="tabular-nums">{date(v)}</span>;
     case 'checkbox': return v ? <Badge variant="secondary">Yes</Badge> : null;
     case 'number': return <span className="tabular-nums">{Number(v).toLocaleString('en-IN')}</span>;
-    case 'url': { const u = safeUrl(v); return u ? <a href={u} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{host(v)}</a> : <span>{String(v)}</span>; }
-    case 'email': return <a href={`mailto:${v}`} className="text-primary hover:underline">{v}</a>;
+    case 'url': { const u = safeUrl(v); return u ? <a href={u} target="_blank" rel="noopener noreferrer" className={compact ? 'hover:underline' : 'text-primary hover:underline'}>{host(v)}</a> : <span>{String(v)}</span>; }
+    case 'email': return <a href={`mailto:${v}`} className={compact ? 'hover:underline' : 'text-primary hover:underline'}>{v}</a>;
     default: return <span className="whitespace-pre-line">{String(v)}</span>;
   }
 }
@@ -172,24 +174,73 @@ export function MultiChoice({ id, value, choices, onChange, disabled, placeholde
   );
 }
 
-/** Date picker: Popover + Calendar. Empty dates read "Not set". */
-export function DatePicker({ id, value, onChange, disabled, placeholder = 'Not set' }: { id?: string; value: string | null; onChange: (v: string | null) => void; disabled?: boolean; placeholder?: string }) {
+/** A date, typed (31/12/2026, 31 Dec) or picked from the calendar. Saved when the field is left or Enter is pressed. */
+export function DatePicker({ id, value, onChange, disabled, required, min, placeholder = 'DD/MM/YYYY', label, className }: {
+  id?: string; value: string | null | undefined; onChange: (v: string | null) => void; disabled?: boolean; required?: boolean; min?: string | null; placeholder?: string; label?: string; className?: string;
+}) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null);
+  const early = !!value && !!min && value < min.slice(0, 10), wrong = draft !== null && !!draft.trim() && !readDate(draft);
+  useEffect(() => { box.current?.setCustomValidity(wrong ? 'Enter a date such as 31/12/2026' : early ? `Choose ${date(min!.slice(0, 10))} or later` : ''); });
+  const save = (v: string | null) => { setDraft(null); if (v !== (value || null)) onChange(v); };
+  const leave = () => { if (draft === null) return; if (!draft.trim()) save(null); else { const v = readDate(draft); if (v) save(v); } };
   const d = value ? toDate(value) : undefined;
   return (
-    <div className="flex items-center gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button id={id} variant="outline" disabled={disabled} className={cn('flex-1 justify-start font-normal', !value && 'text-muted-foreground')}>
-            <CalendarDays /> {value ? date(value) : placeholder}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
-          <Calendar mode="single" selected={d} defaultMonth={d} captionLayout="dropdown" onSelect={x => { onChange(x ? isoDay(x) : null); setOpen(false); }} />
-        </PopoverContent>
-      </Popover>
-      {value && !disabled && <Button variant="ghost" size="icon" aria-label="Clear date" onClick={() => onChange(null)}><X /></Button>}
+    <InputGroup className={className} data-disabled={disabled}>
+      <InputGroupInput ref={box} id={id} aria-label={label} inputMode="text" autoComplete="off" placeholder={disabled ? undefined : placeholder} disabled={disabled} required={required} aria-invalid={(wrong || early) || undefined}
+        className="min-w-0 tabular-nums" value={draft ?? date(value)} onChange={e => setDraft(e.target.value)} onBlur={leave} onKeyDown={e => { if (e.key === 'Enter') leave(); if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); } }} />
+      {!disabled && (
+        <InputGroupAddon align="inline-end">
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild><InputGroupButton size="icon-xs" aria-label="Open calendar"><CalendarDays /></InputGroupButton></PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar mode="single" selected={d} defaultMonth={d ?? (min ? toDate(min.slice(0, 10)) : undefined)} captionLayout="dropdown" disabled={min ? { before: toDate(min.slice(0, 10)) } : undefined}
+                startMonth={new Date(1950, 0)} endMonth={new Date(new Date().getFullYear() + 10, 11)} onSelect={x => { save(x ? isoDay(x) : required ? value ?? null : null); setOpen(false); }} />
+              <div className="flex justify-between border-t p-1">
+                <Button type="button" variant="ghost" size="sm" onClick={() => { save(isoDay()); setOpen(false); }}>Today</Button>
+                {value && !required && <Button type="button" variant="ghost" size="sm" onClick={() => { save(null); setOpen(false); }}>Clear</Button>}
+              </div>
+            </PopoverContent>
+          </Popover>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  );
+}
+
+const LENGTHS = [15, 30, 45, 60, 90, 120, 180, 240];
+const lengthLabel = (m: number) => m < 60 ? `${m} minutes` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : m === 60 ? '1 hour' : `${m / 60} hours`;
+/** How long something takes, in minutes; an unusual length already saved stays on offer. */
+export function LengthSelect({ id, value, onChange, disabled }: { id?: string; value: number; onChange: (v: number) => void; disabled?: boolean }) {
+  return (
+    <Select value={String(value)} onValueChange={v => onChange(Number(v))} disabled={disabled}><SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
+      <SelectContent>{[...new Set([...LENGTHS, value])].sort((a, b) => a - b).map(m => <SelectItem key={m} value={String(m)}>{lengthLabel(m)}</SelectItem>)}</SelectContent></Select>
+  );
+}
+
+/** A date and a time as YYYY-MM-DDTHH:MM; a date chosen first starts at 10:00. */
+export function DateTimePicker({ id, value, onChange, disabled, required, min, label = 'Time' }: {
+  id?: string; value: string | null | undefined; onChange: (v: string) => void; disabled?: boolean; required?: boolean; min?: string | null; label?: string;
+}) {
+  const day = value?.slice(0, 10) || null, [clock, setClock] = useState('');
+  const at = value?.slice(11, 16) || clock;
+  return (
+    <div className="flex gap-2">
+      <DatePicker id={id} className="min-w-0 flex-1" value={day} disabled={disabled} required={required} min={min} onChange={d => { setClock(at); onChange(d ? `${d}T${at || '10:00'}` : ''); }} />
+      <Input type="time" aria-label={label} className="w-28 shrink-0 tabular-nums" disabled={disabled} value={at} onChange={e => { setClock(e.target.value); if (day && e.target.value) onChange(`${day}T${e.target.value}`); }} />
     </div>
+  );
+}
+
+/** An amount of money in figures; long ones are read back in lakh and crore (or thousands and millions) as they are typed. */
+export function AmountInput({ id, value, onChange, currency = 'INR', required, disabled }: { id?: string; value: string; onChange: (v: string) => void; currency?: string; required?: boolean; disabled?: boolean }) {
+  const n = Number(value), read = n >= (currency === 'INR' ? 100000 : 1000) ? compact(n, currency) : '';
+  return (
+    <InputGroup>
+      <InputGroupInput id={id} required={required} disabled={disabled} inputMode="decimal" autoComplete="off" className="tabular-nums" value={value} onChange={e => onChange(e.target.value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1'))} />
+      <InputGroupAddon align="inline-end" className="font-normal tabular-nums">{read || currency}</InputGroupAddon>
+    </InputGroup>
   );
 }
 
@@ -282,33 +333,16 @@ function LinkEditor({ id, f, value, refs, onChange, disabled }: { id: string; f:
   return <RefList ids={value} refs={refs} max={20} />;
 }
 
-/** One person with an account, found by typing a name or email. */
+/** One of the given people with an account. */
 export function UserPicker({ id, value, onChange, disabled, users, placeholder = 'Nobody', label }: {
   id?: string; value: string | null; onChange: (id: string | null) => void; disabled?: boolean; users: { id: string; name: string; email?: string }[]; placeholder?: string; label?: string;
 }) {
-  const by = (x: string) => users.find(u => u.id === x);
-  return (
-    <Combobox items={users.map(u => u.id)} value={value} onValueChange={(v: string | null) => onChange(v)} itemToStringLabel={(x: string) => by(x)?.name ?? ''} disabled={disabled} autoHighlight>
-      <ComboboxInput id={id} aria-label={label} placeholder={placeholder} showClear={!!value} />
-      <ComboboxContent>
-        <ComboboxEmpty>No match</ComboboxEmpty>
-        <ComboboxList>{(x: string) => <ComboboxItem key={x} value={x}><span className="truncate">{by(x)?.name}</span><span className="ms-auto truncate ps-4 text-xs text-muted-foreground">{by(x)?.email}</span></ComboboxItem>}</ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
+  return <ChoiceField id={id} label={label} title="People" noun={['person', 'people']} disabled={disabled} value={value} onChange={onChange} placeholder={placeholder} none={value ? 'Nobody' : undefined}
+    rows={users.map(u => ({ id: u.id, name: u.name, sub: u.email }))} />;
 }
 
-/** One-line staff picker (SPOC): Nasscom people. */
+/** A Nasscom SPOC, under their team. */
 export function StaffPicker({ id, value, onChange, disabled, staff, placeholder = 'Choose a SPOC' }: { id?: string; placeholder?: string; value: string | null; onChange: (id: string | null) => void; disabled?: boolean; staff: { id: string; full_name: string; team_name?: string }[] }) {
-  const items = staff.map(s => s.id);
-  const name = (x: string) => staff.find(s => s.id === x)?.full_name ?? '';
-  return (
-    <Combobox items={items} value={value} onValueChange={(v: string | null) => onChange(v)} itemToStringLabel={name} disabled={disabled} autoHighlight>
-      <ComboboxInput id={id} placeholder={placeholder} aria-label={id ? undefined : placeholder} showClear={!!value} />
-      <ComboboxContent>
-        <ComboboxEmpty>No match</ComboboxEmpty>
-        <ComboboxList>{(x: string) => <ComboboxItem key={x} value={x}><span className="truncate">{name(x)}</span><span className="ms-auto text-xs text-muted-foreground">{staff.find(s => s.id === x)?.team_name}</span></ComboboxItem>}</ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
+  const rows = [...staff].sort((a, b) => (a.team_name || '~').localeCompare(b.team_name || '~') || a.full_name.localeCompare(b.full_name)).map(s => ({ id: s.id, name: s.full_name, group: s.team_name || 'No team' }));
+  return <ChoiceField id={id} label={id ? undefined : placeholder} title="SPOC" noun={['person', 'people']} disabled={disabled} value={value} onChange={onChange} placeholder={placeholder} none={value ? 'No SPOC' : undefined} rows={rows} />;
 }

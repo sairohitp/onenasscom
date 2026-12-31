@@ -4,7 +4,7 @@ import { cleanData, coerce, Field, FIELD_TYPES, slug } from './fields';
 import { mailConfigured, outboundMail, render, sendTest, unsubscribeLink } from './mail';
 import { on, parse, str } from './router';
 import { createFromTemplate, createStarterSpaces, sectionFor, SECTIONS, TEMPLATES } from './templates';
-import { audit, body, EMAIL_RE, Env, HttpError, isConflict, json, now, uid, unchanged } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, isConflict, istDay, json, now, uid, unchanged } from './util';
 import { KEEP_DAYS, listTrash, restore, toTrash } from './trash';
 import { changePassword } from './auth';
 import { nameKey } from './dirmove';
@@ -154,6 +154,11 @@ on('GET', '/api/spaces/:id/meta', async ({ env, user, params: [id] }) => {
     stages: stages.map((g: any) => ({ ...g, count: by[g.id] || 0 })), total: counts.results.reduce((a, r) => a + r.n, 0) });
 });
 
+const OWN_SORT: Record<string, string> = { updated: 'i.updated_at', created: 'i.created_at', title: 'LOWER(i.title)', position: 'i.position' };
+const ITEM_SORT: Record<string, string> = {
+  stage: '(SELECT position FROM stages WHERE id = i.stage_id)', status: 'i.status', due: 'i.due_date', owner: '(SELECT LOWER(name) FROM users WHERE id = i.owner_id)',
+  score: '(SELECT AVG(total) FROM evaluations e WHERE e.item_id = i.id AND e.stage_id = i.stage_id)', milestones: "(SELECT AVG(status = 'done') FROM milestones WHERE item_id = i.id)",
+};
 /** Records of a space, one page at a time (cursor over a unique ordered key: A5). Search, stage filter and sort run on the server. */
 on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
   const { space } = await requireSpace(env, user, id, 'view');
@@ -197,15 +202,20 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
     where.push(op === 'not' ? (list ? `NOT ${hit}` : `(${col} IS NULL OR NOT ${hit})`) : hit); args.push(...v);
   }
   const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM items i WHERE ${where.join(' AND ')}`).bind(...args).first<any>())!.n;
-  // Sort key: a column, or a field (validated against the space's own field keys: S3).
-  const sortParam = p.get('sort') || 'updated', desc = p.get('dir') !== 'asc';
-  const sf = fields.find(f => f.key === sortParam && !['link', 'multiselect', 'longtext'].includes(f.type));
-  const expr = sortParam === 'title' ? 'LOWER(i.title)' : sortParam === 'created' ? 'i.created_at' : sortParam === 'position' ? 'i.position' : sf ? `COALESCE(json_extract(i.data, '$.${sf.key}'), '')` : 'i.updated_at';
-  const asc = sortParam === 'title' || sortParam === 'position' ? p.get('dir') !== 'desc' : !desc;
+  // Sort key: a column, or a field (validated against the space's own field keys: S3). Blanks come last either way, as in a spreadsheet;
+  // the record's own columns are never blank, so their index serves the order.
+  const sortParam = p.get('sort') || 'updated', asc = sortParam === 'title' || sortParam === 'position' ? p.get('dir') !== 'desc' : p.get('dir') === 'asc';
+  const sf = fields.find(f => f.key === sortParam && !['link', 'multiselect', 'longtext'].includes(f.type)), value = sf && `json_extract(i.data, '$.${sf.key}')`;
+  const maybe = sf ? (sf.type === 'user' ? `(SELECT LOWER(name) FROM users WHERE id = ${value})` : ['number', 'date', 'checkbox'].includes(sf.type) ? value : `LOWER(${value})`) : ITEM_SORT[sortParam];
+  const own = OWN_SORT[sortParam] ?? (maybe ? '' : OWN_SORT.updated), expr = own || `COALESCE(${maybe}, '')`, blank = own ? '0' : `(${expr} = '')`;
   let cur: any[] | null = null;
   try { const a = p.get('after'); cur = a ? JSON.parse(decodeURIComponent(escape(atob(a)))) : null; } catch { cur = null; }
-  if (Array.isArray(cur) && cur.length === 2) { where.push(`(${expr} ${asc ? '>' : '<'} ? OR (${expr} = ? AND i.id > ?))`); args.push(cur[0], cur[0], cur[1]); }
-  const { results } = await env.DB.prepare(`SELECT i.*, ${expr} AS _k FROM items i WHERE ${where.join(' AND ')} ORDER BY ${expr} ${asc ? 'ASC' : 'DESC'}, i.id LIMIT ?`).bind(...args, limit + 1).all<any>();
+  if (Array.isArray(cur) && cur.length === 3) {
+    const next = `(${expr} ${asc ? '>' : '<'} ? OR (${expr} = ? AND i.id > ?))`;
+    if (own) { where.push(next); args.push(cur[1], cur[1], cur[2]); }
+    else { where.push(`(${blank} > ? OR (${blank} = ? AND ${next}))`); args.push(cur[0], cur[0], cur[1], cur[1], cur[2]); }
+  }
+  const { results } = await env.DB.prepare(`SELECT i.*, ${expr} AS _k, ${blank} AS _b FROM items i WHERE ${where.join(' AND ')} ORDER BY ${own ? '' : `${blank}, `}${expr} ${asc ? 'ASC' : 'DESC'}, i.id LIMIT ?`).bind(...args, limit + 1).all<any>();
   const more = results.length > limit, rows = results.slice(0, limit);
   let scores: Record<string, any> = {};
   if (space.kind === 'program' && rows.length) {
@@ -219,10 +229,10 @@ on('GET', '/api/spaces/:id/items', async ({ env, req, user, params: [id] }) => {
       .bind(JSON.stringify(rows.map(r => r.id))).all<any>();
     ms = Object.fromEntries(m.map(r => [r.item_id, { done: r.done, total: r.total }]));
   }
-  const items = rows.map(({ _k, ...i }) => ({ ...outItem(i), score: scores[i.id], milestones: space.role === 'cohort' ? ms[i.id] ?? { done: 0, total: 0 } : undefined }));
+  const items = rows.map(({ _k, _b, ...i }) => ({ ...outItem(i), score: scores[i.id], milestones: space.role === 'cohort' ? ms[i.id] ?? { done: 0, total: 0 } : undefined }));
   const last = rows[rows.length - 1];
   return json({ rows: items, total, refs: await refsFor(env, user, items.flatMap(i => linkIds(fields, i.data))),
-    next: more && last ? btoa(unescape(encodeURIComponent(JSON.stringify([last._k, last.id])))) : null });
+    next: more && last ? btoa(unescape(encodeURIComponent(JSON.stringify([last._b, last._k, last.id])))) : null });
 });
 
 on('PATCH', '/api/spaces/:id', async ({ env, req, user, params: [id] }) => {
@@ -648,7 +658,7 @@ on('GET', '/api/spaces/:id/export', async ({ env, req, user, params: [id] }) => 
   });
   await audit(env, req, user.id, 'space.export', space.key, { rows: results.length });
   return new Response('\ufeff' + [head.map(cell).join(','), ...lines].join('\r\n'), {
-    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${space.key}-${new Date().toISOString().slice(0, 10)}.csv"`, 'cache-control': 'no-store' },
+    headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${space.key}-${istDay()}.csv"`, 'cache-control': 'no-store' },
   });
 });
 
@@ -657,7 +667,7 @@ on('GET', '/api/spaces/:id/export', async ({ env, req, user, params: [id] }) => 
 on('GET', '/api/home', async ({ env, user }) => {
   requireStaff(user);
   const ids = JSON.stringify(await visibleSpaceIds(env, user));
-  const today = new Date().toISOString().slice(0, 10), week = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const today = istDay(), week = istDay(Date.now() + 7 * 864e5);
   const base = `SELECT i.id, i.title, i.due_date, i.space_id, i.owner_id, g.name AS stage_name, json_extract(i.data, '$.priority') AS priority
     FROM items i JOIN spaces s ON s.id = i.space_id LEFT JOIN stages g ON g.id = i.stage_id
     WHERE i.archived = 0 AND s.archived = 0 AND i.space_id IN (SELECT value FROM json_each(?)) AND (g.kind IS NULL OR g.kind NOT IN ('done','closed'))`;

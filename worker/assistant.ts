@@ -4,7 +4,7 @@ import { searchDirectory } from './directory';
 import { nameKey } from './dirmove';
 import { cleanSpec, listRecords, runSpec, SOURCES, Spec, type Result } from './insights';
 import { on, parse, str } from './router';
-import { body, Env, HttpError, json, now, uid } from './util';
+import { body, dayLabel, Env, HttpError, istDay, json, now, uid } from './util';
 
 // The assistant (feature wave 5). Answers come from the platform's own records: a question is read into an Insights
 // Studio report (source, filters, grouping, period) or a record lookup, run through the same whitelisted queries, and
@@ -34,7 +34,6 @@ export const SKILLS: { key: string; label: string; hint: string }[] = [
   { key: 'match-list', label: 'Match a list to the directory', hint: 'Attach a .csv or .xlsx of names; each is matched to the directory' },
 ];
 
-const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const addDays = (iso: string, d: number) => new Date(Date.parse(iso) + d * 86400_000).toISOString().slice(0, 10);
 const n = (v: number) => v.toLocaleString('en-IN');
 const money = (v: number) => v >= 1e7 ? `₹${(v / 1e7).toLocaleString('en-IN', { maximumFractionDigits: 2 })} Cr` : v >= 1e5 ? `₹${(v / 1e5).toLocaleString('en-IN', { maximumFractionDigits: 2 })} L` : `₹${n(Math.round(v))}`;
@@ -93,7 +92,7 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hasPhrase = (text: string, phrase: string) => new RegExp(`(^|[^a-z0-9])${esc(phrase.toLowerCase())}($|[^a-z0-9])`).test(text);
 
 function period(t: string): { from?: string; to?: string; label?: string } {
-  const d = today(), y = Number(d.slice(0, 4)), m = d.slice(0, 7);
+  const d = istDay(), y = Number(d.slice(0, 4)), m = d.slice(0, 7);
   let r: RegExpMatchArray | null;
   if (/\bthis year\b/.test(t)) return { from: `${y}-01-01`, to: d, label: 'this year' };
   if (/\blast year\b/.test(t)) return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31`, label: 'last year' };
@@ -235,7 +234,7 @@ async function profileAnswer(env: Env, type: 'organization' | 'person', id: stri
       ['Website', o.website, /website|site|url|web/],
       ['Description', o.description, /what (do|does)|about|describe|description/],
       ['Nasscom member', o.nasscom_member ? 'Yes' : 'No', /member/],
-      ['Membership', mem ? `${mem.name}, ends ${mem.ends_on}` : '', /member/],
+      ['Membership', mem ? `${mem.name}, ends ${dayLabel(mem.ends_on)}` : '', /member/],
       ['Team and SPOC', [o.team_name, o.spoc_name].filter(Boolean).join(', '), /spoc|team|owner|contact|point of contact/],
       ['Parent', o.parent_name ?? '', /parent|group|subsidiar/],
       ...(st ? [
@@ -285,7 +284,7 @@ async function profileAnswer(env: Env, type: 'organization' | 'person', id: stri
 type Attachment = { name: string; columns: string[]; rows: Record<string, string>[] };
 
 async function runSkill(env: Env, key: string, arg: string, att?: Attachment): Promise<Answer> {
-  const d = today();
+  const d = istDay();
   switch (key) {
     case 'startups-by-sector': return answerPlan(env, { spec: cleanSpec({ source: 'organizations', dims: ['sector'], filters: [{ field: 'type', op: 'is', value: ['Startup'] }], limit: 20 }), list: false, understood: ['Source: Organizations', 'Type is Startup', 'By sector'], noun: 'startups' });
     case 'startups-by-stage': return answerPlan(env, { spec: cleanSpec({ source: 'organizations', dims: ['stage'], filters: [{ field: 'type', op: 'is', value: ['Startup'] }], limit: 20 }), list: false, understood: ['Source: Organizations', 'Type is Startup', 'By funding stage'], noun: 'startups' });
@@ -316,7 +315,7 @@ async function runSkill(env: Env, key: string, arg: string, att?: Attachment): P
         WHERE m.cancelled = 0 AND m.ends_on BETWEEN ? AND ? AND NOT EXISTS (SELECT 1 FROM memberships r WHERE r.renewed_from = m.id) ORDER BY m.ends_on LIMIT 100`).bind(d, addDays(d, 60)).all<any>();
       return { text: results.length ? `${n(results.length)} memberships end in the next 60 days and have not been renewed.` : 'No membership ends in the next 60 days without a renewal.',
         understood: ['Source: Memberships', `Ending ${d} to ${addDays(d, 60)}`, 'Not renewed'], sources: [{ label: 'Membership', link: '/directory/membership' }],
-        records: results.map(r => ({ id: r.id, title: r.name, type: 'organization' as const, detail: `${r.plan}, ends ${r.ends_on}` })) };
+        records: results.map(r => ({ id: r.id, title: r.name, type: 'organization' as const, detail: `${r.plan}, ends ${dayLabel(r.ends_on)}` })) };
     }
     case 'orgs-without-spoc': {
       const where = "o.archived = 0 AND o.spoc_id IS NULL AND (EXISTS (SELECT 1 FROM startup_profiles s WHERE s.org_id = o.id) OR EXISTS (SELECT 1 FROM corporate_profiles c WHERE c.org_id = o.id))";
@@ -421,7 +420,7 @@ const msgRow = (m: any) => ({ id: m.id, role: m.role, text: m.text, data: parse(
 
 on('GET', '/api/assistant/info', async ({ env, user }) => {
   requireStaff(user);
-  const monthStart = Date.parse(today().slice(0, 7) + '-01T00:00:00+05:30');
+  const monthStart = Date.parse(istDay().slice(0, 7) + '-01T00:00:00+05:30');
   const u = await env.DB.prepare(`SELECT COUNT(*) AS questions, COALESCE(SUM(m.provider = 'claude'), 0) AS claude, COALESCE(SUM(m.tokens_in), 0) AS tin, COALESCE(SUM(m.tokens_out), 0) AS tout
     FROM assistant_messages m JOIN assistant_chats c ON c.id = m.chat_id WHERE c.user_id = ? AND m.role = 'assistant' AND m.created_at >= ?`).bind(user.id, monthStart).first<any>();
   return json({ provider: provider(env), model: provider(env) === 'claude' ? CLAUDE_MODEL : null, web: provider(env) === 'claude', skills: SKILLS, usage: u });

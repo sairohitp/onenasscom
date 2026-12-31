@@ -1,8 +1,12 @@
 import { useMemo, type ReactNode } from 'react';
-import { useApp, type Space } from '@/lib/app';
+import { fail, ok, useApp, type Space } from '@/lib/app';
+import { navigate } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { EntityIcon } from '@/components/app/entity-icon';
 import { RowsTable, type Col } from '@/components/app/rows-table';
+
+/** The link people apply with: the chosen application form, or the campaign's own page. */
+const copyApplyLink = (s: Space) => navigator.clipboard.writeText(s.settings.appForm ? `${location.origin}/f/${s.settings.appForm}` : `${location.origin}/apply/${s.key}`).then(() => ok('Application link copied')).catch(fail);
 
 /** Campaigns: name, program, whether applications are open, and how many came in. */
 export function CampaignTable({ list, showProgram = true, actions, scope }: { list: Space[]; showProgram?: boolean; actions?: ReactNode; scope?: string }) {
@@ -15,6 +19,8 @@ export function CampaignTable({ list, showProgram = true, actions, scope }: { li
     { id: 'received', label: 'Received', kind: 'number', value: s => s.total ?? 0 },
     { id: 'created', label: 'Created', kind: 'moment', value: s => s.created_at },
   ], [boot, showProgram]);
-  return <RowsTable id={showProgram ? 'campaigns' : 'program-campaigns'} rows={list} cols={cols} noun={['campaign', 'campaigns']} scope={scope} sort="-created" href={s => `/campaigns/${s.id}`} actions={actions} saved={showProgram}
+  return <RowsTable id={showProgram ? 'campaigns' : 'program-campaigns'} rows={list} cols={cols} noun={['campaign', 'campaigns']} scope={scope} sort="-created" href={s => `/campaigns/${s.id}`} actions={actions}
+    rowActions={s => [{ label: 'Open', run: () => navigate(`/campaigns/${s.id}`) }, { label: 'Analytics', run: () => navigate(`/campaigns/${s.id}?tab=analytics`) }, { label: 'Copy application link', run: () => copyApplyLink(s) }, s.level === 'manage' && { label: 'Settings', run: () => navigate(`/campaigns/${s.id}?settings=1`) }]}
+    saved={showProgram}
     empty={{ title: 'No campaigns yet', action: actions }} />;
 }

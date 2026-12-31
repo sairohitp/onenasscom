@@ -1,8 +1,8 @@
 // Startup pipelines (SRS 6): onboarded startups with status, milestones, documents, fundings, connects and help tickets.
 // Staff reach a startup through its space's access level; its founder (the record's applicant) through the portal.
-import { isStaff, requireSpace, User } from './access';
+import { isStaff, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { itemWithSpace, loadFields, notify } from './api';
-import { notifyUsers } from './comms';
+import { notifyUsers, spaceTeam } from './comms';
 import { on, parse, str } from './router';
 import { STARTUP_STATUSES } from './pipeline';
 import { audit, body, Env, HttpError, ISSUE_TYPES, json, now, uid } from './util';
@@ -62,7 +62,8 @@ on('GET', '/api/items/:id/startup', async ({ env, user, params: [id] }) => {
     item.source_item_id ? env.DB.prepare('SELECT i.id, i.title, i.space_id, s.name AS space_name FROM items i JOIN spaces s ON s.id = i.space_id WHERE i.id = ?').bind(item.source_item_id).first<any>() : null,
     env.DB.prepare(`SELECT
       (SELECT COUNT(*) FROM tickets WHERE item_id = ?1) AS tickets, (SELECT COUNT(*) FROM tickets WHERE item_id = ?1 AND status = 'open') AS open_tickets,
-      (SELECT COALESCE(SUM(amount),0) FROM fundings WHERE item_id = ?1 AND kind = 'recipient') AS funding,
+      (SELECT json_group_array(json_object('currency', cur, 'amount', amt)) FROM (SELECT COALESCE(fu.currency, 'INR') AS cur, SUM(f.amount) AS amt FROM fundings f LEFT JOIN funds fu ON fu.id = f.fund_id
+        WHERE f.item_id = ?1 AND f.kind = 'recipient' AND f.status != 'rejected' GROUP BY 1)) AS funding,
       (SELECT COUNT(*) FROM relationship_mentees WHERE item_id = ?1) AS mentorings,
       (SELECT COUNT(*) FROM mentoring_meetings m JOIN relationship_mentees r ON r.relationship_id = m.relationship_id WHERE r.item_id = ?1 AND m.status = 'completed') AS meetings,
       (SELECT COALESCE(SUM(m.minutes),0) FROM mentoring_meetings m JOIN relationship_mentees r ON r.relationship_id = m.relationship_id WHERE r.item_id = ?1 AND m.status = 'completed') AS minutes,
@@ -73,7 +74,7 @@ on('GET', '/api/items/:id/startup', async ({ env, user, params: [id] }) => {
   return json({
     title: item.title, space: { id: space.id, name: space.name }, status: item.status, frozen: !!item.scope_frozen, founder,
     completion: { pct: total ? Math.round((done / total) * 1000) / 10 : 100, remaining },
-    org: founder ? null : org, source: founder ? null : source, counters: { ...c, announcements }, docTypes: DOC_TYPES,
+    org: founder ? null : org, source: founder ? null : source, counters: { ...c, funding: parse(c.funding) || [], announcements }, docTypes: DOC_TYPES,
   });
 });
 
@@ -131,6 +132,28 @@ on('DELETE', '/api/milestones/:id', async ({ env, user, params: [id] }) => {
   return json({ ok: true });
 });
 /** Every milestone in the pipeline, for the Milestones tab. */
+/** Every startup pipeline the person can see, with the counts the Startups and Mentoring lists show. */
+on('GET', '/api/cohorts', async ({ env, user }) => {
+  requireStaff(user);
+  const ids = JSON.stringify(await visibleSpaceIds(env, user)), mine = "SELECT id FROM spaces WHERE role = 'cohort' AND archived = 0 AND id IN (SELECT value FROM json_each(?1))";
+  const by = (sql: string) => env.DB.prepare(sql).bind(ids).all<any>().then(r => r.results);
+  const [spaces, startups, milestones, mentors, relations, meetings, connects] = await Promise.all([
+    by(`SELECT s.id, s.name, s.program_id, s.created_at FROM spaces s WHERE s.id IN (${mine}) ORDER BY s.created_at DESC`),
+    by(`SELECT space_id, status, COUNT(*) AS n FROM items WHERE archived = 0 AND space_id IN (${mine}) GROUP BY space_id, status`),
+    by(`SELECT i.space_id, COUNT(*) AS n, SUM(m.status = 'done') AS done FROM milestones m JOIN items i ON i.id = m.item_id WHERE i.archived = 0 AND i.space_id IN (${mine}) GROUP BY i.space_id`),
+    by(`SELECT space_id, COUNT(*) AS n FROM mentors WHERE archived = 0 AND space_id IN (${mine}) GROUP BY space_id`),
+    by(`SELECT space_id, COUNT(*) AS n FROM relationships WHERE status = 'ongoing' AND space_id IN (${mine}) GROUP BY space_id`),
+    by(`SELECT r.space_id, x.status, COUNT(*) AS n FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE x.status IN ('upcoming','requested','completed') AND r.space_id IN (${mine}) GROUP BY r.space_id, x.status`),
+    by(`SELECT space_id, COUNT(*) AS n FROM connect_requests WHERE status = 'pending' AND space_id IN (${mine}) GROUP BY space_id`),
+  ]);
+  const n = (rows: any[], id: string, status?: string) => rows.filter(r => r.space_id === id && (!status || r.status === status)).reduce((a, r) => a + r.n, 0);
+  return json({ rows: spaces.map(s => ({
+    ...s, startups: n(startups, s.id), active: n(startups, s.id, 'active'), graduated: n(startups, s.id, 'graduated'),
+    milestones: n(milestones, s.id), milestones_done: milestones.find(r => r.space_id === s.id)?.done ?? 0, connects: n(connects, s.id),
+    mentors: n(mentors, s.id), relationships: n(relations, s.id), upcoming: n(meetings, s.id, 'upcoming'), requested: n(meetings, s.id, 'requested'), completed: n(meetings, s.id, 'completed'),
+  })) });
+});
+
 on('GET', '/api/spaces/:id/milestones', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
   const status = new URL(req.url).searchParams.get('status');
@@ -143,12 +166,12 @@ on('GET', '/api/spaces/:id/milestones', async ({ env, req, user, params: [id] })
 // ---------------------------------------------------------------------------------------------- fundings
 
 const FUND_STATUS = ['nominated', 'approved', 'rejected', 'disbursed'];
-on('GET', '/api/spaces/:id/fundings', async ({ env, req, user, params: [id] }) => {
+on('GET', '/api/spaces/:id/fundings', async ({ env, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
-  const kind = new URL(req.url).searchParams.get('kind') === 'recipient' ? 'recipient' : 'nomination';
-  const { results } = await env.DB.prepare(`SELECT f.*, i.title AS startup, (SELECT COALESCE(SUM(t.amount),0) FROM funding_tranches t WHERE t.funding_id = f.id) AS disbursed FROM fundings f JOIN items i ON i.id = f.item_id WHERE f.space_id = ? AND f.kind = ? ORDER BY f.at DESC LIMIT 2000`).bind(id, kind).all<any>();
-  const sum = await env.DB.prepare(`SELECT COUNT(DISTINCT item_id) AS startups, COUNT(DISTINCT LOWER(fund)) AS funds, COALESCE(SUM(amount),0) AS amount FROM fundings WHERE space_id = ? AND kind = ?`).bind(id, kind).first<any>();
-  return json({ rows: results, summary: sum });
+  // Nominations and recipients together. A funding linked to a fund is in the fund's currency; the rest are in rupees.
+  const { results } = await env.DB.prepare(`SELECT g.*, i.title AS startup, COALESCE(f.currency, 'INR') AS currency, (SELECT COALESCE(SUM(t.amount),0) FROM funding_tranches t WHERE t.funding_id = g.id) AS disbursed
+    FROM fundings g JOIN items i ON i.id = g.item_id LEFT JOIN funds f ON f.id = g.fund_id WHERE g.space_id = ? ORDER BY g.at DESC LIMIT 2000`).bind(id).all<any>();
+  return json({ rows: results });
 });
 function fundingValues(b: any, cur: any = {}) {
   const v = { ...cur, ...b };
@@ -217,6 +240,7 @@ on('POST', '/api/items/:id/connects', async ({ env, req, user, params: [id] }) =
   if (!message) throw new HttpError(400, 'Say what you are looking for');
   const cid = uid();
   await env.DB.prepare('INSERT INTO connect_requests (id,space_id,item_id,kind,message,requested_by,at) VALUES (?,?,?,?,?,?,?)').bind(cid, space.id, item.id, kind, message, user.id, now()).run();
+  if (!isStaff(user)) await notifyUsers(env, await spaceTeam(env, space.id), { kind: 'connect', title: `${CONNECT_LABEL[kind]} request from ${item.title}`, body: message.slice(0, 300), link: `/startups/${space.id}?tab=connects` });
   await notify(env, space.id, { t: 'connect' });
   return json({ id: cid });
 });
@@ -247,8 +271,7 @@ on('POST', '/api/items/:id/tickets', async ({ env, req, user, params: [id] }) =>
   await env.DB.prepare('INSERT INTO tickets (id,kind,issue_type,item_id,space_id,user_id,email,subject,body,at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
     .bind(tid, kind, ISSUE_TYPES.includes(b.issue_type) ? b.issue_type : 'other', item.id, space.id, user.id, user.email, subject, text, t, t).run();
   if (!isStaff(user)) {
-    const { results: leads } = await env.DB.prepare("SELECT user_id FROM space_members WHERE space_id = ? AND level = 'manage'").bind(space.id).all<any>();
-    await notifyUsers(env, leads.map(l => l.user_id), { kind: 'ticket', title: `${kind === 'help' ? 'Help ticket' : 'Grievance'} from ${item.title}`, body: subject, link: `/grievances?ticket=${tid}` });
+    await notifyUsers(env, await spaceTeam(env, space.id), { kind: 'ticket', title: `${kind === 'help' ? 'Help ticket' : 'Grievance'} from ${item.title}`, body: subject, link: `/grievances?ticket=${tid}` });
   }
   return json({ id: tid });
 });
@@ -311,13 +334,16 @@ on('GET', '/api/spaces/:id/startup-analytics', async ({ env, user, params: [id] 
   await requireSpace(env, user, id, 'view');
   const [status, months, ms, connects, tickets, funding] = await Promise.all([
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 GROUP BY status').bind(id).all<any>(),
-    env.DB.prepare("SELECT strftime('%Y-%m', created_at / 1000, 'unixepoch') AS month, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 GROUP BY month ORDER BY month DESC LIMIT 12").bind(id).all<any>(),
+    env.DB.prepare(`SELECT COALESCE(strftime('%Y-%m', json_extract(data, '$.onboarding_date')), strftime('%Y-%m', created_at / 1000, 'unixepoch', '+330 minutes')) AS month, COUNT(*) AS n
+      FROM items WHERE space_id = ? AND archived = 0 GROUP BY month ORDER BY month DESC LIMIT 12`).bind(id).all<any>(),
     env.DB.prepare('SELECT m.status, COUNT(*) AS n FROM milestones m JOIN items i ON i.id = m.item_id WHERE i.space_id = ? AND i.archived = 0 GROUP BY m.status').bind(id).all<any>(),
     env.DB.prepare('SELECT kind, status, COUNT(*) AS n FROM connect_requests WHERE space_id = ? GROUP BY kind, status').bind(id).all<any>(),
     env.DB.prepare('SELECT status, COUNT(*) AS n FROM tickets WHERE space_id = ? GROUP BY status').bind(id).all<any>(),
-    env.DB.prepare("SELECT COUNT(DISTINCT item_id) AS startups, COALESCE(SUM(amount),0) AS amount FROM fundings WHERE space_id = ? AND kind = 'recipient'").bind(id).first<any>(),
+    // One total per currency: rupees and dollars are never added together.
+    env.DB.prepare(`SELECT COALESCE(fu.currency, 'INR') AS currency, COALESCE(SUM(f.amount), 0) AS amount, COUNT(DISTINCT f.item_id) AS startups
+      FROM fundings f LEFT JOIN funds fu ON fu.id = f.fund_id WHERE f.space_id = ? AND f.kind = 'recipient' AND f.status != 'rejected' GROUP BY 1 ORDER BY 1`).bind(id).all<any>(),
   ]);
-  return json({ status: status.results, months: months.results.reverse(), milestones: ms.results, connects: connects.results, tickets: tickets.results, funding });
+  return json({ status: status.results, months: months.results.reverse(), milestones: ms.results, connects: connects.results, tickets: tickets.results, funding: funding.results });
 });
 
 // ---------------------------------------------------------------------------------------------- founder portal

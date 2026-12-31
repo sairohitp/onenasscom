@@ -3,7 +3,7 @@
 import { isStaff, Level, requireSpace, User } from './access';
 import { notifyUsers } from './comms';
 import { on, parse, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, istDay, json, now, uid } from './util';
 
 const REL_STATUS = ['ongoing', 'completed', 'cancelled'];
 const MEET_STATUS = ['requested', 'upcoming', 'completed', 'cancelled', 'not_happened'];
@@ -43,6 +43,10 @@ const REL_SELECT = `SELECT r.*, u.name AS mentor_name, u.email AS mentor_email,
   (SELECT json_group_array(json_object('id', i.id, 'title', i.title)) FROM relationship_mentees m JOIN items i ON i.id = m.item_id WHERE m.relationship_id = r.id) AS mentees,
   (SELECT COUNT(*) FROM mentoring_meetings x WHERE x.relationship_id = r.id) AS meetings
   FROM relationships r JOIN users u ON u.id = r.mentor_id`;
+/** Each relationship and meeting counted once, however many startups are on it, and startups still in the pipeline. */
+const TOTALS = `SELECT (SELECT COUNT(DISTINCT m.item_id) FROM relationship_mentees m JOIN relationships r ON r.id = m.relationship_id JOIN items i ON i.id = m.item_id AND i.archived = 0 WHERE r.space_id = ?1) AS benefited,
+  (SELECT COUNT(DISTINCT mentor_id) FROM relationships WHERE space_id = ?1) AS used, (SELECT COUNT(*) FROM relationships WHERE space_id = ?1) AS relations,
+  (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = ?1) AS meetings`;
 const relRow = (r: any) => ({ ...r, mentees: parse(r.mentees) || [] });
 
 // ---------------------------------------------------------------------------------------------- relationships
@@ -192,9 +196,7 @@ on('GET', '/api/spaces/:id/mentors', async ({ env, req, user, params: [id] }) =>
       (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = m.space_id AND r.mentor_id = m.user_id AND x.status = 'requested') AS requests,
       (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = m.space_id AND r.mentor_id = m.user_id AND x.status = 'completed') AS meetings
     FROM mentors m JOIN users u ON u.id = m.user_id WHERE m.space_id = ? ${showArchived ? '' : 'AND m.archived = 0'} ORDER BY m.archived, u.name`).bind(id).all<any>();
-  const s = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM mentors WHERE space_id = ?1 AND archived = 1) AS archived,
-      (SELECT COUNT(DISTINCT mentor_id) FROM relationships WHERE space_id = ?1) AS used, (SELECT COUNT(*) FROM relationships WHERE space_id = ?1) AS relations,
-      (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = ?1) AS meetings`).bind(id).first<any>();
+  const s = await env.DB.prepare(TOTALS).bind(id).first<any>();
   return json({ rows: results, summary: s });
 });
 
@@ -234,9 +236,10 @@ on('GET', '/api/spaces/:id/mentees', async ({ env, user, params: [id] }) => {
   const { results } = await env.DB.prepare(`SELECT i.id, i.title, i.status, json_extract(i.data, '$.email') AS email,
       (SELECT COUNT(*) FROM relationship_mentees m WHERE m.item_id = i.id) AS relations,
       (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationship_mentees m ON m.relationship_id = x.relationship_id WHERE m.item_id = i.id AND x.status = 'requested') AS requests,
-      (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationship_mentees m ON m.relationship_id = x.relationship_id WHERE m.item_id = i.id) AS meetings
+      (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationship_mentees m ON m.relationship_id = x.relationship_id WHERE m.item_id = i.id AND x.status = 'completed') AS meetings
     FROM items i WHERE i.space_id = ? AND i.archived = 0 ORDER BY relations DESC, i.title LIMIT 2000`).bind(id).all<any>();
-  return json({ rows: results, summary: { benefited: results.filter(r => r.relations > 0).length, relations: results.reduce((a, r) => a + r.relations, 0), meetings: results.reduce((a, r) => a + r.meetings, 0) } });
+  const s = await env.DB.prepare(TOTALS).bind(id).first<any>();
+  return json({ rows: results, summary: { ...s, benefited: results.filter(r => r.relations > 0).length } });
 });
 
 // ---------------------------------------------------------------------------------------------- feedback and analytics
@@ -254,23 +257,21 @@ on('GET', '/api/spaces/:id/mentoring-feedback', async ({ env, user, params: [id]
 /** In-app reminder to everyone on a completed meeting who has not left feedback yet. */
 on('POST', '/api/spaces/:id/feedback-reminder', async ({ env, req, user, params: [id] }) => {
   const { space } = await requireSpace(env, user, id, 'edit');
-  const { results } = await env.DB.prepare(`SELECT x.id, x.title, x.relationship_id FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id
-    WHERE r.space_id = ? AND x.status = 'completed' LIMIT 500`).bind(id).all<any>();
-  const remind = new Set<string>();
-  for (const m of results) {
-    const given = new Set((await env.DB.prepare('SELECT user_id FROM mentoring_feedback WHERE meeting_id = ?').bind(m.id).all<any>()).results.map(r => r.user_id));
-    for (const u of await participants(env, m.relationship_id)) if (u && !given.has(u)) remind.add(u);
-  }
-  await notifyUsers(env, [...remind], { kind: 'mentoring', title: 'Please share feedback on your mentoring sessions', body: space.name, link: '/portal' });
-  await audit(env, req, user.id, 'mentoring.feedback_reminder', space.name, { people: remind.size });
-  return json({ reminded: remind.size });
+  const { results } = await env.DB.prepare(`WITH held AS (SELECT x.id, x.relationship_id, r.mentor_id FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = ? AND x.status = 'completed')
+    SELECT DISTINCT p.user_id FROM (SELECT id, mentor_id AS user_id FROM held
+      UNION SELECT h.id, i.applicant_id FROM held h JOIN relationship_mentees m ON m.relationship_id = h.relationship_id JOIN items i ON i.id = m.item_id WHERE i.applicant_id IS NOT NULL) p
+    WHERE NOT EXISTS (SELECT 1 FROM mentoring_feedback f WHERE f.meeting_id = p.id AND f.user_id = p.user_id)`).bind(id).all<any>();
+  const remind = results.map(r => r.user_id as string);
+  await notifyUsers(env, remind, { kind: 'mentoring', title: 'Please share feedback on your mentoring sessions', body: space.name, link: '/portal' });
+  await audit(env, req, user.id, 'mentoring.feedback_reminder', space.name, { people: remind.length });
+  return json({ reminded: remind.length });
 });
 
 on('GET', '/api/spaces/:id/mentoring-analytics', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
-  const year = Number(new URL(req.url).searchParams.get('year')) || new Date().getUTCFullYear();
-  const from = Date.UTC(year, 0, 1), to = Date.UTC(year + 1, 0, 1);
-  const { results } = await env.DB.prepare(`SELECT CAST(strftime('%m', x.starts_at / 1000, 'unixepoch') AS INTEGER) AS month, x.status, r.kind, COUNT(*) AS n
+  const year = Number(new URL(req.url).searchParams.get('year')) || Number(istDay().slice(0, 4));
+  const from = Date.parse(`${year}-01-01T00:00:00+05:30`), to = Date.parse(`${year + 1}-01-01T00:00:00+05:30`);
+  const { results } = await env.DB.prepare(`SELECT CAST(strftime('%m', x.starts_at / 1000, 'unixepoch', '+330 minutes') AS INTEGER) AS month, x.status, r.kind, COUNT(*) AS n
     FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = ? AND x.starts_at >= ? AND x.starts_at < ? GROUP BY month, x.status, r.kind`).bind(id, from, to).all<any>();
   const months = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, upcoming: 0, completed: 0, cancelled: 0 }));
   const totals: Record<string, { anchor: number; one_time: number }> = { upcoming: { anchor: 0, one_time: 0 }, completed: { anchor: 0, one_time: 0 }, cancelled: { anchor: 0, one_time: 0 } };
@@ -280,9 +281,7 @@ on('GET', '/api/spaces/:id/mentoring-analytics', async ({ env, req, user, params
     (months[r.month - 1] as any)[k] += r.n;
     totals[k][r.kind as 'anchor' | 'one_time'] += r.n;
   }
-  const s = await env.DB.prepare(`SELECT (SELECT COUNT(DISTINCT m.item_id) FROM relationship_mentees m JOIN relationships r ON r.id = m.relationship_id WHERE r.space_id = ?1) AS benefited,
-    (SELECT COUNT(*) FROM relationships WHERE space_id = ?1) AS relations,
-    (SELECT COUNT(*) FROM mentoring_meetings x JOIN relationships r ON r.id = x.relationship_id WHERE r.space_id = ?1) AS meetings`).bind(id).first<any>();
+  const s = await env.DB.prepare(TOTALS).bind(id).first<any>();
   return json({ year, months, totals, summary: s });
 });
 

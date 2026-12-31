@@ -54,7 +54,7 @@ export function ReportChart({ result, spec, height, compactView }: { result: Rep
     return (
       <ChartContainer config={config} className="aspect-auto w-full" style={{ height: h }}>
         <BarChart data={data} layout="vertical" margin={{ left: 0, right: two ? 12 : 56, top: 0, bottom: 0 }} barCategoryGap={6}>
-          <YAxis dataKey="name" type="category" width={compactView ? 110 : 170} tickLine={false} axisLine={false} tick={{ fontSize: 12 }} interval={0} tickFormatter={(v: string) => v.length > 26 ? v.slice(0, 25) + '…' : v} />
+          <YAxis dataKey="name" type="category" width={compactView ? 110 : 170} tickLine={false} axisLine={false} interval={0} tickFormatter={(v: string) => v.length > 26 ? v.slice(0, 25) + '…' : v} />
           <XAxis type="number" hide />
           {tip}{legend}
           {series.map((s, i) => (
@@ -71,8 +71,8 @@ export function ReportChart({ result, spec, height, compactView }: { result: Rep
     <ChartContainer config={config} className="aspect-auto w-full" style={{ height: h }}>
       <LineChart data={data} margin={{ left: 4, right: 16, top: 8, bottom: 0 }}>
         <CartesianGrid vertical={false} strokeOpacity={0.4} />
-        <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} minTickGap={16} />
-        <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12 }} width={64} tickFormatter={tick} />
+        <XAxis dataKey="name" tickLine={false} axisLine={false} minTickGap={16} />
+        <YAxis tickLine={false} axisLine={false} width={64} tickFormatter={tick} />
         {tip}{legend}
         {series.map(s => <Line key={s} dataKey={s} type="linear" stroke={`var(--color-${s})`} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />)}
       </LineChart>
@@ -82,8 +82,8 @@ export function ReportChart({ result, spec, height, compactView }: { result: Rep
     <ChartContainer config={config} className="aspect-auto w-full" style={{ height: h }}>
       <BarChart data={data} margin={{ left: 4, right: 8, top: 16, bottom: 0 }} barCategoryGap={6}>
         <CartesianGrid vertical={false} strokeOpacity={0.4} />
-        <XAxis dataKey="name" tickLine={false} axisLine={false} tick={{ fontSize: 12 }} interval="preserveStartEnd" tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} />
-        <YAxis tickLine={false} axisLine={false} tick={{ fontSize: 12 }} width={64} tickFormatter={tick} />
+        <XAxis dataKey="name" tickLine={false} axisLine={false} interval="preserveStartEnd" tickFormatter={(v: string) => v.length > 14 ? v.slice(0, 13) + '…' : v} />
+        <YAxis tickLine={false} axisLine={false} width={64} tickFormatter={tick} />
         {tip}{legend}
         {series.map((s, i) => (
           <Bar key={s} dataKey={s} stackId={two ? 'a' : undefined} fill={`var(--color-${s})`} radius={two ? (i === series.length - 1 ? [4, 4, 0, 0] : 0) : [4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} stroke="var(--background)" strokeWidth={two ? 1 : 0}>

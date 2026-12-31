@@ -1,10 +1,10 @@
 import { isAdmin, isStaff, requireSpace, requireStaff, User, visibleSpaceIds } from './access';
 import { itemWithSpace, linkStatements, loadFields, loadStages, notify } from './api';
-import { fill, notifyUsers } from './comms';
+import { fill, notifyUsers, spaceTeam } from './comms';
 import { cleanData } from './fields';
 import { mailConfigured, outboundMail } from './mail';
 import { decCursor, encCursor, like, on, pageSize, parse, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, randomToken, uid } from './util';
+import { audit, body, dayLabel, EMAIL_RE, Env, HttpError, istDay, json, now, randomToken, uid } from './util';
 
 /**
  * Application pipelines (SRS 5.2 to 5.5): round quick settings and automated round mails, the bulk actions,
@@ -72,8 +72,8 @@ export async function entryStage(env: Env, spaceId: string) {
 export async function admission(env: Env, space: any, applicantId: string) {
   if (space.role === 'campaign' && !parse(space.settings).open) throw new HttpError(403, 'Applications for this campaign are closed');
   const stage = await entryStage(env, space.id), st = stage?.settings ?? {};
-  const today = new Date().toISOString().slice(0, 10);
-  if (st.opens && today < st.opens) throw new HttpError(403, `Applications open on ${st.opens}`);
+  const today = istDay();
+  if (st.opens && today < st.opens) throw new HttpError(403, `Applications open on ${dayLabel(st.opens)}`);
   if (st.closes && !st.noEnd && today > st.closes) throw new HttpError(403, 'Applications have closed');
   const prev = await env.DB.prepare('SELECT status, created_at, updated_at FROM items WHERE space_id = ? AND applicant_id = ? ORDER BY created_at DESC LIMIT 1').bind(space.id, applicantId).first<any>();
   if (prev) {
@@ -229,7 +229,7 @@ async function onboard(env: Env, user: User, from: any, items: any[], targetId: 
   let seq = (await env.DB.prepare('UPDATE spaces SET seq = seq + ? WHERE id = ? RETURNING seq').bind(list.length, to.id).first<any>())!.seq - list.length;
   // Directory links (the startup's profile) travel with the record; links to other spaces and people do not.
   const keep = fields.filter(f => (f.type !== 'link' || f.options?.target === 'organizations') && f.type !== 'user');
-  const today = new Date(t).toISOString().slice(0, 10);
+  const today = istDay(t);
   for (const i of list) {
     const nid = uid(), data = cleanData(keep, parse(i.data));
     if (fields.some(f => f.key === 'onboarding_date') && !data.onboarding_date) data.onboarding_date = today;
@@ -376,6 +376,12 @@ on('DELETE', '/api/meetings/:id', async ({ env, user, params: [id] }) => {
 on('GET', '/api/spaces/:id/meetings', async ({ env, req, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
   const p = new URL(req.url).searchParams, limit = pageSize(p, 50), after = decCursor(p.get('after')), status = p.get('status') || '', t = now() - DAY / 2;
+  // The Meetings tab holds the whole list, so it can be sorted and filtered by any column.
+  if (p.get('all') === '1') {
+    const { results } = await env.DB.prepare(`SELECT m.*, i.title AS item_title, u.name AS user_name FROM meetings m JOIN items i ON i.id = m.item_id LEFT JOIN users u ON u.id = m.created_by
+      WHERE i.space_id = ? AND i.archived = 0 ORDER BY m.starts_at DESC, m.id LIMIT 2000`).bind(id).all();
+    return json({ rows: results });
+  }
   // Upcoming: scheduled and not yet past. A status filter (completed, cancelled, not happened) or "past" reads newest first.
   const past = p.get('when') === 'past' || ['completed', 'cancelled', 'not_happened'].includes(status);
   const where = ['i.space_id = ?', past ? 'm.starts_at < ?' : "m.starts_at >= ? AND m.status = 'scheduled'"], args: unknown[] = [id, ['completed', 'cancelled', 'not_happened'].includes(status) ? 8.64e15 : t];
@@ -404,7 +410,7 @@ on('GET', '/api/items/:id/document', async ({ env, req, user, params: [id] }) =>
   const { item } = await itemWithSpace(env, user, id, 'view');
   const tpl = await env.DB.prepare('SELECT subject, html FROM mail_templates WHERE id = ?').bind(str(new URL(req.url).searchParams.get('template'), 40)).first<any>();
   if (!tpl) throw new HttpError(404, 'Template not found');
-  const vars = { ...parse(item.data), title: item.title, date: new Date().toISOString().slice(0, 10) };
+  const vars = { ...parse(item.data), title: item.title, date: dayLabel(istDay()) };
   return json({ title: fill(tpl.subject, vars, false), html: fill(tpl.html, vars, true).replace(/\{\{\s*unsubscribe\s*\}\}/gi, '') });
 });
 
@@ -444,6 +450,7 @@ on('POST', '/api/portal/items/:id/edit-request', async ({ env, req, user, params
   if (item.status !== 'active') throw new HttpError(409, 'This application can no longer be changed');
   if (await env.DB.prepare("SELECT 1 FROM edit_requests WHERE item_id = ? AND status = 'pending'").bind(id).first()) throw new HttpError(409, 'Your request is already with the team');
   await env.DB.prepare('INSERT INTO edit_requests (id,item_id,user_id,reason,at) VALUES (?,?,?,?,?)').bind(uid(), id, user.id, str((await body(req)).reason, 1000), now()).run();
+  await notifyUsers(env, await spaceTeam(env, item.space_id), { kind: 'application', title: `${item.title} asks to edit their application`, body: item.space_name, link: `/campaigns/${item.space_id}?tab=requests` });
   await notify(env, item.space_id, { t: 'item', id });
   return json({ ok: true });
 });
@@ -502,10 +509,10 @@ on('PUT', '/api/pipelines/:id/favourite', async ({ env, req, user, params: [id] 
 /** Pipeline analytics: applications by round and status, by day, by marketing source, and evaluation progress. */
 on('GET', '/api/spaces/:id/analytics', async ({ env, user, params: [id] }) => {
   await requireSpace(env, user, id, 'view');
-  const since = new Date(now() - 89 * DAY).toISOString().slice(0, 10);
+  const since = Date.parse(`${istDay(now() - 89 * DAY)}T00:00:00+05:30`);
   const [rounds, daily, visits, evals, tags] = await Promise.all([
     env.DB.prepare('SELECT stage_id, status, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 GROUP BY stage_id, status').bind(id).all(),
-    env.DB.prepare("SELECT date(created_at/1000,'unixepoch') AS day, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 AND date(created_at/1000,'unixepoch') >= ? GROUP BY day ORDER BY day").bind(id, since).all(),
+    env.DB.prepare("SELECT date(created_at/1000,'unixepoch','+330 minutes') AS day, COUNT(*) AS n FROM items WHERE space_id = ? AND archived = 0 AND created_at >= ? GROUP BY day ORDER BY day").bind(id, since).all(),
     env.DB.prepare('SELECT source, SUM(n) AS n FROM link_visits WHERE space_id = ? GROUP BY source ORDER BY n DESC LIMIT 50').bind(id).all(),
     env.DB.prepare(`SELECT COUNT(*) AS assigned, SUM(EXISTS (SELECT 1 FROM evaluations e WHERE e.item_id = v.item_id AND e.stage_id = v.stage_id AND e.user_id = v.user_id)) AS done
       FROM evaluators v JOIN items i ON i.id = v.item_id AND i.stage_id = v.stage_id WHERE i.space_id = ? AND i.status = 'active' AND i.archived = 0`).bind(id).first(),
@@ -519,7 +526,7 @@ export async function logVisit(env: Env, spaceId: string | null, ref: string | n
   if (!spaceId) return;
   const source = (ref || 'direct').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 40) || 'direct';
   await env.DB.prepare('INSERT INTO link_visits (space_id,source,day,n) VALUES (?,?,?,1) ON CONFLICT (space_id,source,day) DO UPDATE SET n = n + 1')
-    .bind(spaceId, source, new Date().toISOString().slice(0, 10)).run().catch(() => undefined);
+    .bind(spaceId, source, istDay()).run().catch(() => undefined);
 }
 
 // ---------------------------------------------------------------------------------------------- home: actions required

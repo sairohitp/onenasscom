@@ -5,7 +5,7 @@ import { notifyUsers } from './comms';
 import { sendTickets, syncOrder } from './commerce';
 import { outboundMail } from './mail';
 import { on, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, istDay, json, now, uid } from './util';
 
 // Events, ticket types and registrations. Paid tickets use Razorpay Payment Links: the buyer pays on Razorpay's
 // hosted page, and we confirm by reading the link's status from Razorpay with our secret key (never trusting the redirect alone).
@@ -368,7 +368,7 @@ export async function publicBanner(env: Env, id: string, kind: 'banner' | 'heade
 
 /** Listed, open events for the public site's events section (cached with the public front page). */
 export async function publicEvents(env: Env) {
-  const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
+  const today = istDay();
   const { results } = await env.DB.prepare(`SELECT id, title, starts_at, timezone, mode, category, CASE WHEN banner_file IS NULL THEN '' ELSE '/api/public/event/' || id || '/banner' END AS banner_url, CASE WHEN show_address = 1 THEN venue ELSE '' END AS venue FROM events
     WHERE status = 'published' AND listed = 1 AND privacy IN ('public','public_invite') AND (starts_at IS NULL OR substr(starts_at, 1, 10) >= ?) ORDER BY starts_at IS NULL, starts_at LIMIT 24`).bind(today).all();
   return results;

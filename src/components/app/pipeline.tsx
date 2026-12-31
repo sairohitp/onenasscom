@@ -1,36 +1,34 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, CalendarPlus, Check, ChevronsUpDown, FileText, Link2, Mail, MoreHorizontal, Paperclip, Printer, Star, Trash2, Upload, X } from 'lucide-react';
-import { api, del, patch, post, put, upload } from '@/lib/api';
+import { ArrowDown, ArrowUp, CalendarPlus, FileText, Link2, MoreHorizontal, Paperclip, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
+import { api, del, post, put, upload } from '@/lib/api';
 import { fail, isAdmin, ok, useApp, type RoundMail, type Space, type Stage } from '@/lib/app';
-import { ago, dateTime, num, plural } from '@/lib/format';
-import { linkClick, navigate } from '@/lib/router';
-import { cn } from '@/lib/utils';
-import { useDebounced } from '@/hooks/use-debounced';
+import { ago, dateTime, lastPeriods, num, plural } from '@/lib/format';
+import { linkClick, navigate, setQuery } from '@/lib/router';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { DataTable, LoadMore, useCursor } from '@/components/app/data-table';
+import { DataTable, useCursor } from '@/components/app/data-table';
 import { blankDesign, EmailDesigner, isDesign, renderEmail, type Design } from '@/components/app/email-designer';
+import { useRows } from '@/hooks/use-rows';
+import { CellSelect } from '@/components/app/cell-select';
+import { DateTimePicker, LengthSelect } from '@/components/app/fields';
+import { Figures } from '@/components/app/figures';
+import { PeopleField, PipelineField, StartupField, type Person } from '@/components/app/picker';
+import { RowsTable, type Cols } from '@/components/app/rows-table';
 import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
-import { StageChart } from '@/components/app/stage-chart';
-import { useConfirm } from '@/components/app/states';
+import { ChartCard, StageChart, TimeChart } from '@/components/app/stage-chart';
+import { BlockSkeleton, LoadError, useConfirm } from '@/components/app/states';
 import { useAnnColumns, type Ann } from '@/pages/announcements';
 
 /** Application pipelines (SRS 5.2 to 5.5). A round is a stage of a campaign; an application carries a status beside its round. */
@@ -41,23 +39,15 @@ export function StatusBadge({ status }: { status?: string }) {
   return <Badge variant={status === 'onboarded' ? 'secondary' : 'outline'} className="font-normal">{STATUS_LABEL[status] ?? status}</Badge>;
 }
 
-const MAIL_KINDS = [
-  ['submission', 'Submission', 'When an application form lands in this round.'],
-  ['promotion', 'Promotion', 'When an application moves into this round.'],
-  ['rejection', 'Rejection', 'When an application in this round is rejected.'],
-  ['withdraw', 'Withdrawal', 'When an application in this round is withdrawn.'],
-  ['edit_access', 'Edit access', 'When an applicant in this round is allowed to edit.'],
-  ['onboarding', 'Onboarding', 'When an application in this round is onboarded.'],
-] as const;
-export type MailKind = typeof MAIL_KINDS[number][0];
-export { MAIL_KINDS };
+const MAIL_LABEL = { submission: 'Submission', promotion: 'Promotion', rejection: 'Rejection', withdraw: 'Withdrawal', edit_access: 'Edit access', onboarding: 'Onboarding' };
+export type MailKind = keyof typeof MAIL_LABEL;
 const MERGE = ['name', 'title', 'email'];
 
 // ------------------------------------------------------------------------------------------- bulk actions
 
 /** The selection bar's pipeline actions (FR-APP-04, 05): next or previous round, reject, withdraw, restore, tags, evaluators, onboard. */
 export function PipelineBulk({ space, ids, clear, onDone }: { space: Space; ids: string[]; clear: () => void; onDone: () => void }) {
-  const { me } = useApp();
+  const { me, mail } = useApp();
   const [dialog, setDialog] = useState<'tags' | 'evaluators' | 'onboard' | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
@@ -78,8 +68,8 @@ export function PipelineBulk({ space, ids, clear, onDone }: { space: Space; ids:
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuItem onSelect={() => run('demote', {}, { title: `Move ${n} back one round?`, description: 'Only active applications move.', action: 'Move back' })}><ArrowDown /> Previous round</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => run('reject', {}, { title: `Reject ${n}?`, description: 'They stay in their round, marked rejected. The round\'s rejection message goes out if it is on.', action: 'Reject', destructive: true })}>Reject</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => run('withdraw', {}, { title: `Withdraw ${n}?`, description: 'The round\'s withdrawal message goes out if it is on.', action: 'Withdraw' })}>Withdraw</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('reject', {}, { title: `Reject ${n}?`, description: `They stay in their round, marked rejected.${mail ? ' Applicants get the round\'s rejection mail if it is on.' : ''}`, action: 'Reject', destructive: true })}>Reject</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => run('withdraw', {}, { title: `Withdraw ${n}?`, description: `They stay in their round, marked withdrawn.${mail ? ' Applicants get the round\'s withdrawal mail if it is on.' : ''}`, action: 'Withdraw' })}>Withdraw</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => run('restore')}>Make active again</DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => setDialog('tags')}>Update tags</DropdownMenuItem>
@@ -89,7 +79,7 @@ export function PipelineBulk({ space, ids, clear, onDone }: { space: Space; ids:
     </DropdownMenu>
     {dialog === 'tags' && <TagsDialog count={ids.length} busy={busy} onClose={() => setDialog(null)} onSave={(add, remove) => run('tags', { add, remove })} />}
     {dialog === 'evaluators' && <EvaluatorsDialog title={`Evaluators for ${n}`} busy={busy} onClose={() => setDialog(null)} onSave={(user_ids, mode) => run('evaluators', { user_ids, mode })} />}
-    {dialog === 'onboard' && <OnboardDialog space={space} count={ids.length} busy={busy} onClose={() => setDialog(null)} onSave={target => run('onboard', { target })} />}
+    {dialog === 'onboard' && <OnboardDialog count={ids.length} busy={busy} onClose={() => setDialog(null)} onSave={target => run('onboard', { target })} />}
     {confirmDialog}
   </>;
 }
@@ -110,98 +100,38 @@ function TagsDialog({ count, busy, onClose, onSave }: { count: number; busy: boo
   );
 }
 
-/** Staff checklist; "replace" clears the round's current evaluators first. */
-export function EvaluatorsDialog({ title, initial = [], busy, onClose, onSave }: { title: string; initial?: string[]; busy: boolean; onClose: () => void; onSave: (ids: string[], mode: 'add' | 'replace') => void }) {
+/** Staff who score a round. For one application this is the whole set; for several, new ones can join or take over from those already there. */
+export function EvaluatorsDialog({ title, initial, busy, onClose, onSave }: { title: string; initial?: string[]; busy: boolean; onClose: () => void; onSave: (ids: string[], mode: 'add' | 'replace') => void }) {
   const { boot } = useApp();
-  const [picked, setPicked] = useState<string[]>(initial);
-  const [mode, setMode] = useState<'add' | 'replace'>(initial.length ? 'replace' : 'add');
-  const staff = boot.users.filter(u => u.role !== 'applicant');
+  const [picked, setPicked] = useState<Person[]>(() => boot.users.filter(u => initial?.includes(u.id)));
+  const [mode, setMode] = useState<'add' | 'replace'>(initial ? 'replace' : 'add');
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={title} className="sm:max-w-md">
-      <div className="flex flex-col gap-4">
-        <Command className="rounded-lg border">
-          <CommandInput placeholder="Search the team" />
-          <CommandList className="max-h-64">
-            <CommandEmpty>Nobody found.</CommandEmpty>
-            <CommandGroup>{staff.map(u => (
-              <CommandItem key={u.id} value={`${u.name} ${u.email}`} onSelect={() => setPicked(p => p.includes(u.id) ? p.filter(x => x !== u.id) : [...p, u.id])}>
-                <Checkbox checked={picked.includes(u.id)} aria-hidden tabIndex={-1} /><span className="truncate">{u.name}</span><span className="ms-auto truncate text-xs text-muted-foreground">{u.email}</span>
-              </CommandItem>
-            ))}</CommandGroup>
-          </CommandList>
-        </Command>
-        <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={v => v && setMode(v as 'add' | 'replace')} aria-label="How to apply">
-          <ToggleGroupItem value="add">Add to current evaluators</ToggleGroupItem><ToggleGroupItem value="replace">Replace them</ToggleGroupItem>
-        </ToggleGroup>
-        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={busy || (!picked.length && mode === 'add')} onClick={() => onSave(picked, mode)}>{busy && <Spinner over />} Save evaluators</Button></DialogActions>
-      </div>
-    </ResponsiveDialog>
-  );
-}
-
-function OnboardDialog({ space, count, busy, onClose, onSave }: { space: Space; count: number; busy: boolean; onClose: () => void; onSave: (target: string) => void }) {
-  const { boot } = useApp();
-  const targets = boot.spaces.filter(s => s.id !== space.id && s.role === 'cohort' && s.level !== 'view');
-  const [target, setTarget] = useState('');
-  return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Onboard into a startup pipeline" description={`${plural(count, 'application')}, withdrawn ones skipped`} className="sm:max-w-md">
       <FieldGroup>
-        <Field><FieldLabel htmlFor="ob-t">Pipeline</FieldLabel>
-          <Select value={target} onValueChange={setTarget}><SelectTrigger id="ob-t" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
-            <SelectContent>{targets.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-          {!targets.length && <FieldDescription>No startup pipelines yet</FieldDescription>}
-        </Field>
-        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => onSave(target)}>{busy && <Spinner over />} Onboard</Button></DialogActions>
+        <Field><FieldLabel htmlFor="ev-who">Evaluators</FieldLabel><PeopleField id="ev-who" staff add="Add evaluators" value={picked} onChange={setPicked} /></Field>
+        {!initial && <ToggleGroup type="single" variant="outline" size="sm" value={mode} onValueChange={v => v && setMode(v as 'add' | 'replace')} aria-label="How to apply">
+          <ToggleGroupItem value="add">Add to current evaluators</ToggleGroupItem><ToggleGroupItem value="replace">Replace them</ToggleGroupItem>
+        </ToggleGroup>}
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || (!picked.length && mode === 'add')} onClick={() => onSave(picked.map(u => u.id), mode)}>{busy && <Spinner over />} Save evaluators</Button></DialogActions>
       </FieldGroup>
     </ResponsiveDialog>
   );
 }
 
-// ------------------------------------------------------------------------------------------- change pipeline
-
-type PipelineRow = { id: string; name: string; program: string | null; open: number; favourite: number; total: number; active: number };
-
-/** Change pipeline (FIG. 202): search, open or closed, favourites first; the star keeps a pipeline at the top. */
-export function PipelineSwitcher({ current }: { current: Space }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState('all');
-  const [fav, setFav] = useState(false);
-  const [rows, setRows] = useState<PipelineRow[] | null>(null);
-  const dq = useDebounced(q);
-  const load = () => api<{ rows: PipelineRow[] }>(`/api/pipelines?q=${encodeURIComponent(dq)}&status=${status}&fav=${fav ? 1 : 0}`).then(r => setRows(r.rows)).catch(fail);
-  useEffect(() => { if (open) load(); }, [open, dq, status, fav]);
-  const star = async (id: string, on: boolean) => { try { await put(`/api/pipelines/${id}/favourite`, { on }); load(); } catch (e) { fail(e); } };
+function OnboardDialog({ count, busy, onClose, onSave }: { count: number; busy: boolean; onClose: () => void; onSave: (target: string) => void }) {
+  const [target, setTarget] = useState<string | null>(null);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button variant="outline"><ChevronsUpDown /> Change pipeline</Button></PopoverTrigger>
-      <PopoverContent align="end" className="w-96 p-0">
-        <Command shouldFilter={false}>
-          <CommandInput placeholder="Search pipelines" value={q} onValueChange={setQ} />
-          <div className="flex items-center gap-2 border-b px-2 py-2">
-            <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Status">
-              <ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="open">Open</ToggleGroupItem><ToggleGroupItem value="closed">Closed</ToggleGroupItem>
-            </ToggleGroup>
-            <Button variant={fav ? 'secondary' : 'ghost'} size="sm" className="ms-auto" aria-pressed={fav} onClick={() => setFav(!fav)}><Star /> Favourites</Button>
-          </div>
-          <CommandList className="max-h-80">
-            {rows && <CommandEmpty>No pipeline matches.</CommandEmpty>}
-            <CommandGroup>{(rows ?? []).map(r => (
-              <CommandItem key={r.id} value={r.id} onSelect={() => { setOpen(false); navigate(`/campaigns/${r.id}`); }} className={cn(r.id === current.id && 'bg-accent')}>
-                <div className="min-w-0 flex-1"><p className="truncate">{r.name}</p><p className="truncate text-xs text-muted-foreground">{[r.program, r.open ? 'Open' : 'Closed', plural(r.total, 'application')].filter(Boolean).join(', ')}</p></div>
-                <Button variant="ghost" size="icon-xs" aria-label={r.favourite ? 'Remove from favourites' : 'Add to favourites'} onClick={e => { e.stopPropagation(); star(r.id, !r.favourite); }}>
-                  <Star className={cn(r.favourite && 'fill-current')} />
-                </Button>
-              </CommandItem>
-            ))}</CommandGroup>
-            {!rows && <div className="p-3"><Skeleton className="h-8 w-full" /></div>}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Onboard into a startup pipeline" description={`${plural(count, 'application')}, withdrawn ones skipped`} className="sm:max-w-md">
+      <FieldGroup>
+        <Field><FieldLabel htmlFor="ob-t">Startup pipeline</FieldLabel><PipelineField id="ob-t" required value={target} onChange={setTarget} /></Field>
+        <DialogActions><Button variant="outline" onClick={onClose}>Cancel</Button><Button disabled={busy || !target} onClick={() => onSave(target!)}>{busy && <Spinner over />} Onboard</Button></DialogActions>
+      </FieldGroup>
+    </ResponsiveDialog>
   );
 }
+
+// ------------------------------------------------------------------------------------------- application link
 
 /** Application link with a marketing source (?ref=), counted under Analytics. */
 export function MarketingLink({ base, onClose }: { base: string; onClose: () => void }) {
@@ -220,51 +150,7 @@ export function MarketingLink({ base, onClose }: { base: string; onClose: () => 
   );
 }
 
-// ------------------------------------------------------------------------------------------- rounds: quick settings and mails
-
-/** Round quick settings (SRS 5.2): switches save at once; each automated mail has its own subject and design. */
-export function RoundSettings({ space, stages, onSaved }: { space: Space; stages: Stage[]; onSaved: () => void }) {
-  const manage = space.level === 'manage';
-  const [editing, setEditing] = useState<{ stage: Stage; kind: MailKind } | null>(null);
-  const save = async (stage: Stage, body: Record<string, unknown>, msg = 'Saved') => {
-    try { await patch(`/api/stages/${stage.id}/settings`, body); ok(msg); onSaved(); } catch (e) { fail(e); }
-  };
-  return (
-    <div className="flex max-w-4xl flex-col gap-4">
-      {stages.map(s => {
-        const st = s.settings ?? {};
-        return (
-          <Card key={s.id}>
-            <CardHeader className="gap-1">
-              <CardTitle className="flex items-center gap-2">{s.name}<span className="text-sm font-normal tabular-nums text-muted-foreground">{plural(s.count ?? 0, 'application')}</span></CardTitle>
-              {s.kind === 'closed' && <CardDescription>Closed round</CardDescription>}
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-              <div className="flex flex-wrap gap-6">
-                <div className="flex items-center gap-2"><Switch id={`add-${s.id}`} checked={!!st.add} disabled={!manage} onCheckedChange={v => save(s, { add: v }, v ? 'New applications land here' : 'Saved')} /><Label htmlFor={`add-${s.id}`}>Add applications</Label></div>
-                <div className="flex items-center gap-2"><Switch id={`ap-${s.id}`} checked={!!st.autoPromote} disabled={!manage || s.kind === 'closed'} onCheckedChange={v => save(s, { autoPromote: v })} /><Label htmlFor={`ap-${s.id}`}>Auto-promote after evaluation</Label></div>
-              </div>
-              <ul className="divide-y rounded-lg border">
-                {MAIL_KINDS.map(([k, label, hint]) => {
-                  const m = st.mails?.[k];
-                  return (
-                    <li key={k} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                      <Switch aria-label={`${label} mail`} checked={!!m?.on} disabled={!manage || !m?.subject} onCheckedChange={v => save(s, { mails: { [k]: { ...m, on: v } } }, v ? `${label} mail on` : `${label} mail off`)} />
-                      <div className="min-w-0 flex-1"><p className="text-sm font-medium">{label} mail</p><p className="truncate text-xs text-muted-foreground">{m?.subject ? m.subject : hint}</p></div>
-                      {manage && <Button variant="ghost" size="sm" onClick={() => setEditing({ stage: s, kind: k })}><Mail /> {m?.subject ? 'Edit' : 'Write'}</Button>}
-                    </li>
-                  );
-                })}
-              </ul>
-            </CardContent>
-          </Card>
-        );
-      })}
-      {editing && <RoundMailDialog stage={editing.stage} kind={editing.kind} onClose={() => setEditing(null)}
-        onSave={m => save(editing.stage, { mails: { [editing.kind]: m } }, 'Mail saved').then(() => setEditing(null))} />}
-    </div>
-  );
-}
+// ------------------------------------------------------------------------------------------- a round's automated mails
 
 const DEFAULTS: Record<MailKind, [string, string]> = {
   onboarding: ['Welcome to {{title}}', 'Dear {{name}},\n\nCongratulations. You have been selected and onboarded. We will share the next steps shortly.'],
@@ -281,9 +167,8 @@ export function RoundMailDialog({ stage, kind, onClose, onSave }: { stage: Stage
   const [design, setDesign] = useState<Design>(() => isDesign(cur?.design) ? cur!.design as Design
     : { ...blankDesign(), blocks: [{ id: crypto.randomUUID(), type: 'text', text: DEFAULTS[kind][1] }] });
   const [busy, setBusy] = useState(false);
-  const label = MAIL_KINDS.find(m => m[0] === kind)![1];
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${label} mail for ${stage.name}`} className="sm:max-w-5xl">
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={`${MAIL_LABEL[kind]} mail for ${stage.name}`} className="sm:max-w-5xl">
       <FieldGroup>
         <Field><FieldLabel htmlFor="rm-s">Subject</FieldLabel><Input id="rm-s" value={subject} maxLength={300} onChange={e => setSubject(e.target.value)} /></Field>
         <div className="max-h-[60dvh] overflow-y-auto"><EmailDesigner value={design} onChange={setDesign} fields={MERGE} /></div>
@@ -299,31 +184,21 @@ export function RoundMailDialog({ stage, kind, onClose, onSave }: { stage: Stage
 type Analytics = { rounds: { stage_id: string; status: string; n: number }[]; daily: { day: string; n: number }[]; visits: { source: string; n: number }[]; evaluations: { assigned: number; done: number | null }; tags: { tag: string; n: number }[] };
 
 export function PipelineAnalytics({ space, stages }: { space: Space; stages: Stage[] }) {
-  const [a, setA] = useState<Analytics | null>(null);
-  useEffect(() => { api<Analytics>(`/api/spaces/${space.id}/analytics`).then(setA).catch(fail); }, [space.id]);
-  if (!a) return <Skeleton className="h-72 w-full max-w-5xl" />;
+  const { data: a, error, reload } = useRows<never, Analytics>(`/api/spaces/${space.id}/analytics`);
+  if (error) return <LoadError message={error} retry={reload} />;
+  if (!a) return <BlockSkeleton />;
   const by = (st: string) => a.rounds.filter(r => r.status === st).reduce((x, r) => x + r.n, 0);
-  const total = a.rounds.reduce((x, r) => x + r.n, 0), visits = a.visits.reduce((x, v) => x + v.n, 0);
-  const tiles: [string, number, string?][] = [['Applications', total], ['Active', by('active')], ['Rejected', by('rejected')], ['Withdrawn', by('withdrawn')], ['Onboarded', by('onboarded')],
-    ['Link visits', visits, visits ? `${Math.round(total / visits * 100)}% applied` : undefined]];
+  const total = a.rounds.reduce((x, r) => x + r.n, 0), visits = a.visits.reduce((x, v) => x + v.n, 0), ev = a.evaluations;
   const active = stages.map(s => ({ name: s.name, count: a.rounds.filter(r => r.stage_id === s.id && r.status === 'active').reduce((x, r) => x + r.n, 0) }));
-  const ev = a.evaluations;
   return (
-    <div className="flex max-w-5xl flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {tiles.map(([l, v, sub]) => <Card key={l} className="gap-1 py-4"><CardContent className="px-4"><p className="text-xs text-muted-foreground">{l}</p><p className="text-2xl font-semibold tabular-nums">{num(v)}</p>{sub && <p className="text-xs text-muted-foreground">{sub}</p>}</CardContent></Card>)}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card><CardHeader><CardTitle>Active applications by round</CardTitle></CardHeader><CardContent><StageChart stages={active} label="Active applications by round" /></CardContent></Card>
-        <Card><CardHeader><CardTitle>Applications in the last 90 days</CardTitle></CardHeader>
-          <CardContent>{!a.daily.length ? <p className="text-sm text-muted-foreground">None in this period.</p> : <StageChart stages={a.daily.slice(-14).map(d => ({ name: d.day, count: d.n }))} label="Applications per day, last 14 days with any" />}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Visits by source</CardTitle></CardHeader>
-          <CardContent>{!a.visits.length ? <p className="text-sm text-muted-foreground">No visits recorded yet.</p> : <StageChart stages={a.visits.map(v => ({ name: v.source, count: v.n }))} label="Visits by source" />}</CardContent></Card>
-        <Card><CardHeader><CardTitle>Evaluation progress</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <p className="text-2xl font-semibold tabular-nums">{num(ev.done ?? 0)} <span className="text-base font-normal text-muted-foreground">of {num(ev.assigned)}</span></p>
-            {a.tags.length > 0 && <div className="flex flex-wrap gap-1.5">{a.tags.map(t => <Badge key={t.tag} variant="outline" className="font-normal">{t.tag} <span className="tabular-nums text-muted-foreground">{t.n}</span></Badge>)}</div>}
-          </CardContent></Card>
+    <div className="flex flex-col gap-4">
+      <Figures label="Applications" items={[['Applications', total], ['Active', by('active')], ['Rejected', by('rejected')], ['Withdrawn', by('withdrawn')], ['Onboarded', by('onboarded')],
+        ['Link visits', visits], !!visits && ['Visits that applied', `${Math.round(total / visits * 100)}%`], !!ev.assigned && ['Evaluations done', `${num(ev.done ?? 0)} of ${num(ev.assigned)}`]]} />
+      <div className="grid gap-3 lg:grid-cols-2 min-[1700px]:grid-cols-4">
+        <ChartCard title="Active applications by round" empty={!by('active')}><StageChart stages={active} label="Active applications by round" /></ChartCard>
+        <ChartCard title="Applications a day, last 90 days" empty={!a.daily.length}><TimeChart points={lastPeriods(a.daily.map(d => ({ at: d.day, n: d.n })), 'day', 90)} label="Applications a day, last 90 days" /></ChartCard>
+        <ChartCard title="Link visits by source" empty={!visits}><StageChart stages={a.visits.slice(0, 12).map(v => ({ name: v.source, count: v.n }))} label="Link visits by source" /></ChartCard>
+        <ChartCard title="Most used tags" empty={!a.tags.length}><StageChart stages={a.tags.slice(0, 12).map(t => ({ name: t.tag, count: t.n }))} label="Most used tags" /></ChartCard>
       </div>
     </div>
   );
@@ -333,89 +208,92 @@ export function PipelineAnalytics({ space, stages }: { space: Space; stages: Sta
 
 type Meeting = { id: string; item_id: string; item_title?: string; title: string; starts_at: number; minutes: number; link: string; notes: string; user_name: string | null; status?: string };
 const MEETING_STATUS: Record<string, string> = { scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled', not_happened: 'Not happened' };
+export const JoinLink = ({ to }: { to: string }) => to ? <a href={to} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline" onClick={e => e.stopPropagation()}>Join</a> : null;
+/** What is still to come, soonest first, then what is past, latest first. */
+export const comingFirst = <T extends { starts_at: number | null }>(rows: T[], t = Date.now()) => {
+  const at = (r: T) => r.starts_at ?? 0;
+  return [...rows.filter(r => at(r) >= t).sort((a, b) => at(a) - at(b)), ...rows.filter(r => at(r) < t).sort((a, b) => at(b) - at(a))];
+};
 
-function MeetingRow({ m, onRemove, onOpen, onStatus }: { m: Meeting; onRemove?: () => void; onOpen?: () => void; onStatus?: (s: string) => void }) {
-  return (
-    <li className="flex flex-wrap items-start gap-3 px-3 py-2 text-sm">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{m.title}{m.item_title && <> with <button className="underline-offset-4 hover:underline" onClick={onOpen}>{m.item_title}</button></>}</p>
-        <p className="text-xs text-muted-foreground">{dateTime(m.starts_at)}, {m.minutes} minutes{m.user_name ? `, set by ${m.user_name}` : ''}</p>
-        {m.notes && <p className="mt-1 text-xs whitespace-pre-line text-muted-foreground">{m.notes}</p>}
-      </div>
-      {onStatus && <Select value={m.status ?? 'scheduled'} onValueChange={onStatus}><SelectTrigger size="sm" className="h-7 w-36" aria-label="Meeting status"><SelectValue /></SelectTrigger>
-        <SelectContent>{Object.entries(MEETING_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>}
-      {m.link && <Button variant="outline" size="sm" asChild><a href={m.link} target="_blank" rel="noopener noreferrer">Join</a></Button>}
-      {onRemove && <Button variant="ghost" size="icon-sm" aria-label="Remove meeting" onClick={onRemove}><Trash2 /></Button>}
-    </li>
-  );
-}
-
-/** Meetings across a pipeline. With `statuses` (startup pipelines) the chips follow the meeting's status and each row can change it. */
-export function PipelineMeetings({ space, onOpen, statuses }: { space: Space; onOpen: (itemId: string) => void; statuses?: boolean }) {
-  const [when, setWhen] = useState('upcoming');
-  const q = when === 'upcoming' || when === 'past' ? `when=${when}` : `status=${when}`;
-  const src = useCursor<Meeting>(`/api/spaces/${space.id}/meetings?${q}`, { pageSize: 50 });
-  const setStatus = (m: Meeting, s: string) => put(`/api/meetings/${m.id}/status`, { status: s }).then(() => { ok('Meeting updated'); src.reload(); }).catch(fail);
-  return (
-    <div className="flex max-w-3xl flex-col gap-3">
-      <ToggleGroup type="single" variant="outline" size="sm" value={when} onValueChange={v => v && setWhen(v)} aria-label="When" className="self-start">
-        <ToggleGroupItem value="upcoming">Upcoming</ToggleGroupItem>
-        {statuses ? <><ToggleGroupItem value="completed">Completed</ToggleGroupItem><ToggleGroupItem value="cancelled">Cancelled</ToggleGroupItem><ToggleGroupItem value="not_happened">Not happened</ToggleGroupItem><ToggleGroupItem value="past">All past</ToggleGroupItem></>
-          : <ToggleGroupItem value="past">Past</ToggleGroupItem>}
-      </ToggleGroup>
-      {!src.rows.length && !src.loading ? <Empty className="border"><EmptyHeader><EmptyTitle>No meetings here</EmptyTitle></EmptyHeader></Empty>
-        : <ul className="divide-y rounded-lg border">{src.rows.map(m => <MeetingRow key={m.id} m={m} onOpen={() => onOpen(m.item_id)} onStatus={statuses && space.level !== 'view' ? s => setStatus(m, s) : undefined} />)}</ul>}
-      <LoadMore source={src} />
-    </div>
-  );
+/** Meetings across a pipeline, by day. */
+export function PipelineMeetings({ space, onOpen }: { space: Space; onOpen: (itemId: string) => void }) {
+  const { rows, error, reload } = useRows<Meeting>(`/api/spaces/${space.id}/meetings?all=1`);
+  const [confirm, dialog] = useConfirm(), [adding, setAdding] = useState(false);
+  const can = space.level !== 'view', record = space.role === 'cohort' ? 'Startup' : 'Application';
+  const list = useMemo(() => rows && comingFirst(rows), [rows]);
+  const cols = useMemo<Cols<Meeting>>(() => [
+    { id: 'title', label: 'Meeting', value: m => m.title },
+    { id: 'record', label: record, value: m => m.item_title, cell: m => <button type="button" className="max-w-full truncate hover:underline" onClick={() => onOpen(m.item_id)}>{m.item_title}</button> },
+    { id: 'when', label: 'When', kind: 'date', size: 160, priority: true, value: m => m.starts_at },
+    { id: 'minutes', label: 'Minutes', kind: 'number', size: 90, value: m => m.minutes },
+    { id: 'status', label: 'Status', kind: 'choice', names: MEETING_STATUS, size: 140, value: m => m.status ?? 'scheduled', cell: m => <CellSelect disabled={!can} label={`Status of ${m.title}`} value={m.status ?? 'scheduled'} names={MEETING_STATUS}
+      onChange={status => put(`/api/meetings/${m.id}/status`, { status }).then(() => { ok('Meeting updated'); reload(); }).catch(fail)} /> },
+    { id: 'link', label: 'Link', size: 70, value: m => m.link, cell: m => <JoinLink to={m.link} /> },
+    { id: 'by', label: 'Set by', kind: 'choice', value: m => m.user_name },
+    { id: 'notes', label: 'Notes', value: m => m.notes },
+  ], [can, record]); // eslint-disable-line react-hooks/exhaustive-deps
+  const remove = async (m: Meeting) => { if (await confirm({ title: `Remove “${m.title}”?`, action: 'Remove', destructive: true })) del(`/api/meetings/${m.id}`).then(reload).catch(fail); };
+  const add = can && <Button size="sm" onClick={() => setAdding(true)}><Plus /> Schedule a meeting</Button>;
+  return <>
+    <RowsTable<Meeting> id="pipeline-meetings" scope="meetings" rows={list} cols={cols} noun={['meeting', 'meetings']} error={error} reload={reload} sort="" group="when" actions={add} empty={{ title: 'No meetings yet', action: add }}
+      onOpen={m => onOpen(m.item_id)} rowActions={m => [
+        m.link && { label: 'Join', run: () => { window.open(m.link, '_blank', 'noopener'); } }, { label: `Open ${record.toLowerCase()}`, run: () => onOpen(m.item_id) },
+        can && { label: 'Remove', run: () => remove(m), destructive: true }]} />
+    {adding && <MeetingDialog space={space} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
+    {dialog}
+  </>;
 }
 
 type EditRequest = { id: string; item_id: string; item_title?: string; user_name: string | null; user_email?: string; reason: string; status: string; at: number };
+const REQUEST: Record<string, string> = { pending: 'Waiting', approved: 'Allowed', declined: 'Declined' };
+const asker = (r: EditRequest) => r.user_name || r.user_email || 'Applicant';
 
-export function EditRequests({ space, onOpen, onChanged }: { space: Space; onOpen: (itemId: string) => void; onChanged?: () => void }) {
-  const [status, setStatus] = useState('pending');
-  const [rows, setRows] = useState<EditRequest[] | null>(null);
-  const load = () => api<{ rows: EditRequest[] }>(`/api/spaces/${space.id}/edit-requests?status=${status}`).then(r => setRows(r.rows)).catch(fail);
-  useEffect(() => { load(); }, [status, space.id]);
+function DaysOpen({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  return <Select value={value} onValueChange={onChange}><SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger><SelectContent>{[1, 3, 7, 14, 30].map(d => <SelectItem key={d} value={String(d)}>{plural(d, 'day')}</SelectItem>)}</SelectContent></Select>;
+}
+
+/** An applicant's wish to change a sent application: the reason, and how long editing opens for. */
+function EditRequestDialog({ r, can, onClose, onDone, onOpen }: { r: EditRequest; can: boolean; onClose: () => void; onDone: () => void; onOpen?: () => void }) {
+  const [days, setDays] = useState('7'), [busy, setBusy] = useState(false);
+  const decide = async (decision: 'approve' | 'decline') => {
+    setBusy(true);
+    try { await post(`/api/edit-requests/${r.id}`, { decision, days: Number(days) }); ok(decision === 'approve' ? `Editing open for ${plural(Number(days), 'day')}` : 'Request declined'); onDone(); } catch (e) { fail(e); setBusy(false); }
+  };
+  const open = can && r.status === 'pending';
   return (
-    <div className="flex max-w-3xl flex-col gap-3">
-      <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)} aria-label="Status" className="self-start">
-        <ToggleGroupItem value="pending">Waiting</ToggleGroupItem><ToggleGroupItem value="approved">Approved</ToggleGroupItem><ToggleGroupItem value="declined">Declined</ToggleGroupItem>
-      </ToggleGroup>
-      {!rows ? <Skeleton className="h-24 w-full" /> : !rows.length ? <Empty className="border"><EmptyHeader><EmptyTitle>No requests here</EmptyTitle></EmptyHeader></Empty> : (
-        <ul className="divide-y rounded-lg border">{rows.map(r => <RequestRow key={r.id} r={r} onOpen={() => onOpen(r.item_id)} onDone={() => { load(); onChanged?.(); }} />)}</ul>
-      )}
-    </div>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={r.item_title ?? 'Request to edit answers'} description={`Asked by ${asker(r)}, ${dateTime(r.at)}${open ? '' : `. ${REQUEST[r.status]}`}`} className="sm:max-w-md"
+      footer={open ? <><Button variant="outline" disabled={busy} onClick={() => decide('decline')}>Decline</Button><Button disabled={busy} onClick={() => decide('approve')}>{busy && <Spinner over />} Allow editing</Button></>
+        : <>{onOpen && <Button variant="outline" onClick={onOpen}>Open application</Button>}<Button onClick={onClose}>Done</Button></>}>
+      <p className="break-words whitespace-pre-line">{r.reason || <span className="text-muted-foreground">No reason given</span>}</p>
+      {open && <Field><FieldLabel htmlFor="er-days">Editing open for</FieldLabel><DaysOpen id="er-days" value={days} onChange={setDays} /></Field>}
+    </ResponsiveDialog>
   );
 }
 
-function RequestRow({ r, onOpen, onDone }: { r: EditRequest; onOpen?: () => void; onDone: () => void }) {
-  const [days, setDays] = useState('7');
-  const decide = async (decision: 'approve' | 'decline') => {
-    try { await post(`/api/edit-requests/${r.id}`, { decision, days: Number(days) }); ok(decision === 'approve' ? 'Editing opened' : 'Request declined'); onDone(); } catch (e) { fail(e); }
-  };
-  return (
-    <li className="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{r.item_title ? <button className="underline-offset-4 hover:underline" onClick={onOpen}>{r.item_title}</button> : 'Edit request'}</p>
-        <p className="text-xs text-muted-foreground">{r.user_name || r.user_email || 'Applicant'}, {ago(r.at)}{r.reason ? `: ${r.reason}` : ''}</p>
-      </div>
-      {r.status === 'pending' ? <>
-        <Select value={days} onValueChange={setDays}><SelectTrigger size="sm" className="w-28" aria-label="Editing open for"><SelectValue /></SelectTrigger>
-          <SelectContent>{['1', '3', '7', '14', '30'].map(d => <SelectItem key={d} value={d}>{d} day{d === '1' ? '' : 's'}</SelectItem>)}</SelectContent></Select>
-        <Button size="sm" onClick={() => decide('approve')}><Check /> Allow</Button>
-        <Button size="sm" variant="outline" onClick={() => decide('decline')}><X /> Decline</Button>
-      </> : <Badge variant="outline" className="font-normal capitalize">{r.status}</Badge>}
-    </li>
-  );
+export function EditRequests({ space, onOpen, onChanged }: { space: Space; onOpen: (itemId: string) => void; onChanged?: () => void }) {
+  const { rows, error, reload } = useRows<EditRequest>(`/api/spaces/${space.id}/edit-requests?status=all`);
+  const [open, setOpen] = useState<EditRequest | null>(null);
+  const can = space.level !== 'view';
+  const cols = useMemo<Cols<EditRequest>>(() => [
+    { id: 'record', label: 'Application', value: r => r.item_title },
+    { id: 'reason', label: 'Reason', size: 320, value: r => r.reason },
+    { id: 'by', label: 'Asked by', value: asker },
+    { id: 'status', label: 'Status', kind: 'choice', names: REQUEST, size: 110, priority: true, value: r => r.status },
+    { id: 'at', label: 'Asked', kind: 'moment', value: r => r.at },
+  ], []);
+  return <>
+    <RowsTable<EditRequest> id="edit-requests" scope="requests" rows={rows} cols={cols} noun={['request', 'requests']} error={error} reload={reload} sort="status" onOpen={setOpen} empty={{ title: 'No requests to edit' }}
+      rowActions={r => [{ label: can && r.status === 'pending' ? 'Review' : 'View request', run: () => setOpen(r) }, { label: 'Open application', run: () => onOpen(r.item_id) }]} />
+    {open && <EditRequestDialog r={open} can={can} onClose={() => setOpen(null)} onDone={() => { setOpen(null); reload(); onChanged?.(); }} onOpen={() => onOpen(open.item_id)} />}
+  </>;
 }
 
 /** Every mail this pipeline sent: announcements to it and the rounds' automated mails. */
 export function MailLog({ space }: { space: Space }) {
   const cols = useAnnColumns();
   const source = useCursor<Ann>(`/api/announcements?space=${space.id}`, {});
-  return <DataTable<Ann> id="pipeline-mails" columns={cols as ColumnDef<Ann, any>[]} source={source} noun={['mail', 'mails']} onOpen={r => navigate(`/announcements/${r.id}`)}
-    empty={{ title: 'No mails yet', action: undefined }} />;
+  const send = space.level !== 'view' && <Button size="sm" onClick={() => setQuery({ tab: null, panel: 'announce' })}>Send announcement</Button>;
+  return <DataTable<Ann> id="pipeline-mails" columns={cols as ColumnDef<Ann, any>[]} source={source} noun={['mail', 'mails']} onOpen={r => navigate(`/announcements/${r.id}`)} actions={send} empty={{ title: 'No mails yet', action: send }} />;
 }
 
 // ------------------------------------------------------------------------------------------- the application record
@@ -438,7 +316,7 @@ export function usePipelineDetail(id: string, enabled: boolean, version: number)
 
 /** Status, tags, edit access and waiting edit requests, at the top of the Details tab. */
 export function RecordStatus({ space, id, d, can, onChanged }: { space: Space; id: string; d: PipelineDetail; can: boolean; onChanged: () => void }) {
-  const [tag, setTag] = useState('');
+  const [tag, setTag] = useState(''), [asked, setAsked] = useState<EditRequest | null>(null);
   const act = async (action: string, extra: Record<string, unknown> = {}) => {
     try { await post(`/api/spaces/${space.id}/bulk`, { ids: [id], action, ...extra }); onChanged(); } catch (e) { fail(e); }
   };
@@ -463,8 +341,9 @@ export function RecordStatus({ space, id, d, can, onChanged }: { space: Space; i
       </div>
       {pending.map(r => (
         <Alert key={r.id}><AlertTitle>The applicant asks to edit their answers</AlertTitle>
-          <AlertDescription><ul className="w-full"><RequestRow r={r} onDone={onChanged} /></ul></AlertDescription></Alert>
+          <AlertDescription className="flex flex-wrap items-center gap-2">{r.reason && <p className="line-clamp-2 min-w-0 flex-1 basis-60">{r.reason}</p>}{can && <Button variant="outline" size="sm" onClick={() => setAsked(r)}>Review</Button>}</AlertDescription></Alert>
       ))}
+      {asked && <EditRequestDialog r={asked} can={can} onClose={() => setAsked(null)} onDone={() => { setAsked(null); onChanged(); }} />}
     </div>
   );
 }
@@ -596,7 +475,7 @@ export function RecordMails({ d }: { d: PipelineDetail }) {
   );
 }
 
-export function RecordMeetings({ id, d, can, onChanged }: { id: string; d: PipelineDetail; can: boolean; onChanged: () => void }) {
+export function RecordMeetings({ id, d, can, founder, onChanged }: { id: string; d: PipelineDetail; can: boolean; founder?: boolean; onChanged: () => void }) {
   const [adding, setAdding] = useState(false);
   const [confirm, dialog] = useConfirm();
   const remove = async (mid: string) => {
@@ -606,33 +485,45 @@ export function RecordMeetings({ id, d, can, onChanged }: { id: string; d: Pipel
   return (
     <div className="flex flex-col gap-3">
       {can && <Button variant="outline" size="sm" className="self-start" onClick={() => setAdding(true)}><CalendarPlus /> Schedule a meeting</Button>}
-      {!d.meetings.length ? <p className="text-sm text-muted-foreground">No meetings yet.</p> : <ul className="divide-y rounded-lg border">{d.meetings.map(m => <MeetingRow key={m.id} m={m} onRemove={can ? () => remove(m.id) : undefined} />)}</ul>}
-      {adding && <MeetingDialog id={id} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); onChanged(); }} />}
+      {!d.meetings.length ? <p className="text-sm text-muted-foreground">No meetings yet.</p> : <ul className="divide-y rounded-lg border">{comingFirst(d.meetings).map(m => (
+        <li key={m.id} className="flex flex-wrap items-start gap-3 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{m.title}</p>
+            <p className="text-muted-foreground">{[dateTime(m.starts_at), plural(m.minutes, 'minute'), m.status && m.status !== 'scheduled' && MEETING_STATUS[m.status], m.user_name && `set by ${m.user_name}`].filter(Boolean).join(', ')}</p>
+            {m.notes && <p className="mt-1 whitespace-pre-line text-muted-foreground">{m.notes}</p>}
+          </div>
+          {m.link && <Button variant="outline" size="sm" asChild><a href={m.link} target="_blank" rel="noopener noreferrer">Join</a></Button>}
+          {can && <Button variant="ghost" size="icon-sm" aria-label={`Remove ${m.title}`} onClick={() => remove(m.id)}><Trash2 /></Button>}
+        </li>
+      ))}</ul>}
+      {adding && <MeetingDialog id={id} founder={founder} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); onChanged(); }} />}
       {dialog}
     </div>
   );
 }
 
-function MeetingDialog({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ title: '', when: '', minutes: '30', link: '', notes: '', share: true });
+function MeetingDialog({ id, space, founder = space?.role === 'cohort', onClose, onSaved }: { id?: string; space?: Space; founder?: boolean; onClose: () => void; onSaved: () => void }) {
+  const [item, setItem] = useState<{ id: string; title: string } | null>(id ? { id, title: '' } : null);
+  const [f, setF] = useState({ title: '', when: '', minutes: 30, link: '', notes: '', share: true });
   const [busy, setBusy] = useState(false);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
-    try { await post(`/api/items/${id}/meetings`, { ...f, starts_at: new Date(f.when).getTime(), minutes: Number(f.minutes) }); ok('Meeting scheduled'); onSaved(); }
+    try { await post(`/api/items/${item!.id}/meetings`, { ...f, starts_at: new Date(f.when).getTime() }); ok('Meeting scheduled'); onSaved(); }
     catch (err) { fail(err); setBusy(false); }
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Schedule a meeting" className="sm:max-w-md">
       <form onSubmit={submit}><FieldGroup>
+        {space && <Field><FieldLabel htmlFor="m-i">{space.role === 'cohort' ? 'Startup' : 'Application'}</FieldLabel><StartupField id="m-i" space={space} required value={item} onChange={setItem} /></Field>}
         <Field><FieldLabel htmlFor="m-t">Title</FieldLabel><Input id="m-t" value={f.title} maxLength={200} onChange={e => setF({ ...f, title: e.target.value })} placeholder="Pitch review" /></Field>
-        <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
-          <Field><FieldLabel htmlFor="m-w">Date and time</FieldLabel><Input id="m-w" type="datetime-local" required value={f.when} onChange={e => setF({ ...f, when: e.target.value })} /></Field>
-          <Field><FieldLabel htmlFor="m-d">Minutes</FieldLabel><Input id="m-d" type="number" min={5} max={480} value={f.minutes} onChange={e => setF({ ...f, minutes: e.target.value })} /></Field>
+        <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+          <Field><FieldLabel htmlFor="m-w">Date and time</FieldLabel><DateTimePicker id="m-w" required value={f.when} onChange={when => setF({ ...f, when })} /></Field>
+          <Field><FieldLabel htmlFor="m-d">Length</FieldLabel><LengthSelect id="m-d" value={f.minutes} onChange={minutes => setF({ ...f, minutes })} /></Field>
         </div>
         <Field><FieldLabel htmlFor="m-l">Meeting link</FieldLabel><Input id="m-l" type="url" value={f.link} onChange={e => setF({ ...f, link: e.target.value })} placeholder="https://" /></Field>
         <Field><FieldLabel htmlFor="m-n">Notes</FieldLabel><Textarea id="m-n" rows={3} value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field>
-        <div className="flex items-center gap-2"><Checkbox id="m-s" checked={f.share} onCheckedChange={v => setF({ ...f, share: !!v })} /><Label htmlFor="m-s">Notify the applicant</Label></div>
-        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !f.when}>{busy && <Spinner over />} Schedule</Button></DialogActions>
+        <div className="flex items-center gap-2"><Checkbox id="m-s" checked={f.share} onCheckedChange={v => setF({ ...f, share: !!v })} /><Label htmlFor="m-s">{founder ? 'Notify the founder' : 'Notify the applicant'}</Label></div>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !f.when || !item}>{busy && <Spinner over />} Schedule</Button></DialogActions>
       </FieldGroup></form>
     </ResponsiveDialog>
   );
@@ -645,5 +536,3 @@ export function useCount(url: string | null, key = 'rows'): [number, () => void]
   useEffect(load, [url]);
   return [n, load];
 }
-
-export const tabLabel = (label: string, n: number): ReactNode => n ? <>{label} <Badge variant="secondary" className="ms-1 h-5 px-1.5 tabular-nums">{n}</Badge></> : label;

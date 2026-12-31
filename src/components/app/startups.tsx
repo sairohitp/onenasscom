@@ -18,7 +18,10 @@ import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { CellSelect } from '@/components/app/cell-select';
+import { AmountInput, DatePicker } from '@/components/app/fields';
+import { Figures, Money, perCurrency } from '@/components/app/figures';
+import { ChoiceField, PipelineField, StartupField } from '@/components/app/picker';
 import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { useConfirm } from '@/components/app/states';
 import { NewTicketDialog, TICKET_KIND, TicketThread, type Ticket } from '@/components/app/tickets';
@@ -26,48 +29,37 @@ import { NewTicketDialog, TICKET_KIND, TicketThread, type Ticket } from '@/compo
 export const STARTUP_STATUS: Record<string, string> = { active: 'Active', graduated: 'Graduated', dropped: 'Dropped off', closed: 'Closed' };
 const splitTags = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean);
 
-/** Status chips above the startups list (FR-STU-02). */
-export function StatusChips({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
-  return (
-    <ToggleGroup type="single" variant="outline" size="sm" value={value ?? 'all'} onValueChange={v => v && onChange(v === 'all' ? null : v)} aria-label="Status" className="self-start">
-      <ToggleGroupItem value="all">All</ToggleGroupItem>
-      {Object.entries(STARTUP_STATUS).map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
-    </ToggleGroup>
-  );
-}
-
-/** Inline status selector (FR-STU-04): saves straight away. */
-export function StartupStatusSelect({ id, value, disabled, onChanged }: { id: string; value?: string; disabled?: boolean; onChanged?: (s: string) => void }) {
+/** Status selector (FR-STU-04): saves straight away. In a list it reads as plain text until pointed at. */
+export function StartupStatusSelect({ id, value, disabled, onChanged, cell }: { id: string; value?: string; disabled?: boolean; onChanged?: (s: string) => void; cell?: boolean }) {
   const [v, setV] = useState(value || 'active');
   useEffect(() => setV(value || 'active'), [value]);
   const change = (s: string) => { const before = v; setV(s); put(`/api/items/${id}/status`, { status: s }).then(() => { ok(`Status set to ${STARTUP_STATUS[s]}`); onChanged?.(s); }).catch(e => { setV(before); fail(e); }); };
+  if (cell) return <CellSelect label="Status" value={v} names={STARTUP_STATUS} onChange={change} disabled={disabled} />;
   return (
     <Select value={v} onValueChange={change} disabled={disabled}>
-      <SelectTrigger size="sm" className="h-7 w-32" aria-label="Status" onClick={e => e.stopPropagation()}><SelectValue /></SelectTrigger>
-      <SelectContent onClick={e => e.stopPropagation()}>{Object.entries(STARTUP_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+      <SelectTrigger size="sm" className="w-32" aria-label="Status"><SelectValue /></SelectTrigger>
+      <SelectContent>{Object.entries(STARTUP_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
     </Select>
   );
 }
 
 export function MilestoneProgress({ m }: { m?: { done: number; total: number } }) {
-  if (!m?.total) return <span className="text-muted-foreground tabular-nums">0/0</span>;
+  if (!m?.total) return null;
   return (
     <div className="flex items-center gap-2" title={`${m.done} of ${m.total} milestones done`}>
       <Progress value={(m.done / m.total) * 100} className="h-1.5 w-16" aria-label="Milestones done" />
-      <span className="tabular-nums text-muted-foreground">{m.done}/{m.total}</span>
+      <span className="tabular-nums">{m.done} of {m.total}</span>
     </div>
   );
 }
 
 /** Bulk actions for a startup pipeline (FR-STU-03): status, move to another pipeline, tags, and milestone scope. */
 export function CohortBulk({ space, ids, clear, onDone }: { space: Space; ids: string[]; clear: () => void; onDone: () => void }) {
-  const { boot } = useApp();
   const [dialog, setDialog] = useState<'move' | 'tags' | null>(null);
   const [busy, setBusy] = useState(false);
-  const [target, setTarget] = useState('');
+  const [target, setTarget] = useState<string | null>(null);
   const [add, setAdd] = useState(''), [remove, setRemove] = useState('');
   const n = plural(ids.length, 'startup');
-  const targets = boot.spaces.filter(s => s.role === 'cohort' && s.id !== space.id && s.level !== 'view');
   const run = async (action: string, extra: Record<string, unknown> = {}, done = 'Done') => {
     setBusy(true);
     try { await post(`/api/spaces/${space.id}/bulk`, { ids, action, ...extra }); ok(done); setDialog(null); clear(); onDone(); } catch (e) { fail(e); }
@@ -85,11 +77,9 @@ export function CohortBulk({ space, ids, clear, onDone }: { space: Space; ids: s
     {dialog === 'move' && (
       <ResponsiveDialog open onOpenChange={o => !o && setDialog(null)} title="Move to another startup pipeline" description={`${n}, with their milestones, files and history`} className="sm:max-w-md">
         <FieldGroup>
-          <Field><FieldLabel htmlFor="mv-t">Pipeline</FieldLabel>
-            <Select value={target} onValueChange={setTarget}><SelectTrigger id="mv-t" className="w-full"><SelectValue placeholder="Choose a pipeline" /></SelectTrigger>
-              <SelectContent>{targets.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select>
-          </Field>
-          <DialogActions><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={busy || !target} onClick={() => run('transfer', { target }, `Moved ${n}`)}>{busy && <Spinner over />} Move</Button></DialogActions>
+          <Field><FieldLabel htmlFor="mv-t">Startup pipeline</FieldLabel><PipelineField id="mv-t" required value={target} onChange={setTarget} />
+            {target === space.id && <p role="alert" className="text-destructive">They are already in this pipeline</p>}</Field>
+          <DialogActions><Button variant="outline" onClick={() => setDialog(null)}>Cancel</Button><Button disabled={busy || !target || target === space.id} onClick={() => run('transfer', { target }, `Moved ${n}`)}>{busy && <Spinner over />} Move</Button></DialogActions>
         </FieldGroup>
       </ResponsiveDialog>
     )}
@@ -112,7 +102,7 @@ export type StartupInfo = {
   title: string; space: { id: string; name: string }; status: string; frozen: boolean; founder: boolean;
   completion: { pct: number; remaining: string[] };
   org: { id: string; name: string } | null; source: { id: string; title: string; space_id: string; space_name: string } | null;
-  counters: { tickets: number; open_tickets: number; funding: number; mentorings: number; meetings: number; minutes: number; milestones: number; milestones_done: number; announcements: number };
+  counters: { tickets: number; unresolvedtickets: number; funding: { currency: string; amount: number }[]; mentorings: number; meetings: number; minutes: number; milestones: number; milestones_done: number; announcements: number };
   docTypes: Record<string, string[]>;
 };
 export function useStartup(id: string, version = 0): [StartupInfo | null, () => void] {
@@ -147,15 +137,8 @@ export function StartupSummary({ d, id, can, onChanged }: { d: StartupInfo; id: 
 /** Engagement counters (FIG. 25b). */
 export function Engagements({ d }: { d: StartupInfo }) {
   const c = d.counters;
-  const tiles: [string, string][] = [
-    ['Help tickets', `${num(c.tickets)} (${num(c.open_tickets)} open)`], ['Funding received', `INR ${num(c.funding)}`], ['Mentorings', num(c.mentorings)],
-    ['Mentoring meetings held', num(c.meetings)], ['Meeting time', `${num(c.minutes)} minutes`], ['Milestones done', `${num(c.milestones_done)} of ${num(c.milestones)}`], ['Announcements received', num(c.announcements)],
-  ];
-  return (
-    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {tiles.map(([k, v]) => <div key={k} className="rounded-lg border px-3 py-2"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
-    </dl>
-  );
+  return <Figures label="Engagements" items={[['Help tickets', c.unresolvedtickets ? `${num(c.tickets)}, ${num(c.unresolvedtickets)} open` : c.tickets], ...perCurrency('Funding received', c.funding, f => f.amount), ['Mentorings', c.mentorings], ['Mentoring meetings held', c.meetings],
+    ['Meeting time', c.minutes < 60 ? `${c.minutes} min` : `${Math.floor(c.minutes / 60)} h${c.minutes % 60 ? ` ${c.minutes % 60} min` : ''}`], ['Milestones done', `${num(c.milestones_done)} of ${num(c.milestones)}`], ['Announcements received', c.announcements]]} />;
 }
 
 // ------------------------------------------------------------------------------------------- documents
@@ -210,8 +193,8 @@ export function DocChecklist({ id, docTypes, can }: { id: string; docTypes: Reco
 
 // ------------------------------------------------------------------------------------------- milestones
 
-type Milestone = { id: string; title: string; description: string; due_on: string | null; status: string; user_name?: string | null; at: number };
-const MS_LABEL: Record<string, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
+export type Milestone = { id: string; title: string; description: string; due_on: string | null; status: string; user_name?: string | null; at: number };
+export const MILESTONE_STATUS: Record<string, string> = { todo: 'To do', in_progress: 'In progress', done: 'Done' };
 
 /** A startup's milestones; the founder can edit them until the program team freezes the scope. */
 export function Milestones({ id, can }: { id: string; can: boolean }) {
@@ -246,7 +229,7 @@ export function Milestones({ id, can }: { id: string; can: boolean }) {
             </div>
             <Select value={m.status} onValueChange={v => setStatus(m, v)} disabled={!editable}>
               <SelectTrigger size="sm" className="h-7 w-36" aria-label="Milestone status"><SelectValue /></SelectTrigger>
-              <SelectContent>{Object.entries(MS_LABEL).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+              <SelectContent>{Object.entries(MILESTONE_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
             </Select>
             {editable && <Button variant="ghost" size="icon-sm" aria-label="Delete milestone" onClick={() => remove(m)}><Trash2 /></Button>}
           </li>
@@ -258,21 +241,25 @@ export function Milestones({ id, can }: { id: string; can: boolean }) {
   );
 }
 
-function MilestoneDialog({ id, m, onClose, onSaved }: { id: string; m: Milestone | null; onClose: () => void; onSaved: () => void }) {
-  const [v, setV] = useState({ title: m?.title ?? '', description: m?.description ?? '', due_on: m?.due_on ?? '' });
+/** Adds or edits a milestone. From a pipeline's own list, a new one asks which startup it is for. */
+export function MilestoneDialog({ id, space, m, onClose, onSaved }: { id?: string; space?: Space; m: Milestone | null; onClose: () => void; onSaved: () => void }) {
+  const [v, setV] = useState({ title: m?.title ?? '', description: m?.description ?? '', due_on: m?.due_on ?? null });
+  const [item, setItem] = useState<{ id: string; title: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const asks = !m && !id && space, target = id ?? item?.id;
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
-    try { if (m) await patch(`/api/milestones/${m.id}`, v); else await post(`/api/items/${id}/milestones`, v); ok('Milestone saved'); onSaved(); } catch (err) { fail(err); setBusy(false); }
+    try { if (m) await patch(`/api/milestones/${m.id}`, v); else await post(`/api/items/${target}/milestones`, v); ok(m ? 'Milestone saved' : 'Milestone added'); onSaved(); } catch (err) { fail(err); setBusy(false); }
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={m ? 'Edit milestone' : 'Add milestone'} className="sm:max-w-md">
-      <form onSubmit={save} className="flex flex-col gap-3">
-        <Field><FieldLabel htmlFor="ms-t">Title</FieldLabel><Input id="ms-t" required autoFocus maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
+      <form onSubmit={save}><FieldGroup>
+        {asks && <Field><FieldLabel htmlFor="ms-s">Startup</FieldLabel><StartupField id="ms-s" required space={space} value={item} onChange={setItem} /></Field>}
+        <Field><FieldLabel htmlFor="ms-t">Title</FieldLabel><Input id="ms-t" required autoFocus={!asks} maxLength={200} value={v.title} onChange={e => setV({ ...v, title: e.target.value })} /></Field>
         <Field><FieldLabel htmlFor="ms-d">Description</FieldLabel><Textarea id="ms-d" rows={3} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="ms-due">Due on</FieldLabel><Input id="ms-due" type="date" value={v.due_on} onChange={e => setV({ ...v, due_on: e.target.value })} /></Field>
-        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim()}>{busy && <Spinner over />} Save</Button></DialogActions>
-      </form>
+        <Field><FieldLabel htmlFor="ms-due">Due</FieldLabel><DatePicker id="ms-due" value={v.due_on} onChange={due_on => setV({ ...v, due_on })} /></Field>
+        <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.title.trim() || (!m && !target)}>{busy && <Spinner over />} {m ? 'Save' : 'Add milestone'}</Button></DialogActions>
+      </FieldGroup></form>
     </ResponsiveDialog>
   );
 }
@@ -283,27 +270,20 @@ function MilestoneDialog({ id, m, onClose, onSaved }: { id: string; m: Milestone
 /** Help tickets raised by the startup (FIG. 25c), with a reply thread. */
 export function Tickets({ id }: { id: string }) {
   const [rows, setRows] = useState<Ticket[] | null>(null);
-  const [filter, setFilter] = useState('all');
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const load = () => api<{ rows: Ticket[] }>(`/api/items/${id}/tickets`).then(r => setRows(r.rows)).catch(fail);
   useEffect(() => { load(); }, [id]);
   if (!rows) return <Skeleton className="h-32 w-full" />;
-  const shown = rows.filter(t => filter === 'all' || t.status === filter);
-  const openN = rows.filter(t => t.status === 'open').length;
+  const unresolved = rows.filter(t => t.status === 'open').length;
   return (
     <div className="flex flex-col gap-3">
-      <dl className="grid grid-cols-3 gap-2">
-        {[['Total tickets', rows.length], ['Open', openN], ['Closed', rows.length - openN]].map(([k, v]) => <div key={k} className="rounded-lg border px-3 py-2"><dt className="text-muted-foreground">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
-      </dl>
-      <div className="flex items-center gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={filter} onValueChange={v => v && setFilter(v)} aria-label="Ticket status">
-          <ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="open">Open</ToggleGroupItem><ToggleGroupItem value="closed">Closed</ToggleGroupItem>
-        </ToggleGroup>
-        <Button size="sm" className="ms-auto" onClick={() => setCreating(true)}><Plus /> Raise a ticket</Button>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Figures label="Help tickets" items={[['Total', rows.length], ['Open', unresolved], ['Closed', rows.length - unresolved]]} />
+        <Button size="sm" onClick={() => setCreating(true)}><Plus /> Raise a ticket</Button>
       </div>
-      {!shown.length ? <p className="text-muted-foreground">No tickets raised.</p> : (
-        <ul className="divide-y rounded-lg border">{shown.map(t => (
+      {!rows.length ? <p className="text-muted-foreground">No tickets yet</p> : (
+        <ul className="divide-y rounded-lg border">{rows.map(t => (
           <li key={t.id}><button type="button" className="flex w-full items-start gap-3 px-3 py-2 text-start hover:bg-muted/50" onClick={() => setOpen(t.id)}>
             <div className="min-w-0 flex-1"><p className="font-medium">{t.subject}</p><p className="text-muted-foreground">{TICKET_KIND[t.kind] ?? 'Ticket'}, {t.user_name ?? 'Someone'}, {ago(t.at)}{t.replies ? `, ${plural(t.replies, 'reply', 'replies')}` : ''}</p></div>
             <Badge variant={t.status === 'open' ? 'secondary' : 'outline'} className="font-normal capitalize">{t.status}</Badge>
@@ -339,7 +319,7 @@ export function ConnectDialog({ itemId, onClose }: { itemId: string; onClose: ()
   );
 }
 
-type FundingRequest = { id: string; fund_id: string | null; fund: string | null; amount: number | null; purpose: string; status: string; response: string; at: number; decided_at: number | null };
+type FundingRequest = { id: string; fund_id: string | null; fund: string | null; currency: string; amount: number | null; purpose: string; status: string; response: string; at: number; decided_at: number | null };
 type OpenFund = { id: string; name: string; kind: string; description: string; eligibility: string; closes_on: string | null; currency: string };
 const REQUEST_STATUS: Record<string, string> = { pending: 'Waiting for a decision', approved: 'Approved', rejected: 'Not approved' };
 
@@ -356,7 +336,7 @@ export function FundingRequests({ id }: { id: string }) {
         <ul className="flex flex-col gap-2">{rows.map(r => (
           <li key={r.id} className="rounded-lg border px-3 py-2">
             <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{r.fund ?? 'Any fund'}</span>
-              {r.amount != null && <span className="tabular-nums text-muted-foreground">₹{num(r.amount)}</span>}
+              <Money n={r.amount} cur={r.currency} />
               <Badge variant={r.status === 'pending' ? 'secondary' : 'outline'} className="ms-auto font-normal">{REQUEST_STATUS[r.status] ?? r.status}</Badge></div>
             <p className="mt-1 whitespace-pre-wrap">{r.purpose}</p>
             {r.response && <p className="mt-1 text-muted-foreground">Reply: {r.response}</p>}
@@ -372,25 +352,23 @@ export function FundingRequests({ id }: { id: string }) {
 
 function FundingRequestDialog({ itemId, onClose, onDone }: { itemId: string; onClose: () => void; onDone: () => void }) {
   const [funds, setFunds] = useState<OpenFund[] | null>(null);
-  const [v, setV] = useState({ fund_id: 'any', amount: '', purpose: '' });
+  const [v, setV] = useState<{ fund_id: string | null; amount: string; purpose: string }>({ fund_id: null, amount: '', purpose: '' });
   const [busy, setBusy] = useState(false);
   useEffect(() => { api<{ funds: OpenFund[] }>('/api/portal/funds').then(r => setFunds(r.funds)).catch(fail); }, []);
   const fund = funds?.find(f => f.id === v.fund_id);
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
-    try { await post(`/api/items/${itemId}/funding-requests`, { ...v, fund_id: v.fund_id === 'any' ? null : v.fund_id }); ok('Request sent to the program team'); onDone(); }
+    try { await post(`/api/items/${itemId}/funding-requests`, v); ok('Request sent to the program team'); onDone(); }
     catch (err) { fail(err); setBusy(false); }
   };
   return (
     <ResponsiveDialog open onOpenChange={o => !o && onClose()} title="Request funding" className="sm:max-w-md">
       <form onSubmit={save} className="flex flex-col gap-3">
-        <Field><FieldLabel htmlFor="fr-f">Fund</FieldLabel>
-          <Select value={v.fund_id} onValueChange={fund_id => setV({ ...v, fund_id })} disabled={!funds}><SelectTrigger id="fr-f" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="any">Any fund the team suggests</SelectItem>{funds?.map(f => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}</SelectContent></Select></Field>
+        <Field><FieldLabel htmlFor="fr-f">Fund</FieldLabel><ChoiceField id="fr-f" disabled={!funds} rows={funds ?? []} value={v.fund_id} title="Open funds" noun={['fund', 'funds']} placeholder="Any fund the team suggests" none="Any fund the team suggests" onChange={fund_id => setV({ ...v, fund_id })} /></Field>
         {fund && (fund.eligibility || fund.closes_on) && <div className="rounded-lg border px-3 py-2 text-muted-foreground">
           {fund.eligibility && <p className="whitespace-pre-wrap"><span className="font-medium text-foreground">Eligibility: </span>{fund.eligibility}</p>}
           {fund.closes_on && <p>Closes {date(fund.closes_on)}</p>}</div>}
-        <Field><FieldLabel htmlFor="fr-a">Amount sought (INR)</FieldLabel><Input id="fr-a" inputMode="decimal" value={v.amount} onChange={e => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></Field>
+        <Field><FieldLabel htmlFor="fr-a">Amount sought</FieldLabel><AmountInput id="fr-a" currency={fund?.currency} value={v.amount} onChange={amount => setV({ ...v, amount })} /></Field>
         <Field><FieldLabel htmlFor="fr-p">What is the funding for?</FieldLabel><Textarea id="fr-p" required rows={4} maxLength={2000} value={v.purpose} onChange={e => setV({ ...v, purpose: e.target.value })} /></Field>
         <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" disabled={busy || !v.purpose.trim()}>{busy && <Spinner over />} Send request</Button></DialogActions>
       </form>

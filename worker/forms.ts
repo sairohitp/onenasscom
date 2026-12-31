@@ -3,7 +3,7 @@ import { composeTitle, loadFields, notify } from './api';
 import { admission, onSubmitted } from './pipeline';
 import { cleanData, coerce } from './fields';
 import { on, parse, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, dayLabel, EMAIL_RE, Env, HttpError, istDay, json, now, uid } from './util';
 
 export const FORM_TYPES = ['application', 'evaluation', 'survey', 'registration', 'feedback', 'general'] as const;
 export const QUESTION_TYPES = ['section', 'short', 'long', 'number', 'email', 'phone', 'url', 'date', 'single', 'multi', 'dropdown', 'yesno', 'rating', 'score'] as const;
@@ -168,9 +168,9 @@ on('GET', '/api/forms/:id/responses', async ({ env, req, user, params: [id] }) =
 // ---------------------------------------------------------------------------------------------- public
 
 function openState(f: any) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDay();
   if (f.status !== 'open') return 'This form is not accepting responses.';
-  if (f.settings.opens_at && today < f.settings.opens_at) return `This form opens on ${f.settings.opens_at}.`;
+  if (f.settings.opens_at && today < f.settings.opens_at) return `This form opens on ${dayLabel(f.settings.opens_at)}.`;
   if (f.settings.closes_at && today > f.settings.closes_at) return 'This form has closed.';
   return '';
 }

@@ -110,8 +110,8 @@ export function EventOverview({ id, go }: { id: string; go: (tab: string) => voi
             {!o.daily.length ? <p className="text-sm text-muted-foreground">No registrations yet.</p> : <>
               <ChartContainer config={daily} className="aspect-auto h-48 w-full" aria-hidden="true">
                 <BarChart data={o.daily} margin={{ left: 0, right: 0, top: 4, bottom: 0 }}>
-                  <XAxis dataKey="day" tickLine={false} axisLine={false} tick={{ fontSize: 11 }} tickFormatter={(d: string) => d.slice(5)} minTickGap={16} />
-                  <YAxis allowDecimals={false} width={28} tickLine={false} axisLine={false} tick={{ fontSize: 11 }} />
+                  <XAxis dataKey="day" tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(5)} minTickGap={16} />
+                  <YAxis allowDecimals={false} width={28} tickLine={false} axisLine={false} />
                   <ChartTooltip cursor={false} content={<ChartTooltipContent hideIndicator />} />
                   <Bar dataKey="n" fill="var(--color-n)" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false} />
                 </BarChart>

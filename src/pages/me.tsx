@@ -1,273 +1,234 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import type { ColumnDef } from '@tanstack/react-table';
+import { Plus, X } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
-import { fail, isAdmin, ok, useApp } from '@/lib/app';
-import { ago, date, dateTime, isoDay, isOverdue, num, plural } from '@/lib/format';
-import { linkClick, navigate } from '@/lib/router';
+import { fail, isAdmin, ok, recordPath, useApp, type Space } from '@/lib/app';
+import { date, dateTime, dayName, dayOf, isoDay, isOverdue, time } from '@/lib/format';
+import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { useDebounced } from '@/hooks/use-debounced';
+import { useRows } from '@/hooks/use-rows';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { LoadMore, useCursor } from '@/components/app/data-table';
+import { CellSelect } from '@/components/app/cell-select';
+import { DataTable, useCursor } from '@/components/app/data-table';
 import { DatePicker } from '@/components/app/fields';
-import { ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { activeFilters, clearFilters, FilterBuilder, type FilterField } from '@/components/app/filters';
+import { PersonField, StartupField } from '@/components/app/picker';
+import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
+import { RowsTable, type Cols } from '@/components/app/rows-table';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
-import { LoadError, useConfirm } from '@/components/app/states';
+import { NotFound, useConfirm } from '@/components/app/states';
 
 // ------------------------------------------------------------------------------------------- tasks
 
 export type Task = { id: string; title: string; description: string; item_id: string | null; item_title: string | null; space_id: string | null; space_name: string | null;
   assignee_id: string | null; assignee_name: string | null; created_by: string; creator_name: string | null; due_on: string | null; status: 'todo' | 'doing' | 'done';
-  priority: 'low' | 'medium' | 'high'; checklist: { text: string; done: boolean }[] };
-export const TASK_STATUS: Record<string, string> = { todo: 'To do', doing: 'In progress', done: 'Done' };
-const PRIORITY: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+  priority: 'low' | 'medium' | 'high'; checklist: { text: string; done: boolean }[]; created_at: number };
+const TASK_STATUS: Record<string, string> = { todo: 'To do', doing: 'In progress', done: 'Done' };
+const PRIORITY: Record<string, string> = { high: 'High', medium: 'Medium', low: 'Low' };
 const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return isoDay(d); };
+const ticked = (t: Pick<Task, 'checklist'>) => t.checklist.filter(c => c.done).length;
 
-/** Searches every account (three characters or more), so a task can go to a startup founder as well as to staff. */
-export function UserPicker({ value, label, onChange, id }: { value: string | null; label: string | null; onChange: (id: string | null, name: string | null) => void; id?: string }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState('');
-  const dq = useDebounced(q);
-  const [hits, setHits] = useState<{ id: string; name: string; email: string }[]>([]);
-  useEffect(() => { if (dq.trim().length >= 3) api(`/api/users/search?q=${encodeURIComponent(dq)}`).then(r => setHits(r.rows)).catch(fail); else setHits([]); }, [dq]);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><Button id={id} variant="outline" className="w-full justify-start font-normal">{label || <span className="text-muted-foreground">Search people</span>}</Button></PopoverTrigger>
-      <PopoverContent className="w-80 p-0" align="start">
-        <Command shouldFilter={false}>
-          <CommandInput placeholder="Three characters or more" value={q} onValueChange={setQ} />
-          <CommandList>
-            {dq.trim().length >= 3 && <CommandEmpty>Nobody found.</CommandEmpty>}
-            <CommandGroup>
-              {value && <CommandItem onSelect={() => { onChange(null, null); setOpen(false); }}>Nobody</CommandItem>}
-              {hits.map(h => <CommandItem key={h.id} value={h.id} onSelect={() => { onChange(h.id, h.name); setOpen(false); }}><span className="truncate">{h.name}</span><span className="ms-auto truncate text-xs text-muted-foreground">{h.email}</span></CommandItem>)}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
+function Choice({ id, value, names, onChange }: { id: string; value: string; names: Record<string, string>; onChange: (v: string) => void }) {
+  return <Select value={value} onValueChange={onChange}><SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(names).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>;
 }
 
-/** Add New Task (FIG. 22): title and due date required, assignee search, status, priority and a checklist of sub-tasks. */
-export function TaskDialog({ task, itemId, founder, onClose, onSaved }: { task?: Task | null; itemId?: string; founder?: { id: string; name: string } | null; onClose: () => void; onSaved: () => void }) {
-  const [t, setT] = useState<Partial<Task>>(task ?? { title: '', description: '', due_on: plusDays(7), status: 'todo', priority: 'low', checklist: [], item_id: itemId ?? null });
+/** New or edited task (Accubate FIG. 22). In a startup pipeline the task is about one of its startups and can go to the founder. */
+export function TaskDialog({ task, space, onClose, onSaved }: { task?: Task; space?: Space; onClose: () => void; onSaved: () => void }) {
+  const { me } = useApp();
+  const [t, setT] = useState<Partial<Task>>(task ?? { title: '', description: '', due_on: plusDays(7), status: 'todo', priority: 'low', checklist: [], ...(!space && { assignee_id: me.id, assignee_name: me.name }) });
+  const [founder, setFounder] = useState<{ id: string; name: string } | null>(null);
   const [line, setLine] = useState('');
-  const save = async () => {
-    try { task ? await patch(`/api/me/tasks/${task.id}`, t) : await post('/api/me/tasks', t); ok(task ? 'Task saved' : 'Task created'); onSaved(); } catch (e) { fail(e); }
+  const [busy, setBusy] = useState(false);
+  const list = t.checklist ?? [];
+  const add = () => { if (line.trim()) { setT({ ...t, checklist: [...list, { text: line.trim(), done: false }] }); setLine(''); } };
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setBusy(true);
+    const v = line.trim() ? { ...t, checklist: [...list, { text: line.trim(), done: false }] } : t;
+    try { if (task) await patch(`/api/me/tasks/${task.id}`, v); else await post('/api/me/tasks', v); ok(task ? 'Task saved' : 'Task added'); onSaved(); } catch (err) { fail(err); setBusy(false); }
   };
   return (
-    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={task ? 'Edit task' : 'Add new task'} className="sm:max-w-lg"
-      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!t.title?.trim() || !t.due_on}>{task ? 'Save' : 'Create'}</Button></>}>
-      <FieldGroup className="gap-4">
-        <Field><FieldLabel htmlFor="tk-title">Title</FieldLabel><Input id="tk-title" autoFocus maxLength={200} value={t.title ?? ''} onChange={e => setT({ ...t, title: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="tk-desc">Description</FieldLabel><Textarea id="tk-desc" rows={3} value={t.description ?? ''} onChange={e => setT({ ...t, description: e.target.value })} /></Field>
-        <Field><FieldLabel htmlFor="tk-who">Assignee</FieldLabel>
-          <UserPicker id="tk-who" value={t.assignee_id ?? null} label={t.assignee_name ?? null} onChange={(id, name) => setT({ ...t, assignee_id: id, assignee_name: name })} />
-          {founder && <Button variant="link" size="sm" className="self-start px-0" onClick={() => setT({ ...t, assignee_id: founder.id, assignee_name: founder.name })}>Assign to startup founder</Button>}
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field><FieldLabel>Due by</FieldLabel><DatePicker value={t.due_on ?? null} onChange={v => setT({ ...t, due_on: v })} /></Field>
-          <Field><FieldLabel>Status</FieldLabel><Select value={t.status} onValueChange={v => setT({ ...t, status: v as Task['status'] })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(TASK_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
-          <Field><FieldLabel>Priority</FieldLabel><Select value={t.priority} onValueChange={v => setT({ ...t, priority: v as Task['priority'] })}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{Object.entries(PRIORITY).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select></Field>
-        </div>
-        <Field><FieldLabel htmlFor="tk-check">Checklist</FieldLabel>
-          {(t.checklist ?? []).map((c, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <Checkbox checked={c.done} aria-label={c.text} onCheckedChange={v => setT({ ...t, checklist: t.checklist!.map((x, j) => j === i ? { ...x, done: !!v } : x) })} />
-              <span className={cn('flex-1 text-sm', c.done && 'text-muted-foreground line-through')}>{c.text}</span>
-              <Button variant="ghost" size="icon-sm" aria-label="Remove item" onClick={() => setT({ ...t, checklist: t.checklist!.filter((_, j) => j !== i) })}><Trash2 /></Button>
-            </div>
-          ))}
-          <div className="flex gap-2"><Input id="tk-check" placeholder="Add a sub-task" value={line} onChange={e => setLine(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && line.trim()) { e.preventDefault(); setT({ ...t, checklist: [...(t.checklist ?? []), { text: line.trim(), done: false }] }); setLine(''); } }} />
-            <Button variant="outline" disabled={!line.trim()} onClick={() => { setT({ ...t, checklist: [...(t.checklist ?? []), { text: line.trim(), done: false }] }); setLine(''); }}>Add</Button></div>
-        </Field>
-      </FieldGroup>
+    <ResponsiveDialog open onOpenChange={o => !o && onClose()} title={task ? 'Edit task' : 'New task'} className="sm:max-w-lg">
+      <form onSubmit={save}>
+        <FieldGroup className="gap-4">
+          {space && <Field><FieldLabel htmlFor="tk-item">Startup</FieldLabel><StartupField id="tk-item" space={space} required value={t.item_id ? { id: t.item_id, title: t.item_title ?? '' } : null}
+            onChange={i => { setT({ ...t, item_id: i.id, item_title: i.title }); setFounder(i.applicant_id ? { id: i.applicant_id, name: String(i.data.founder_name || 'Founder') } : null); }} /></Field>}
+          <Field><FieldLabel htmlFor="tk-title">Title</FieldLabel><Input id="tk-title" required autoFocus={!space} maxLength={200} value={t.title ?? ''} onChange={e => setT({ ...t, title: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="tk-desc">Description</FieldLabel><Textarea id="tk-desc" rows={3} maxLength={5000} value={t.description ?? ''} onChange={e => setT({ ...t, description: e.target.value })} /></Field>
+          <Field><FieldLabel htmlFor="tk-who">Assigned to</FieldLabel>
+            <PersonField id="tk-who" required value={t.assignee_id ?? null} label={t.assignee_name ?? null} onChange={(id, name) => setT({ ...t, assignee_id: id, assignee_name: name })} />
+            {founder && founder.id !== t.assignee_id && <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setT({ ...t, assignee_id: founder.id, assignee_name: founder.name })}>Assign to startup founder</Button>}
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field><FieldLabel htmlFor="tk-due">Due by</FieldLabel><DatePicker id="tk-due" required value={t.due_on} onChange={v => setT({ ...t, due_on: v })} /></Field>
+            <Field><FieldLabel htmlFor="tk-status">Status</FieldLabel><Choice id="tk-status" value={t.status!} names={TASK_STATUS} onChange={v => setT({ ...t, status: v as Task['status'] })} /></Field>
+            <Field><FieldLabel htmlFor="tk-priority">Priority</FieldLabel><Choice id="tk-priority" value={t.priority!} names={PRIORITY} onChange={v => setT({ ...t, priority: v as Task['priority'] })} /></Field>
+          </div>
+          <Field><FieldLabel htmlFor="tk-check">Checklist</FieldLabel>
+            {list.length > 0 && <ul className="rounded-md border">{list.map((c, i) => (
+              <li key={i} className="flex items-center gap-2 border-b px-2 py-1 last:border-b-0">
+                <Checkbox checked={c.done} aria-label={c.text} onCheckedChange={v => setT({ ...t, checklist: list.map((x, j) => j === i ? { ...x, done: !!v } : x) })} />
+                <span className={cn('min-w-0 flex-1 break-words', c.done && 'text-muted-foreground line-through')}>{c.text}</span>
+                <Button type="button" variant="ghost" size="icon-xs" aria-label={`Remove ${c.text}`} onClick={() => setT({ ...t, checklist: list.filter((_, j) => j !== i) })}><X /></Button>
+              </li>
+            ))}</ul>}
+            <div className="flex gap-2"><Input id="tk-check" placeholder="Add a step" maxLength={200} value={line} onChange={e => setLine(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+              <Button type="button" variant="outline" disabled={!line.trim()} onClick={add}>Add</Button></div>
+          </Field>
+          <DialogActions><Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="submit" disabled={busy || !t.title?.trim() || !t.due_on || !t.assignee_id || (!!space && !t.item_id)}>{busy && <Spinner over />} {task ? 'Save' : 'Add task'}</Button></DialogActions>
+        </FieldGroup>
+      </form>
     </ResponsiveDialog>
   );
 }
 
-/** A list of tasks with status chips; used on the Tasks page and on a startup's Tasks tab. */
-export function TaskList({ url, itemId, founder, canAdd }: { url: string; itemId?: string; founder?: { id: string; name: string } | null; canAdd: boolean }) {
-  const { me } = useApp();
-  const [rows, setRows] = useState<Task[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [status, setStatus] = useState('all');
-  const [edit, setEdit] = useState<Task | null | undefined>(undefined);
-  const [confirm, confirmDialog] = useConfirm();
-  const load = () => api(`${url}${url.includes('?') ? '&' : '?'}status=${status === 'all' ? '' : status}`).then(r => setRows(r.rows)).catch(e => setErr(e.message));
-  useEffect(() => { load(); }, [url, status]);
-  const setStatusOf = async (t: Task, s: Task['status']) => { try { await patch(`/api/me/tasks/${t.id}`, { status: s }); load(); } catch (e) { fail(e); } };
+/** Tasks on the shared list. The page loads them, open ones first by due date, so its tabs can count them; ?task= opens one. */
+export function TaskList({ id = 'tasks', scope, rows, error, reload, space, actions, empty }: {
+  id?: string; scope?: string; rows: Task[] | null; error: string | null; reload: () => void; space?: Space; actions?: React.ReactNode; empty?: { title: string; action?: React.ReactNode };
+}) {
+  const { me, boot } = useApp();
+  const { query } = useLocation();
+  const [confirm, dialog] = useConfirm();
+  const open = rows?.find(t => t.id === query.get('task'));
+  const setStatus = (t: Task, status: string) => patch(`/api/me/tasks/${t.id}`, { status }).then(reload).catch(fail);
   const remove = async (t: Task) => {
-    if (!await confirm({ title: `Delete “${t.title}”?`, action: 'Delete task', destructive: true })) return;
-    try { await del(`/api/me/tasks/${t.id}`); load(); } catch (e) { fail(e); }
+    if (await confirm({ title: `Delete “${t.title}”?`, action: 'Delete task', destructive: true })) del(`/api/me/tasks/${t.id}`).then(() => { ok('Task deleted'); reload(); }).catch(fail);
   };
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup type="single" variant="outline" size="sm" value={status} onValueChange={v => v && setStatus(v)}>
-          <ToggleGroupItem value="all">All</ToggleGroupItem>{Object.entries(TASK_STATUS).map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
-        </ToggleGroup>
-        {canAdd && <Button size="sm" className="ms-auto" onClick={() => setEdit(null)}><Plus /> Add new task</Button>}
-      </div>
-      {err ? <LoadError message={err} retry={load} /> : !rows ? <Skeleton className="h-40 w-full" /> : !rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>No tasks</EmptyTitle></EmptyHeader>
-          {canAdd && <EmptyContent><Button onClick={() => setEdit(null)}><Plus /> Add new task</Button></EmptyContent>}</Empty>
-      ) : (
-        <ItemGroup className="gap-2">{rows.map(t => {
-          const done = t.checklist.filter(c => c.done).length;
-          const mine = isAdmin(me) || t.created_by === me.id;
-          return (
-            <Item key={t.id} variant="outline" size="sm">
-              <Checkbox checked={t.status === 'done'} aria-label={`Mark ${t.title} done`} onCheckedChange={v => setStatusOf(t, v ? 'done' : 'todo')} />
-              <ItemContent className="min-w-0 cursor-pointer" onClick={() => setEdit(t)}>
-                <ItemTitle className={cn(t.status === 'done' && 'text-muted-foreground line-through')}>{t.title}</ItemTitle>
-                <ItemDescription className="flex flex-wrap gap-x-3">
-                  <span className={cn(t.status !== 'done' && isOverdue(t.due_on) && 'font-medium text-destructive')}>Due {date(t.due_on)}</span>
-                  {t.assignee_name && <span>To {t.assignee_name}</span>}
-                  {t.creator_name && t.created_by !== me.id && <span>From {t.creator_name}</span>}
-                  {t.item_title && !itemId && <span>{t.item_title}</span>}
-                  {t.checklist.length > 0 && <span className="tabular-nums">{done}/{t.checklist.length} done</span>}
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Badge variant="outline" className="font-normal">{PRIORITY[t.priority]}</Badge>
-                <Select value={t.status} onValueChange={v => setStatusOf(t, v as Task['status'])}><SelectTrigger size="sm" className="w-32" aria-label="Status"><SelectValue /></SelectTrigger>
-                  <SelectContent>{Object.entries(TASK_STATUS).map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent></Select>
-                {mine && <Button variant="ghost" size="icon-sm" aria-label="Delete task" onClick={() => remove(t)}><Trash2 /></Button>}
-              </ItemActions>
-            </Item>
-          );
-        })}</ItemGroup>
-      )}
-      {edit !== undefined && <TaskDialog task={edit} itemId={itemId} founder={founder} onClose={() => setEdit(undefined)} onSaved={() => { setEdit(undefined); load(); }} />}
-      {confirmDialog}
-    </div>
-  );
+  const about = (t: Task) => t.item_id && recordPath({ id: t.item_id, space_id: t.space_id ?? undefined }, boot.spaces);
+  const cols = useMemo<Cols<Task>>(() => [
+    { id: 'title', label: 'Task', value: t => t.title, cell: t => <span className="flex min-w-0 items-center gap-2">
+      <Checkbox checked={t.status === 'done'} aria-label={`Mark ${t.title} done`} onClick={e => e.stopPropagation()} onCheckedChange={v => setStatus(t, v ? 'done' : 'todo')} />
+      <span className={cn('truncate', t.status === 'done' && 'text-muted-foreground line-through')}>{t.title}</span></span> },
+    { id: 'record', label: space ? 'Startup' : 'Record', value: t => t.item_title, cell: t => { const to = about(t); return to ? <a href={to} className="hover:underline" onClick={e => { e.stopPropagation(); linkClick(e, to); }}>{t.item_title}</a> : t.item_title; } },
+    { id: 'due', label: 'Due', kind: 'date', priority: true, value: t => t.due_on, cell: t => <span className={cn('tabular-nums', t.status !== 'done' && isOverdue(t.due_on) && 'font-medium text-destructive')}>{date(t.due_on)}</span> },
+    { id: 'status', label: 'Status', kind: 'choice', names: TASK_STATUS, size: 130, value: t => t.status, cell: t => <CellSelect label={`Status of ${t.title}`} value={t.status} names={TASK_STATUS} onChange={v => setStatus(t, v)} /> },
+    { id: 'priority', label: 'Priority', kind: 'choice', names: PRIORITY, size: 100, value: t => t.priority },
+    { id: 'assignee', label: 'Assigned to', kind: 'choice', value: t => t.assignee_name },
+    { id: 'from', label: 'Assigned by', kind: 'choice', value: t => t.creator_name },
+    !space && { id: 'pipeline', label: 'Pipeline', kind: 'choice', value: t => t.space_name },
+    { id: 'checklist', label: 'Checklist', end: true, size: 100, filter: false, value: t => t.checklist.length ? ticked(t) / t.checklist.length : null, cell: t => t.checklist.length ? <span className="tabular-nums">{ticked(t)} of {t.checklist.length}</span> : null },
+    { id: 'added', label: 'Added', kind: 'moment', hidden: true, value: t => t.created_at },
+  ], [space, boot.spaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <RowsTable<Task> id={id} scope={scope} rows={rows} cols={cols} noun={['task', 'tasks']} error={error} reload={reload} sort="" text={t => t.description} actions={actions} empty={empty}
+      onOpen={t => setQuery({ task: t.id })} activeId={open?.id}
+      rowActions={t => [
+        { label: t.status === 'done' ? 'Reopen' : 'Mark done', run: () => setStatus(t, t.status === 'done' ? 'todo' : 'done') }, { label: 'Edit', run: () => setQuery({ task: t.id }) },
+        !!about(t) && { label: space ? 'Open startup' : 'Open record', run: () => navigate(about(t) as string) },
+        (isAdmin(me) || t.created_by === me.id) && { label: 'Delete', run: () => remove(t), destructive: true },
+      ]} />
+    {open && <TaskDialog key={open.id} task={open} space={space} onClose={() => setQuery({ task: null })} onSaved={() => { setQuery({ task: null }); reload(); }} />}
+    {dialog}
+  </>;
 }
 
 export function Tasks() {
   const { me } = useApp();
+  const { query } = useLocation();
   useCrumbs([{ label: 'Tasks' }]);
-  const [scope, setScope] = useState('all');
+  const { rows, error, reload } = useRows<Task>('/api/me/tasks');
+  const lists: Record<string, Task[] | null> = useMemo(() => ({ all: rows, assigned: rows && rows.filter(t => t.assignee_id === me.id), created: rows && rows.filter(t => t.created_by === me.id) }), [rows, me.id]);
+  const tab = lists[query.get('tab') ?? ''] !== undefined ? query.get('tab')! : 'all';
+  const add = me.role !== 'applicant' && <Button onClick={() => setQuery({ new: '1' })}><Plus /> New task</Button>;
   return (
     <Page>
-      <PageHeader title="Tasks" />
-      <ToggleGroup type="single" variant="outline" size="sm" className="self-start" value={scope} onValueChange={v => v && setScope(v)}>
-        <ToggleGroupItem value="all">All</ToggleGroupItem><ToggleGroupItem value="assigned">Assigned to me</ToggleGroupItem><ToggleGroupItem value="created">Assigned by me</ToggleGroupItem>
-      </ToggleGroup>
-      <TaskList url={`/api/me/tasks?scope=${scope}`} canAdd={me.role !== 'applicant'} />
+      <PageHeader title="Tasks" actions={add} tabs={{ value: tab, onChange: v => setQuery({ tab: v === 'all' ? null : v }), items: [['all', 'All', rows?.length], ['assigned', 'Assigned to me', lists.assigned?.length], ['created', 'Assigned by me', lists.created?.length]] }} />
+      <TaskList rows={lists[tab]!} error={error} reload={reload} empty={{ title: 'No tasks', action: add }} />
+      {query.get('new') === '1' && <TaskDialog onClose={() => setQuery({ new: null })} onSaved={() => { setQuery({ new: null }); reload(); }} />}
     </Page>
   );
 }
 
 // ------------------------------------------------------------------------------------------- inbox
 
-type Mail = { id: string; subject: string; sent_at: number; type: string };
+type Mail = { id: string; subject: string; sender: string; sent_at: number };
+const mailCols: ColumnDef<Mail, any>[] = [
+  { id: 'subject', header: 'Subject', accessorKey: 'subject', size: 420, enableSorting: false, enableHiding: false, meta: { label: 'Subject', priority: true }, cell: ({ row: { original: m } }) => <a href={`/inbox/${m.id}`} onClick={e => { e.stopPropagation(); linkClick(e, `/inbox/${m.id}`); }} className="font-medium hover:underline">{m.subject}</a> },
+  { id: 'sender', header: 'From', accessorKey: 'sender', size: 220, enableSorting: false, meta: { label: 'From' } },
+  { id: 'sent_at', header: 'Received', accessorKey: 'sent_at', size: 110, enableSorting: false, meta: { label: 'Received', priority: true }, cell: ({ row: { original: m } }) => <span className="tabular-nums text-muted-foreground" title={dateTime(m.sent_at)}>{time(m.sent_at)}</span> },
+];
 
-/** Mail delivered to the signed-in person (FR-USR-03). */
+/** Announcements delivered to the signed-in person, by day (FR-USR-03). */
 export function Inbox({ path }: { path: string }) {
   const id = path.split('/')[2];
-  const [q, setQ] = useState('');
+  return id ? <MailPage key={id} id={id} /> : <MailList />;
+}
+
+function MailList() {
+  useCrumbs([{ label: 'Inbox' }]);
+  const { query } = useLocation();
+  const [q, setQ] = useState(query.get('q') ?? '');
   const dq = useDebounced(q);
-  const src = useCursor<Mail>(id ? null : `/api/me/inbox?q=${encodeURIComponent(dq)}`, { pageSize: 50 });
-  const [open, setOpen] = useState<{ subject: string; html: string; sender: string; sent_at: number } | null>(null);
-  useCrumbs(id ? [{ label: 'Inbox', to: '/inbox' }, { label: open?.subject || 'Mail' }] : [{ label: 'Inbox' }]);
-  useEffect(() => { setOpen(null); if (id) api(`/api/me/inbox/${id}`).then(setOpen).catch(fail); }, [id]);
-  if (id) return (
-    <Page>
-      <div><Button variant="ghost" size="sm" onClick={() => navigate('/inbox')}><ArrowLeft /> Inbox</Button></div>
-      {!open ? <Skeleton className="h-96 w-full" /> : <>
-        <PageHeader title={open.subject} meta={`${open.sender ? `From ${open.sender}, ` : ''}${dateTime(open.sent_at)}`} />
-        <iframe title={open.subject} sandbox="" className="h-[70vh] w-full rounded-lg border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0">${open.html}</body>`} />
-      </>}
-    </Page>
-  );
+  useEffect(() => { setQuery({ q: dq || null }); }, [dq]);
+  const source = useCursor<Mail>(`/api/me/inbox?q=${encodeURIComponent(dq)}`, { pageSize: 50 });
   return (
     <Page>
       <PageHeader title="Inbox" />
-      <Input className="sm:w-72" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search inbox" />
-      {src.error ? <LoadError message={src.error} retry={src.reload} /> : src.loading && !src.rows.length ? <Skeleton className="h-40 w-full" /> : !src.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>No mail yet</EmptyTitle></EmptyHeader></Empty>
-      ) : (
-        <>
-          <p className="text-sm text-muted-foreground">{plural(src.total, 'mail')}</p>
-          <ItemGroup className="gap-2">{src.rows.map(m => (
-            <Item key={m.id} variant="outline" size="sm" asChild>
-              <a href={`/inbox/${m.id}`} onClick={e => linkClick(e, `/inbox/${m.id}`)}>
-                <ItemContent><ItemTitle>{m.subject}</ItemTitle></ItemContent>
-                <ItemActions><Badge variant="outline" className="font-normal">{m.type}</Badge><span className="text-sm text-muted-foreground">{dateTime(m.sent_at)}</span></ItemActions>
-              </a>
-            </Item>
-          ))}</ItemGroup>
-          <LoadMore source={src} />
-        </>
-      )}
+      <DataTable<Mail> id="inbox" columns={mailCols} source={source} noun={['mail', 'mails']} views={false} group={m => dayName(dayOf(m.sent_at))}
+        search={{ value: q, onChange: setQ }} onOpen={m => navigate(`/inbox/${m.id}`)} empty={{ title: 'No mail yet' }} />
+    </Page>
+  );
+}
+
+function MailPage({ id }: { id: string }) {
+  const [mail, setMail] = useState<{ subject: string; html: string; sender: string; sent_at: number } | null>(null);
+  const [missing, setMissing] = useState(false);
+  useCrumbs([{ label: 'Inbox', to: '/inbox' }, { label: mail?.subject || 'Mail' }]);
+  useEffect(() => { api(`/api/me/inbox/${id}`).then(setMail).catch(e => e.status === 404 ? setMissing(true) : fail(e)); }, [id]);
+  if (missing) return <NotFound what="mail" />;
+  return (
+    <Page>
+      {!mail ? <><Skeleton className="h-8 w-80 max-w-full" /><Skeleton className="h-96 w-full" /></> : <>
+        <PageHeader title={mail.subject} meta={[mail.sender && `From ${mail.sender}`, dateTime(mail.sent_at)].filter(Boolean).join(', ')} />
+        <iframe title={mail.subject} sandbox="" className="h-[max(24rem,calc(100dvh-9rem))] w-full rounded-lg border bg-white" srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0">${mail.html}</body>`} />
+      </>}
     </Page>
   );
 }
 
 // ------------------------------------------------------------------------------------------- notifications
 
-type Note = { id: string; kind: string; title: string; body: string; link: string; at: number; read_at: number | null };
-export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['events', 'Events'], ['meetings', 'Meetings'], ['mentoring', 'Mentoring'], ['funding', 'Funding'], ['learning', 'Learning'], ['tasks', 'Tasks'], ['directory', 'Directory'], ['account', 'Sign-ins']];
+type Note = { id: string; kind: string; category: string; title: string; body: string; link: string; at: number; read_at: number | null };
+export const NOTE_KINDS: [string, string][] = [['applications', 'Applications'], ['startups', 'Startups'], ['events', 'Events'], ['meetings', 'Meetings'], ['mentoring', 'Mentoring'], ['funding', 'Funding'], ['learning', 'Learning'], ['tasks', 'Tasks'], ['tickets', 'Tickets'], ['directory', 'Directory'], ['account', 'Account']];
+const NOTE_LABEL = Object.fromEntries(NOTE_KINDS);
+const noteFields: FilterField[] = [{ param: 'kind', label: 'Type', kind: 'choice', options: NOTE_KINDS.map(([value, label]) => ({ value, label })) }];
+const noteCols: ColumnDef<Note, any>[] = [
+  { id: 'title', header: 'Notification', accessorKey: 'title', size: 420, enableSorting: false, enableHiding: false, meta: { label: 'Notification', priority: true }, cell: ({ row: { original: n } }) => <span className={cn(!n.read_at && 'font-semibold')}>{!n.read_at && <span className="sr-only">Unread: </span>}{n.title}</span> },
+  { id: 'body', header: 'Details', accessorKey: 'body', size: 420, enableSorting: false, meta: { label: 'Details' } },
+  { id: 'kind', header: 'Type', accessorKey: 'category', size: 130, enableSorting: false, meta: { label: 'Type' }, cell: ({ row: { original: n } }) => NOTE_LABEL[n.category] ?? '' },
+  { id: 'at', header: 'Time', accessorKey: 'at', size: 90, enableSorting: false, meta: { label: 'Time', priority: true }, cell: ({ row: { original: n } }) => <span className="tabular-nums text-muted-foreground" title={dateTime(n.at)}>{time(n.at)}</span> },
+];
 
-/** Day-grouped feed of what happened, newest first, with type chips and search (FR-USR-01). */
+/** What happened, by day, newest first (FR-USR-01). Unread ones stand out until opened. */
 export function Notifications() {
   useCrumbs([{ label: 'Notifications' }]);
-  const [kind, setKind] = useState('all');
+  const { query } = useLocation();
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
-  const src = useCursor<Note>(`/api/me/notifications?kind=${kind === 'all' ? '' : kind}&q=${encodeURIComponent(dq)}`, { pageSize: 50 });
-  const days = useMemo(() => {
-    const m = new Map<string, Note[]>();
-    for (const n of src.rows) { const d = date(n.at); m.set(d, [...(m.get(d) || []), n]); }
-    return [...m];
-  }, [src.rows]);
-  const readAll = async () => { try { await post('/api/me/notifications/read', { all: true }); src.reload(); dispatchEvent(new CustomEvent('notifications')); } catch (e) { fail(e); } };
-  const open = async (n: Note) => {
-    if (!n.read_at) { post('/api/me/notifications/read', { ids: [n.id] }).then(() => dispatchEvent(new CustomEvent('notifications'))).catch(() => {}); src.update(n.id, { read_at: Date.now() }); }
+  const [unread, setUnread] = useState(0);
+  const only = query.get('tab') === 'unread', kinds = query.getAll('kind').map(k => `&kind=${encodeURIComponent(k)}`).join('');
+  const source = useCursor<Note>(`/api/me/notifications?q=${encodeURIComponent(dq)}${only ? '&unread=1' : ''}${kinds}`, { pageSize: 50, onPage: p => setUnread((p as unknown as { unread: number }).unread) });
+  const changed = () => dispatchEvent(new CustomEvent('notifications'));
+  const readAll = async () => { try { await post('/api/me/notifications/read', { all: true }); source.reload(); changed(); } catch (e) { fail(e); } };
+  const open = (n: Note) => {
+    if (!n.read_at) { post('/api/me/notifications/read', { ids: [n.id] }).then(changed).catch(() => {}); source.update(n.id, { read_at: Date.now() }); setUnread(x => Math.max(0, x - 1)); }
     if (n.link) navigate(n.link);
   };
   return (
     <Page>
-      <PageHeader title="Notifications" actions={<div className="flex gap-2"><Button variant="outline" onClick={() => navigate('/account?tab=notifications')}>Settings</Button><Button variant="outline" onClick={readAll}>Mark all as read</Button></div>} />
-      <div className="flex flex-wrap items-center gap-2">
-        <Input className="h-8 sm:w-64" placeholder="Search notifications" value={q} onChange={e => setQ(e.target.value)} aria-label="Search notifications" />
-        <ToggleGroup type="single" variant="outline" size="sm" value={kind} onValueChange={v => v && setKind(v)} className="flex-wrap">
-          <ToggleGroupItem value="all">All</ToggleGroupItem>{NOTE_KINDS.map(([k, l]) => <ToggleGroupItem key={k} value={k}>{l}</ToggleGroupItem>)}
-        </ToggleGroup>
-      </div>
-      {src.error ? <LoadError message={src.error} retry={src.reload} /> : src.loading && !src.rows.length ? <Skeleton className="h-40 w-full" /> : !src.rows.length ? (
-        <Empty className="border"><EmptyHeader><EmptyTitle>Nothing new</EmptyTitle></EmptyHeader></Empty>
-      ) : (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-muted-foreground">Showing {num(src.rows.length)} of {num(src.total)}</p>
-          {days.map(([d, list]) => (
-            <section key={d} className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium text-muted-foreground">{d}</h2>
-              <ItemGroup className="gap-2">{list.map(n => (
-                <Item key={n.id} variant="outline" size="sm" className={cn('cursor-pointer', !n.read_at && 'bg-muted/50')} onClick={() => open(n)}>
-                  <ItemContent><ItemTitle>{!n.read_at && <span className="sr-only">Unread: </span>}{n.title}</ItemTitle>{n.body && <ItemDescription>{n.body}</ItemDescription>}</ItemContent>
-                  <ItemActions><Badge variant="outline" className="font-normal capitalize">{n.kind}</Badge><span className="text-sm text-muted-foreground">{ago(n.at)}</span></ItemActions>
-                </Item>
-              ))}</ItemGroup>
-            </section>
-          ))}
-          <LoadMore source={src} />
-        </div>
-      )}
+      <PageHeader title="Notifications" tabs={{ value: only ? 'unread' : 'all', onChange: v => setQuery({ tab: v === 'all' ? null : v }), items: [['all', 'All'], ['unread', 'Unread', unread]] }}
+        actions={<><Button variant="outline" onClick={() => navigate('/account?tab=notifications')}>Settings</Button><Button variant="outline" disabled={!unread} onClick={readAll}>Mark all as read</Button></>} />
+      <DataTable<Note> id="notifications" columns={noteCols} source={source} noun={['notification', 'notifications']} views={false} group={n => dayName(dayOf(n.at))}
+        search={{ value: q, onChange: setQ }} filters={<FilterBuilder fields={noteFields} query={query} />} filterCount={activeFilters(noteFields, query)} onClearAll={() => setQuery(clearFilters(noteFields))}
+        onOpen={open} empty={{ title: only ? 'Nothing unread' : 'No notifications yet' }} />
     </Page>
   );
 }

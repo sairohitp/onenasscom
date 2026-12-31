@@ -9,7 +9,6 @@ import { useDebounced } from '@/hooks/use-debounced';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ContextMenuItem } from '@/components/ui/context-menu';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -66,10 +65,10 @@ function List() {
       <DataTable id="announcements" columns={columns} source={source} noun={['announcement', 'announcements']}
         search={{ value: q, onChange: setQ, placeholder: 'Search announcements' }}
         onOpen={a => navigate(a.status === 'draft' ? `/announcements/${a.id}?edit=1` : `/announcements/${a.id}`)}
-        rowMenu={a => <>
-          <ContextMenuItem onSelect={() => resend(a)}>Resend content</ContextMenuItem>
-          {a.status !== 'draft' && <ContextMenuItem onSelect={() => navigate(`/announcements/${a.id}`)}>View report</ContextMenuItem>}
-        </>}
+        rowActions={a => [
+          a.status === 'draft' ? { label: 'Edit', run: () => navigate(`/announcements/${a.id}?edit=1`) } : { label: 'View report', run: () => navigate(`/announcements/${a.id}`) },
+          { label: 'Use again', run: () => resend(a) },
+        ]}
         empty={{ title: 'No announcements yet', action: <Button onClick={() => navigate('/announcements/new')}><Plus /> Send new</Button> }} />
     </Page>
   );

@@ -15,7 +15,6 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MonthGrid, MonthNav, todayIst, type DayEntry } from '@/components/app/month-grid';
 import { ProgramField } from '@/components/app/picker';
@@ -102,11 +101,11 @@ function EventList() {
 
   return (
     <Page>
-      <PageHeader title="Events" actions={add} tabs={<Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'upcoming' ? null : v })}>
-        <TabsList>{([['upcoming', 'Upcoming'], ['past', 'Past'], ['all', 'All']] as const).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}{parts && ` (${num(parts[k].length)})`}</TabsTrigger>)}</TabsList>
-      </Tabs>} />
+      <PageHeader title="Events" actions={add} tabs={{ value: tab, onChange: v => setQuery({ tab: v === 'upcoming' ? null : v }),
+        items: ([['upcoming', 'Upcoming'], ['past', 'Past'], ['all', 'All']] as const).map(([k, l]) => [k, l, parts?.[k].length]) }} />
       <RowsTable key={tab} id="events" rows={parts && parts[tab as 'all']} cols={cols} noun={['event', 'events']} error={err} reload={load} sort={tab === 'upcoming' ? 'starts' : '-starts'}
-        href={e => `/events/${e.id}`} saved empty={{ title: tab === 'past' ? 'No past events' : tab === 'all' ? 'No events yet' : 'No upcoming events', action: add }}
+        href={e => `/events/${e.id}`} saved rowActions={e => [{ label: 'Open', run: () => navigate(`/events/${e.id}`) }, { label: 'Attendees', run: () => navigate(`/events/${e.id}?tab=attendees`) },
+          e.status !== 'draft' && { label: 'Copy event link', run: () => navigator.clipboard.writeText(`${location.origin}/e/${e.id}`).then(() => ok('Event link copied')).catch(fail) }]} empty={{ title: tab === 'past' ? 'No past events' : tab === 'all' ? 'No events yet' : 'No upcoming events', action: add }}
         card={e => <EventCard e={e} />} extraLayouts={[{ value: 'calendar', label: 'Calendar', icon: <CalendarDays />, render: rows => <EventCalendar events={rows} /> }]} />
       <EventDialog open={query.get('new') === '1'} onClose={() => setQuery({ new: null })} onSaved={id => navigate(`/events/${id}`)} />
     </Page>

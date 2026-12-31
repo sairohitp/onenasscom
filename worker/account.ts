@@ -110,7 +110,7 @@ on('POST', '/api/users/:id/2fa-reset', async ({ env, req, user, params: [id] }) 
 // ---------------------------------------------------------------------------------------------- profile and preferences
 
 export function validZone(tz: string) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true; } catch { return false; } }
-const CATEGORIES = ['applications', 'events', 'meetings', 'mentoring', 'funding', 'learning', 'tasks', 'directory'];
+const CATEGORIES = ['applications', 'startups', 'events', 'meetings', 'mentoring', 'funding', 'learning', 'tasks', 'tickets', 'directory'];
 
 on('PATCH', '/api/me', async ({ env, req, user }) => {
   const b = await body(req), sets: string[] = [], args: unknown[] = [];

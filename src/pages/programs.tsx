@@ -2,35 +2,35 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Archive, CalendarDays, FileText, Plus, X } from 'lucide-react';
+import { Archive, ChevronDown, Plus } from 'lucide-react';
 import { api, patch, post, put } from '@/lib/api';
 import { fail, isAdmin, ok, ROLE_TAB, spaceHome, useApp, type Program, type Space } from '@/lib/app';
 import { date, num, plural } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
-import { Badge } from '@/components/ui/badge';
+import { useRows } from '@/hooks/use-rows';
 import { Button } from '@/components/ui/button';
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Alert, AlertTitle } from '@/components/ui/alert';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { CampaignTable } from '@/components/app/campaign-table';
-import { TwoPart } from '@/components/app/data-table';
+import { CellSelect } from '@/components/app/cell-select';
+import { Count, TwoPart } from '@/components/app/data-table';
 import { UserPicker } from '@/components/app/fields';
+import { Figures, type Figure } from '@/components/app/figures';
+import { NewSpace } from '@/components/app/new-space';
 import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
-import { RowsTable, type Col } from '@/components/app/rows-table';
+import { RowsTable, type Col, type Cols } from '@/components/app/rows-table';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { SpaceView } from '@/components/app/space-view';
-import { StageChart } from '@/components/app/stage-chart';
+import { ChartCard, StageChart } from '@/components/app/stage-chart';
 import { NotFound, useConfirm } from '@/components/app/states';
-import { PickerTitle, ProgramPicker } from '@/components/app/picker';
+import { PickerDialog, PickerTitle, ProgramPicker } from '@/components/app/picker';
 import { EntityIcon } from '@/components/app/entity-icon';
 import { NewCampaign } from '@/pages/campaigns';
 
@@ -51,22 +51,19 @@ type ProgramRow = { id: string; name: string; short: string; archived: number; f
 function ProgramList() {
   const { boot, me, reload } = useApp();
   const { query } = useLocation();
-  const [rows, setRows] = useState<ProgramRow[] | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { rows, error, reload: load } = useRows<ProgramRow>('/api/programs');
   useCrumbs([{ label: 'Work' }, { label: 'Programs' }]);
-  const load = () => api<{ rows: ProgramRow[] }>('/api/programs').then(r => { setRows(r.rows); setErr(null); }).catch(e => setErr(e.message));
-  useEffect(() => { load(); }, []);
-  const cols = useMemo<Col<ProgramRow>[]>(() => {
+  const cols = useMemo<Cols<ProgramRow>>(() => {
     const records: Record<string, number> = {};
     for (const s of boot.spaces) if (s.program_id && s.role !== 'campaign' && s.role !== 'cohort') records[s.program_id] = (records[s.program_id] ?? 0) + (s.total ?? 0);
     return [
       { id: 'name', label: 'Program', value: p => p.short || p.name, size: 420, cell: p => <TwoPart main={p.short || p.name} sub={p.short && p.short !== p.name ? p.name : null} /> },
       { id: 'lead', label: 'Lead', kind: 'choice', value: p => p.lead, size: 180, priority: true },
-      { id: 'campaigns', label: 'Campaigns', kind: 'number', value: p => p.campaigns },
-      { id: 'cohorts', label: 'Startup pipelines', kind: 'number', value: p => p.cohorts, size: 140 },
+      { id: 'campaigns', label: 'Campaigns', kind: 'number', value: p => p.campaigns, cell: p => <Count n={p.campaigns} to={`/programs/${p.id}?tab=campaigns`} /> },
+      { id: 'cohorts', label: 'Startup pipelines', kind: 'number', value: p => p.cohorts, cell: p => <Count n={p.cohorts} to={`/startups?program=${p.id}`} /> },
       { id: 'trackers', label: 'Trackers', kind: 'number', value: p => p.trackers },
       { id: 'records', label: 'Records', kind: 'number', value: p => records[p.id] ?? 0 },
-      { id: 'members', label: 'Team', kind: 'number', value: p => p.members },
+      { id: 'members', label: 'Team', kind: 'number', value: p => p.members, cell: p => <Count n={p.members} to={`/programs/${p.id}?tab=people`} /> },
       { id: 'status', label: 'Status', kind: 'choice', value: p => p.archived ? 'archived' : 'active', names: { active: 'Active', archived: 'Archived' }, size: 110, hidden: true },
       { id: 'favorite', label: 'Favorites', kind: 'bool', value: p => !!p.favourite, hidden: true, size: 100 },
       { id: 'created', label: 'Created', kind: 'moment', value: p => p.created_at, hidden: true },
@@ -76,7 +73,8 @@ function ProgramList() {
   return (
     <Page>
       <PageHeader title="Programs" actions={add} />
-      <RowsTable id="programs" rows={rows} cols={cols} noun={['program', 'programs']} error={err} reload={load} href={p => `/programs/${p.id}`} text={p => p.name} saved empty={{ title: 'No programs yet', action: add }} />
+      <RowsTable id="programs" rows={rows} cols={cols} noun={['program', 'programs']} error={error} reload={load} href={p => `/programs/${p.id}`} text={p => p.name} saved empty={{ title: 'No programs yet', action: add }}
+        rowActions={p => [{ label: 'Open', run: () => navigate(`/programs/${p.id}`) }, isAdmin(me) && !p.archived && { label: 'Settings', run: () => navigate(`/programs/${p.id}?tab=settings`) }]} />
       {query.get('new') === '1' && <NewProgram onClose={() => setQuery({ new: null })} onCreated={async pid => { await reload(); navigate(`/programs/${pid}`); }} />}
     </Page>
   );
@@ -99,17 +97,17 @@ function NewProgram({ onClose, onCreated }: { onClose: () => void; onCreated: (i
       <Form {...form}>
         <form onSubmit={submit} className="space-y-5">
           <FormField control={form.control} name="name" render={({ field }) => (
-            <FormItem><FormLabel>Name</FormLabel><FormControl><Input autoFocus placeholder="Nasscom Innovation Partnership Program" {...field} /></FormControl><FormMessage /></FormItem>
+            <FormItem><FormLabel>Name</FormLabel><FormControl><Input autoFocus aria-required placeholder="Nasscom Innovation Partnership Program" {...field} /></FormControl><FormMessage /></FormItem>
           )} />
           <FormField control={form.control} name="short" render={({ field }) => (
             <FormItem><FormLabel>Short name</FormLabel><FormControl><Input placeholder="NIPP" {...field} /></FormControl><FormMessage /></FormItem>
           )} />
           <FormField control={form.control} name="description" render={({ field }) => (
-            <FormItem><FormLabel>What it does</FormLabel><FormControl><Textarea rows={2} {...field} /></FormControl><FormMessage /></FormItem>
+            <FormItem><FormLabel>Description</FormLabel><FormControl><Textarea rows={2} {...field} /></FormControl><FormMessage /></FormItem>
           )} />
           <DialogActions>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting && <Spinner over />} Create program</Button>
+            <Button type="submit" disabled={form.formState.isSubmitting || !form.watch('name').trim()}>{form.formState.isSubmitting && <Spinner over />} Create program</Button>
           </DialogActions>
         </form>
       </Form>
@@ -142,27 +140,24 @@ function ProgramPage({ id }: { id: string }) {
   if (archived) return <ArchivedProgram program={archived} canRestore={me.role === 'owner'} onRestored={reload} />;
   if (!program) return missing || detail ? <NotFound what="program" /> : <Page><Skeleton className="h-8 w-48" /></Page>;
 
+  const count: Record<string, number | undefined> = { campaigns: campaigns.length, people: detail?.members.length };
   return (
     <Page>
-      <PageHeader
-        title={<PickerTitle label="Change program" onClick={() => setPicking(true)}>{program.short}</PickerTitle>}
-        actions={admin && <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setAdding('tracker')}><Plus /> Tracker</Button>
-          <Button variant="outline" onClick={() => setAdding('cohort')}><Plus /> Startup pipeline</Button>
-          <Button onClick={() => setAdding('campaign')}><Plus /> Campaign</Button>
-        </div>}
-      />
-
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'overview' ? null : v, item: null, view: null, q: null, stage: null, panel: null })} className="gap-3">
-        <div className="overflow-x-auto overflow-y-hidden"><TabsList className="w-max">{tabs.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}</TabsList></div>
-        <TabsContent value={tab} className="min-w-0">
-          {space ? <SpaceView key={space.id} space={space} embedded />
-            : tab === 'campaigns' ? <CampaignTable list={campaigns} showProgram={false} scope="campaigns" actions={admin && <Button size="sm" onClick={() => setAdding('campaign')}><Plus /> New campaign</Button>} />
-            : tab === 'people' ? <Members id={id} detail={detail} onSaved={load} />
-            : tab === 'settings' ? <ProgramSettings program={program} spaces={spaces} onSaved={reload} />
-            : <Overview program={program} trackers={trackers} campaigns={campaigns} detail={detail} />}
-        </TabsContent>
-      </Tabs>
+      <PageHeader title={<PickerTitle label="Change program" onClick={() => setPicking(true)}>{program.short}</PickerTitle>}
+        tabs={{ value: tab, onChange: v => setQuery({ tab: v === 'overview' ? null : v, ...Object.fromEntries([...query.keys()].filter(k => k !== 'tab').map(k => [k, null])) }), items: tabs.map(([k, l]) => [k, l, count[k]]) }}
+        actions={admin && <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button><Plus /> New <ChevronDown /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setAdding('campaign')}>Campaign</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAdding('cohort')}>Startup pipeline</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setAdding('tracker')}>Tracker</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>} />
+      {space ? <SpaceView key={space.id} space={space} embedded />
+        : tab === 'campaigns' ? <CampaignTable list={campaigns} showProgram={false} scope="campaigns" actions={admin && <Button size="sm" variant="outline" onClick={() => setAdding('campaign')}><Plus /> New campaign</Button>} />
+        : tab === 'people' ? <Members id={id} detail={detail} onSaved={load} />
+        : tab === 'settings' ? <ProgramSettings program={program} spaces={spaces} onSaved={reload} />
+        : <Overview program={program} spaces={spaces} trackers={trackers} campaigns={campaigns} detail={detail} />}
 
       {/* Switching program keeps the section (campaigns, people, settings); trackers differ per program. */}
       <ProgramPicker open={picking} onOpenChange={setPicking} currentId={id} keepTab={['campaigns', 'people', 'settings'].includes(tab) ? tab : undefined} />
@@ -180,150 +175,69 @@ function ArchivedProgram({ program, canRestore, onRestored }: { program: Program
   return (
     <Page>
       <PageHeader title={program.short} actions={canRestore && <Button onClick={restore} disabled={busy}>{busy && <Spinner over />} Restore</Button>} />
-      <Alert><Archive /><AlertTitle>Archived</AlertTitle></Alert>
+      <Alert><Archive /><AlertTitle>This program is archived. Its records are kept.</AlertTitle></Alert>
     </Page>
   );
 }
 
-function Overview({ program, trackers, campaigns, detail }: { program: Program; trackers: Space[]; campaigns: Space[]; detail: Detail | null }) {
-  const main = trackers.find(s => s.role === 'engagements') ?? trackers.find(s => s.role !== 'tasks');
+/** The program at a glance: what each part holds, then where its records stand and what is running. */
+function Overview({ program, spaces, trackers, campaigns, detail }: { program: Program; spaces: Space[]; trackers: Space[]; campaigns: Space[]; detail: Detail | null }) {
+  const main = trackers.find(s => s.role === 'engagements') ?? trackers.find(s => s.role !== 'tasks'), cohorts = spaces.filter(s => s.role === 'cohort');
   const [stages, setStages] = useState<{ name: string; count: number }[] | null>(null);
   useEffect(() => { if (main) api(`/api/spaces/${main.id}/meta`).then(m => setStages(m.stages)).catch(() => setStages([])); }, [main?.id]);
   const go = (tab: string) => `/programs/${program.id}?tab=${tab}`;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {trackers.map(s => (
-          <Card key={s.id} className="relative gap-1 py-4 hover:bg-muted/30">
-            <CardHeader className="px-4"><CardDescription><a href={go(s.id)} onClick={e => linkClick(e, go(s.id))} className="after:absolute after:inset-0">{tabName(s)}</a></CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{num(s.total ?? 0)}</CardTitle></CardHeader>
-            {s.role === 'tasks' && <CardContent className="px-4 text-sm text-muted-foreground">{num((s.total ?? 0) - (s.finished ?? 0))} open</CardContent>}
-          </Card>
-        ))}
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader><CardTitle>{main ? tabName(main) : 'Records'} by stage</CardTitle>{main && <CardAction><Button variant="ghost" size="sm" asChild><a href={go(main.id)} onClick={e => linkClick(e, go(main.id))}>Open</a></Button></CardAction>}</CardHeader>
-          <CardContent>{!main ? <p className="text-sm text-muted-foreground">No tracker yet.</p> : !stages ? <Skeleton className="h-48 w-full" /> : <StageChart stages={stages} label={`${tabName(main)} in each stage`} />}</CardContent>
-        </Card>
-        <Card className="lg:col-span-2">
-          <CardHeader><CardTitle>Campaigns</CardTitle><CardAction><Button variant="ghost" size="sm" asChild><a href={go('campaigns')} onClick={e => linkClick(e, go('campaigns'))}>All</a></Button></CardAction></CardHeader>
-          <CardContent>{!campaigns.length ? <p className="text-sm text-muted-foreground">No campaigns yet.</p> : (
-            <ItemGroup className="gap-1">{campaigns.slice(0, 6).map(c => (
-              <Item key={c.id} size="sm" asChild><a href={`/campaigns/${c.id}`} onClick={e => linkClick(e, `/campaigns/${c.id}`)}>
-                {c.settings.icon && <ItemMedia variant="icon"><EntityIcon name={c.settings.icon} /></ItemMedia>}
-                <ItemContent><ItemTitle className="line-clamp-1">{c.name}</ItemTitle><ItemDescription>{plural(c.total ?? 0, 'application')}</ItemDescription></ItemContent>
-                <ItemActions><Badge variant={c.settings.open ? 'secondary' : 'outline'} className="font-normal">{c.settings.open ? 'Open' : 'Closed'}</Badge></ItemActions>
-              </a></Item>
-            ))}</ItemGroup>
-          )}</CardContent>
-        </Card>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Forms</CardTitle></CardHeader>
-          <CardContent>{!detail ? <Skeleton className="h-24 w-full" /> : !detail.forms.length ? <p className="text-sm text-muted-foreground">No forms yet.</p> : (
-            <ItemGroup className="gap-1">{detail.forms.slice(0, 6).map(f => (
-              <Item key={f.id} size="sm" asChild><a href={`/forms/${f.id}`} onClick={e => linkClick(e, `/forms/${f.id}`)}>
-                <ItemMedia variant="icon"><FileText /></ItemMedia>
-                <ItemContent><ItemTitle className="line-clamp-1">{f.title}</ItemTitle><ItemDescription className="capitalize">{f.type}, {f.status}</ItemDescription></ItemContent>
-                <ItemActions><span className="text-sm tabular-nums text-muted-foreground">{plural(f.responses, 'response')}</span></ItemActions>
-              </a></Item>
-            ))}</ItemGroup>
-          )}</CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Events</CardTitle></CardHeader>
-          <CardContent>{!detail ? <Skeleton className="h-24 w-full" /> : !detail.events.length ? <p className="text-sm text-muted-foreground">No events yet.</p> : (
-            <ItemGroup className="gap-1">{detail.events.slice(0, 6).map(e => (
-              <Item key={e.id} size="sm" asChild><a href={`/events/${e.id}`} onClick={x => linkClick(x, `/events/${e.id}`)}>
-                <ItemMedia variant="icon"><CalendarDays /></ItemMedia>
-                <ItemContent><ItemTitle className="line-clamp-1">{e.title}</ItemTitle><ItemDescription>{e.starts_at ? date(e.starts_at.slice(0, 10)) : 'Date to be announced'}</ItemDescription></ItemContent>
-              </a></Item>
-            ))}</ItemGroup>
-          )}</CardContent>
-        </Card>
+    <div className="flex flex-col gap-4">
+      <Figures label={program.short} items={[...trackers.map((s): Figure => s.role === 'tasks' ? ['Open tasks', (s.total ?? 0) - (s.finished ?? 0), go(s.id)] : [tabName(s), s.total ?? 0, go(s.id)]),
+        ...cohorts.map((s): Figure => [s.name, s.total ?? 0, `/startups/${s.id}`]), !!campaigns.length && ['Applications', campaigns.reduce((a, c) => a + (c.total ?? 0), 0), go('campaigns')]]} />
+      <div className="grid gap-3 lg:grid-cols-2 min-[1700px]:grid-cols-4">
+        {main && <ChartCard title={`${tabName(main)} by stage`} empty={!!stages && !stages.some(s => s.count)}>{!stages ? <Skeleton className="h-48 w-full" /> : <StageChart stages={stages} label={`${tabName(main)} by stage`} />}</ChartCard>}
+        <Short title="Campaigns" to={go('campaigns')} rows={campaigns.map(c => ({ id: c.id, to: `/campaigns/${c.id}`, name: c.name, icon: c.settings.icon, side: c.settings.open ? `${num(c.total)}, open` : `${num(c.total)}, closed` }))} />
+        <Short title="Forms" to={`/forms?program=${program.id}`} rows={detail && detail.forms.map(f => ({ id: f.id, to: `/forms/${f.id}`, name: f.title, side: plural(f.responses, 'response') }))} />
+        <Short title="Events" to={`/events?program=${program.id}`} rows={detail && detail.events.map(e => ({ id: e.id, to: `/events/${e.id}`, name: e.title, side: e.starts_at ? date(e.starts_at.slice(0, 10)) : 'No date yet' }))} />
       </div>
     </div>
   );
 }
 
-const TRACKER_KINDS: [string, string, string][] = [
-  ['engagements', 'Engagements', 'Startup and corporate connects, with stages from first contact to deployment.'],
-  ['deliverables', 'Deliverables', 'Events and activities delivered, as a dated list.'],
-  ['partnerships', 'Partnerships', 'Partner leads, renewals and revenue on a board.'],
-  ['tasks', 'Task board', 'The team\'s own to-dos with owners and due dates.'],
-  ['tracker', 'General tracker', 'A blank board to shape with your own fields and stages.'],
-];
-
-const NEW_SPACE = {
-  cohort: { title: 'New startup pipeline', done: 'Startup pipeline created', hint: 'NIPP cohort 2027' },
-  tracker: { title: 'New tracker', done: 'Tracker created', hint: 'Startup engagements' },
-};
-function NewSpace({ programId, role, onClose, onCreated }: { programId: string; role: 'tracker' | 'cohort'; onClose: () => void; onCreated: (id: string) => void }) {
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState(role === 'tracker' ? 'engagements' : role);
-  const t = NEW_SPACE[role];
-  const [busy, setBusy] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    try { const r = await post<{ id: string }>(`/api/programs/${programId}/spaces`, { name: name.trim(), role: kind }); ok(t.done); onCreated(r.id); }
-    catch (err) { fail(err); setBusy(false); }
-  };
+/** The first few of a set, each on one line, with a link to all of them. */
+function Short({ title, to, rows }: { title: string; to: string; rows: { id: string; to: string; name: string; side: string; icon?: string }[] | null }) {
   return (
-    <ResponsiveDialog open onOpenChange={o => { if (!o) onClose(); }} title={t.title} className="sm:max-w-lg">
-      <form onSubmit={submit}>
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="ns-name">Name</FieldLabel>
-            <Input id="ns-name" autoFocus required maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder={t.hint} />
-          </Field>
-          {role === 'tracker' && (
-            <Field>
-              <FieldLabel>Kind</FieldLabel>
-              <RadioGroup value={kind} onValueChange={setKind} className="gap-2">
-                {TRACKER_KINDS.map(([k, l, d]) => (
-                  <FieldLabel key={k} htmlFor={`k-${k}`} className="cursor-pointer rounded-lg border p-3 font-normal has-data-[state=checked]:border-ring has-data-[state=checked]:bg-muted/40">
-                    <Field orientation="horizontal"><RadioGroupItem id={`k-${k}`} value={k} />
-                      <div className="flex flex-col gap-0.5"><span className="font-medium">{l}</span><FieldDescription>{d}</FieldDescription></div></Field>
-                  </FieldLabel>
-                ))}
-              </RadioGroup>
-            </Field>
-          )}
-          <DialogActions>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || !name.trim()}>{busy && <Spinner over />} Create</Button>
-          </DialogActions>
-        </FieldGroup>
-      </form>
-    </ResponsiveDialog>
+    <Card>
+      <CardHeader><CardTitle>{title}</CardTitle>{!!rows && rows.length > 8 && <CardAction><a className="text-primary hover:underline" href={to} onClick={e => linkClick(e, to)}>All {num(rows.length)}</a></CardAction>}</CardHeader>
+      <CardContent>{!rows ? <Skeleton className="h-24 w-full" /> : !rows.length ? <p className="text-muted-foreground">None yet</p> : (
+        <ul className="-my-1">{rows.slice(0, 8).map(r => (
+          <li key={r.id} className="flex items-center gap-2 border-b py-1 last:border-b-0"><EntityIcon name={r.icon} className="size-4 shrink-0" />
+            <a href={r.to} onClick={e => linkClick(e, r.to)} className="min-w-0 flex-1 truncate hover:underline">{r.name}</a><span className="shrink-0 tabular-nums text-muted-foreground">{r.side}</span></li>
+        ))}</ul>
+      )}</CardContent>
+    </Card>
   );
 }
 
 type MemberRow = Member & { id: string };
+const MEMBER_ROLE: Record<string, string> = { lead: 'Lead', member: 'Member' };
 function Members({ id, detail, onSaved }: { id: string; detail: Detail | null; onSaved: () => void }) {
   const { boot, me } = useApp();
+  const [adding, setAdding] = useState(false);
   const admin = isAdmin(me);
   const list = detail?.members ?? [];
   const save = (next: Member[], done: string) => put(`/api/programs/${id}/members`, { members: next }).then(() => { ok(done); onSaved(); }).catch(fail);
+  const setRole = (m: Member, role: string) => save(list.map(x => x.user_id === m.user_id ? { ...x, role: role as Member['role'] } : x), `${m.name} is now a ${MEMBER_ROLE[role]!.toLowerCase()}`);
   const rows = useMemo(() => detail && detail.members.map(m => ({ ...m, id: m.user_id })), [detail]);
-  const cols: Col<MemberRow>[] = [
+  const cols: Cols<MemberRow> = [
     { id: 'name', label: 'Name', value: m => m.name, size: 260 },
     { id: 'email', label: 'Email', value: m => m.email, size: 280 },
-    { id: 'role', label: 'Role', kind: 'choice', value: m => m.role, names: { lead: 'Lead', member: 'Member' }, size: 140, priority: true, cell: m => !admin ? (m.role === 'lead' ? 'Lead' : 'Member') : (
-      <Select value={m.role} onValueChange={v => save(list.map(x => x.user_id === m.user_id ? { ...x, role: v as Member['role'] } : x), `${m.name} is now ${v === 'lead' ? 'a lead' : 'a member'}`)}>
-        <SelectTrigger size="sm" aria-label={`Role of ${m.name}`} className="h-6 w-full border-transparent bg-transparent px-1 shadow-none hover:border-input"><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="member">Member</SelectItem><SelectItem value="lead">Lead</SelectItem></SelectContent>
-      </Select>) },
-    ...(admin ? [{ id: 'remove', label: 'Remove', size: 90, cell: (m: MemberRow) => <Button variant="ghost" size="icon-xs" aria-label={`Remove ${m.name}`} onClick={() => save(list.filter(x => x.user_id !== m.user_id), `${m.name} removed`)}><X /></Button> }] : []),
+    { id: 'role', label: 'Role', kind: 'choice', value: m => m.role, names: MEMBER_ROLE, size: 120, priority: true, cell: m => <CellSelect disabled={!admin} label={`Role of ${m.name}`} value={m.role} names={MEMBER_ROLE} onChange={v => setRole(m, v)} /> },
   ];
   const others = boot.users.filter(u => u.role !== 'applicant' && !list.some(m => m.user_id === u.id));
-  return <RowsTable id="program-members" scope="people" rows={rows} cols={cols} noun={['member', 'members']} empty={{ title: 'No members yet' }}
-    actions={admin && others.length > 0 && <div className="w-64"><UserPicker label="Add a member" placeholder="Add a member" value={null} users={others}
-      onChange={v => { const u = others.find(x => x.id === v); if (u) save([...list, { user_id: u.id, role: 'member', name: u.name, email: u.email }], `${u.name} added`); }} /></div>} />;
+  const add = admin && <Button size="sm" variant="outline" disabled={!detail || !others.length} onClick={() => setAdding(true)}><Plus /> Add member</Button>;
+  return <>
+    <RowsTable id="program-members" scope="people" rows={rows} cols={cols} noun={['member', 'members']} empty={{ title: 'No members yet', action: add }} actions={add}
+      rowActions={m => admin ? [{ label: m.role === 'lead' ? 'Make a member' : 'Make a lead', run: () => { setRole(m, m.role === 'lead' ? 'member' : 'lead'); } }, { label: 'Remove', run: () => { save(list.filter(x => x.user_id !== m.user_id), `${m.name} removed`); }, destructive: true }] : []} />
+    <PickerDialog open={adding} onOpenChange={setAdding} title="Add member" noun={['person', 'people']} statuses={false} local={others.map(u => ({ id: u.id, name: u.name, sub: u.email, label: '', active: true }))}
+      onPick={r => { const u = others.find(x => x.id === r?.id); if (u) save([...list, { user_id: u.id, role: 'member', name: u.name, email: u.email }], `${u.name} added`); }} />
+  </>;
 }
 
 const KIND: Record<string, string> = { campaign: 'Campaign', cohort: 'Startup pipeline', ...ROLE_TAB, tracker: 'Tracker' };
@@ -339,6 +253,7 @@ function ProgramSettings({ program, spaces, onSaved }: { program: Program; space
   const [v, setV] = useState({ name: program.name, short: program.short, description: program.description, lead_id: program.lead_id ?? '' });
   const [busy, setBusy] = useState(false);
   const [confirm, dialog] = useConfirm();
+  const changed = v.name !== program.name || v.short !== program.short || v.description !== program.description || v.lead_id !== (program.lead_id ?? '');
   const save = async (body: Record<string, unknown>) => {
     setBusy(true);
     try { await patch(`/api/programs/${program.id}`, body); await onSaved(); ok('Program saved'); } catch (e) { fail(e); } finally { setBusy(false); }
@@ -348,7 +263,7 @@ function ProgramSettings({ program, spaces, onSaved }: { program: Program; space
     await save({ archived: true }); navigate('/programs');
   };
   return (
-    <div className="grid gap-6 xl:grid-cols-5">
+    <div className="grid gap-3 xl:grid-cols-5">
       <Card className="xl:col-span-2">
         <CardHeader><CardTitle>Details</CardTitle></CardHeader>
         <CardContent>
@@ -356,14 +271,14 @@ function ProgramSettings({ program, spaces, onSaved }: { program: Program; space
             <FieldGroup>
               <Field><FieldLabel htmlFor="p-name">Name</FieldLabel><Input id="p-name" required maxLength={80} value={v.name} onChange={e => setV({ ...v, name: e.target.value })} /></Field>
               <Field><FieldLabel htmlFor="p-short">Short name</FieldLabel><Input id="p-short" maxLength={30} value={v.short} onChange={e => setV({ ...v, short: e.target.value })} /></Field>
-              <Field><FieldLabel htmlFor="p-desc">What it does</FieldLabel><Textarea id="p-desc" rows={3} maxLength={500} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
+              <Field><FieldLabel htmlFor="p-desc">Description</FieldLabel><Textarea id="p-desc" rows={3} maxLength={500} value={v.description} onChange={e => setV({ ...v, description: e.target.value })} /></Field>
               <Field>
                 <FieldLabel htmlFor="p-lead">Program lead</FieldLabel>
                 <UserPicker id="p-lead" placeholder="No lead" value={v.lead_id || null} users={boot.users.filter(u => u.role !== 'applicant')} onChange={x => setV({ ...v, lead_id: x ?? '' })} />
               </Field>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={busy}>Save details</Button>
-                {me.role === 'owner' && <Button type="button" variant="ghost" className="ms-auto text-destructive hover:text-destructive" onClick={archive}>Archive program</Button>}
+                <Button type="submit" disabled={busy || !changed}>{busy && <Spinner over />} Save</Button>
+                {me.role === 'owner' && <Button type="button" variant="ghost" className="ms-auto" onClick={archive}>Archive program</Button>}
               </div>
             </FieldGroup>
           </form>

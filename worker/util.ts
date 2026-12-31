@@ -31,6 +31,11 @@ export class HttpError extends Error {
 }
 
 export const now = () => Date.now();
+/** The calendar day in India, where the team works (YYYY-MM-DD): for now, or for a moment. */
+export const istDay = (t = Date.now()) => new Date(t + 330 * 60_000).toISOString().slice(0, 10);
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A day as people read it: 5 Jan 2027. */
+export const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 
 /**
  * Compare-and-set inside a batch: put first, and the whole batch (one transaction) aborts unless the row still carries the

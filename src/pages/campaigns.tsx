@@ -1,34 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FilePlus2, FileText, Link2, Plus, Settings2 } from 'lucide-react';
+import { Link2, Plus, Settings2 } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp, type Stage } from '@/lib/app';
-import { num, plural } from '@/lib/format';
-import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
+import { num } from '@/lib/format';
+import { navigate, setQuery, useLocation } from '@/lib/router';
 import { cn } from '@/lib/utils';
 import { useLive } from '@/hooks/use-live';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CampaignTable } from '@/components/app/campaign-table';
 import { DialogActions, ResponsiveDialog } from '@/components/app/responsive-dialog';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { SpaceView } from '@/components/app/space-view';
-import { StageChart } from '@/components/app/stage-chart';
-import { NotFound } from '@/components/app/states';
-import { EditRequests, MailLog, MarketingLink, PipelineAnalytics, PipelineMeetings, tabLabel, useCount } from '@/components/app/pipeline';
+import { BlockSkeleton, NotFound } from '@/components/app/states';
+import { FormTable, type FormRow } from '@/components/app/form-table';
+import { EditRequests, MailLog, MarketingLink, PipelineAnalytics, PipelineMeetings, useCount } from '@/components/app/pipeline';
 import { CampaignSettings } from '@/components/app/campaign-settings';
 import { EntityIcon } from '@/components/app/entity-icon';
 import { CampaignField, PickerTitle, PipelinePicker, ProgramField } from '@/components/app/picker';
-
-type FormRow = { id: string; title: string; type: string; status: string; space_id: string | null; responses: number };
 
 export default function Campaigns({ path }: { path: string }) {
   const id = path.match(/^\/campaigns\/([^/]+)/)?.[1];
@@ -61,7 +55,7 @@ function CampaignPage({ id }: { id: string }) {
   const [picking, setPicking] = useState(false);
   const settingsOpen = query.get('settings') === '1';
   const [requests, reloadRequests] = useCount(`/api/spaces/${id}/edit-requests?status=pending`);
-  const tab = query.get('tab') ?? 'applications', round = query.get('stage');
+  const tab = ['analytics', 'meetings', 'requests', 'mails', 'forms'].find(k => k === query.get('tab')) ?? 'applications', round = query.get('stage');
   const loadStages = () => api<{ stages: Stage[] }>(`/api/spaces/${id}/meta`).then(m => setStages(m.stages)).catch(fail);
   const loadForms = () => api<{ forms: FormRow[] }>('/api/forms').then(r => setForms(r.forms.filter(f => f.space_id === id))).catch(fail);
   useEffect(() => { loadStages(); loadForms(); }, [id]);
@@ -80,6 +74,11 @@ function CampaignPage({ id }: { id: string }) {
     } catch (e) { fail(e); }
   };
 
+  const openItem = (item: string) => setQuery({ tab: null, item });
+  const addForms = admin && <>
+    {!appForm && <Button size="sm" onClick={() => createForm('application')}><Plus /> Application form</Button>}
+    <Button size="sm" variant="outline" onClick={() => createForm('evaluation')}><Plus /> Evaluation form</Button>
+  </>;
   const rounds = (
     <ScrollArea className="w-full">
       <div className="flex gap-2 pb-1.5" role="group" aria-label="Filter by round">
@@ -99,47 +98,19 @@ function CampaignPage({ id }: { id: string }) {
           <PickerTitle label="Change campaign" onClick={() => setPicking(true)}>{space.name}</PickerTitle>
           <Badge variant={space.settings.open ? 'secondary' : 'outline'} className="font-normal">{space.settings.open ? 'Accepting applications' : 'Closed'}</Badge>
         </span>}
-        actions={<div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setLinking(true)}><Link2 /> Application link</Button>
-          {manage && <Button variant="outline" size="sm" onClick={() => setQuery({ settings: '1' })}><Settings2 /> Settings</Button>}
-        </div>} />
+        tabs={{ value: tab, onChange: v => setQuery({ tab: v === 'applications' ? null : v, item: null, panel: null }),
+          items: [['applications', 'Applications'], ['analytics', 'Analytics'], ['meetings', 'Meetings'], ['requests', 'Edit requests', requests], ['mails', 'Mail log'], ['forms', 'Forms', forms?.length]] }}
+        actions={<>
+          <Button variant="outline" onClick={() => setLinking(true)}><Link2 /> Application link</Button>
+          {manage && <Button variant="outline" onClick={() => setQuery({ settings: '1' })}><Settings2 /> Settings</Button>}
+        </>} />
 
-      <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'applications' ? null : v, item: null, panel: null })} className="gap-3">
-        <div className="overflow-x-auto overflow-y-hidden"><TabsList className="w-max">
-          <TabsTrigger value="applications">Applications</TabsTrigger><TabsTrigger value="analytics">Analytics</TabsTrigger>
-          <TabsTrigger value="meetings">Meetings</TabsTrigger><TabsTrigger value="requests">{tabLabel('Edit requests', requests)}</TabsTrigger><TabsTrigger value="mails">Mail log</TabsTrigger>
-          <TabsTrigger value="forms">Forms{forms?.length ? ` (${forms.length})` : ''}</TabsTrigger>
-        </TabsList></div>
-        <TabsContent value="applications" className="min-w-0"><SpaceView space={space} embedded intro={rounds} /></TabsContent>
-        <TabsContent value="analytics">
-          {!stages ? <Skeleton className="h-56 w-full max-w-5xl" /> : <PipelineAnalytics space={space} stages={stages} />}
-          <Card className="mt-4 max-w-5xl">
-            <CardHeader><CardTitle>Applications in each round</CardTitle><CardDescription>{plural(total, 'application')}</CardDescription></CardHeader>
-            <CardContent>{!stages ? <Skeleton className="h-56 w-full" /> : <StageChart stages={stages} label="Applications in each round" />}</CardContent>
-          </Card>
-        </TabsContent>
-        <TabsContent value="meetings"><PipelineMeetings space={space} onOpen={item => setQuery({ tab: null, item })} /></TabsContent>
-        <TabsContent value="requests"><EditRequests space={space} onOpen={item => setQuery({ tab: null, item })} onChanged={reloadRequests} /></TabsContent>
-        <TabsContent value="mails" className="min-w-0"><MailLog space={space} /></TabsContent>
-        <TabsContent value="forms" className="flex max-w-3xl flex-col gap-4">
-          {!forms ? <Skeleton className="h-24 w-full" /> : !forms.length ? (
-            <Empty className="border"><EmptyHeader><EmptyTitle>No forms for this campaign</EmptyTitle></EmptyHeader>
-              {admin && <EmptyContent><div className="flex gap-2"><Button onClick={() => createForm('application')}><FilePlus2 /> Application form</Button><Button variant="outline" onClick={() => createForm('evaluation')}>Evaluation form</Button></div></EmptyContent>}</Empty>
-          ) : <>
-            <ItemGroup className="gap-2">{forms.map(f => (
-              <Item key={f.id} variant="outline" asChild><a href={`/forms/${f.id}`} onClick={e => linkClick(e, `/forms/${f.id}`)}>
-                <ItemMedia variant="icon"><FileText /></ItemMedia>
-                <ItemContent><ItemTitle>{f.title}</ItemTitle><ItemDescription className="capitalize">{f.type} form, {f.status}</ItemDescription></ItemContent>
-                <ItemActions><span className="text-sm tabular-nums text-muted-foreground">{plural(f.responses, 'response')}</span></ItemActions>
-              </a></Item>
-            ))}</ItemGroup>
-            {admin && <div className="flex gap-2">
-              {!appForm && <Button variant="outline" onClick={() => createForm('application')}><Plus /> Application form</Button>}
-              <Button variant="outline" onClick={() => createForm('evaluation')}><Plus /> Evaluation form</Button>
-            </div>}
-          </>}
-        </TabsContent>
-      </Tabs>
+      {tab === 'analytics' ? (stages ? <PipelineAnalytics space={space} stages={stages} /> : <BlockSkeleton />)
+        : tab === 'meetings' ? <PipelineMeetings space={space} onOpen={openItem} />
+        : tab === 'requests' ? <EditRequests space={space} onOpen={openItem} onChanged={reloadRequests} />
+        : tab === 'mails' ? <MailLog space={space} />
+        : tab === 'forms' ? <FormTable id="campaign-forms" scope="forms" within rows={forms} reload={loadForms} actions={addForms} empty={{ title: 'No forms for this campaign yet', action: addForms }} />
+        : <SpaceView space={space} embedded intro={rounds} />}
 
       {linking && <MarketingLink base={applyLink} onClose={() => setLinking(false)} />}
       <PipelinePicker open={picking} onOpenChange={setPicking} currentId={space.id} />
@@ -186,7 +157,7 @@ export function NewCampaign({ programId, onClose, onCreated }: { programId?: str
         <FieldGroup>
           <Field>
             <FieldLabel htmlFor="nc-program">Program</FieldLabel>
-            <ProgramField id="nc-program" value={program} onChange={p => setProgram(p ?? '')} />
+            <ProgramField id="nc-program" required value={program} onChange={p => setProgram(p ?? '')} />
           </Field>
           <Field>
             <FieldLabel htmlFor="nc-name">Name</FieldLabel>
@@ -199,7 +170,7 @@ export function NewCampaign({ programId, onClose, onCreated }: { programId?: str
           </Field>
           <DialogActions>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="submit" disabled={busy || !name.trim() || !program}>{busy && <Spinner over />} Create</Button>
+            <Button type="submit" disabled={busy || !name.trim() || !program}>{busy && <Spinner over />} Create campaign</Button>
           </DialogActions>
         </FieldGroup>
       </form>

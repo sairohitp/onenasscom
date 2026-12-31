@@ -15,10 +15,17 @@ const MAX_RECIPIENTS = 20_000;
 
 /** Notification kinds grouped into the categories people filter by and can switch off. */
 export const CATEGORY: Record<string, string> = {
-  application: 'applications', evaluation: 'applications', connect: 'applications', events: 'events', ticket: 'events', meeting: 'meetings',
+  application: 'applications', evaluation: 'applications', connect: 'startups', events: 'events', ticket: 'tickets', meeting: 'meetings', account: 'account', system: 'account',
   mentoring: 'mentoring', funding: 'funding', deal: 'funding', learning: 'learning', tasks: 'tasks', 'org.update': 'directory', 'org.request': 'directory', 'list.match': 'directory', 'search.match': 'directory',
 };
-const kindsOf = (cat: string) => cat === 'account' ? ['account'] : Object.keys(CATEGORY).filter(k => CATEGORY[k] === cat);
+const kindsOf = (cat: string) => Object.keys(CATEGORY).filter(k => CATEGORY[k] === cat);
+
+/** Who looks after a pipeline: its managers and its program's leads. They hear about requests from startups and applicants. */
+export async function spaceTeam(env: Env, spaceId: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(`SELECT user_id FROM space_members WHERE space_id = ?1 AND level = 'manage'
+    UNION SELECT m.user_id FROM program_members m JOIN spaces s ON s.program_id = m.program_id WHERE s.id = ?1 AND m.role = 'lead'`).bind(spaceId).all<any>();
+  return results.map(r => r.user_id);
+}
 
 /** Creates in-app notifications; kind drives the filter chips on the Notifications page. */
 export async function notifyUsers(env: Env, userIds: (string | null | undefined)[], n: { kind: string; title: string; body?: string; link?: string }) {
@@ -26,7 +33,7 @@ export async function notifyUsers(env: Env, userIds: (string | null | undefined)
   if (!ids.length) return;
   // People can switch a category off under Account; account and security notices always arrive.
   const cat = CATEGORY[n.kind];
-  if (cat) {
+  if (cat && cat !== 'account') {
     const muted = await env.DB.prepare(`SELECT u.id FROM users u, json_each(u.prefs, '$.mute') m WHERE m.value = ? AND u.id IN (${ids.map(() => '?').join(',')})`).bind(cat, ...ids).all<any>();
     const off = new Set(muted.results.map(r => r.id));
     ids = ids.filter(id => !off.has(id));
@@ -42,10 +49,10 @@ const cleanEmails = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).map(
 
 on('GET', '/api/users/search', async ({ env, req, user }) => {
   requireStaff(user);
-  const q = str(new URL(req.url).searchParams.get('q'), 80);
-  if (q.length < 3) return json({ rows: [] });
-  const { results } = await env.DB.prepare("SELECT id, name, email FROM users WHERE disabled = 0 AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') ORDER BY name LIMIT 20")
-    .bind(like(q), like(q)).all();
+  const p = new URL(req.url).searchParams, q = str(p.get('q'), 80);
+  // Staff are listed at once; founders, mentors and guests are only found by typing three letters or more.
+  const { results } = await env.DB.prepare(`SELECT id, name, email, role FROM users WHERE disabled = 0 ${q.length < 3 || p.get('staff') === '1' ? "AND role IN ('owner','admin')" : ''}
+    AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\') ORDER BY role = 'applicant', name COLLATE NOCASE LIMIT 100`).bind(like(q), like(q)).all();
   return json({ rows: results });
 });
 
@@ -132,7 +139,7 @@ on('GET', '/api/groups/:id/members', async ({ env, req, user, params: [id] }) =>
   if (q) { where.push("(m.name LIKE ? ESCAPE '\\' OR m.email LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
   const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_members m WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push('(m.email > ?)'); args.push(after[0]); }
-  const { results } = await env.DB.prepare(`SELECT m.email, COALESCE(NULLIF(m.name,''), u.name, '') AS name, m.user_id, m.added_at, u.roles FROM group_members m LEFT JOIN users u ON u.id = m.user_id
+  const { results } = await env.DB.prepare(`SELECT m.email, COALESCE(NULLIF(m.name,''), u.name, '') AS name, m.user_id, m.added_at, u.role, u.roles FROM group_members m LEFT JOIN users u ON u.id = m.user_id
     WHERE ${where.join(' AND ')} ORDER BY m.email LIMIT ?`).bind(...args, limit + 1).all<any>();
   const rows = results.slice(0, limit).map(r => ({ ...r, roles: parse(r.roles || '[]') }));
   return json({ rows, total, next: results.length > limit ? encCursor([rows[rows.length - 1].email]) : null });
@@ -415,9 +422,9 @@ on('GET', '/api/me/inbox', async ({ env, req, user }) => {
   if (q) { where.push("a.subject LIKE ? ESCAPE '\\'"); args.push(like(q)); }
   const total = p.get('after') ? null : (await env.DB.prepare(`SELECT COUNT(*) AS n FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id WHERE ${where.join(' AND ')}`).bind(...args).first<any>()).n;
   if (after) { where.push('(r.sent_at < ? OR (r.sent_at = ? AND a.id < ?))'); args.push(after[0], after[0], after[1]); }
-  const { results } = await env.DB.prepare(`SELECT a.id, a.subject, r.vars, r.sent_at FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id
+  const { results } = await env.DB.prepare(`SELECT a.id, a.subject, a.sender, r.vars, r.sent_at FROM announcement_recipients r JOIN announcements a ON a.id = r.announcement_id
     WHERE ${where.join(' AND ')} ORDER BY r.sent_at DESC, a.id DESC LIMIT ?`).bind(...args, limit + 1).all<any>();
-  const rows = results.slice(0, limit).map(r => ({ id: r.id, subject: fill(r.subject, parse(r.vars), false), sent_at: r.sent_at, type: 'Mail' }));
+  const rows = results.slice(0, limit).map(r => ({ id: r.id, subject: fill(r.subject, parse(r.vars), false), sender: r.sender, sent_at: r.sent_at }));
   const last = results[limit - 1];
   return json({ rows, total, next: results.length > limit ? encCursor([last.sent_at, last.id]) : null });
 });
@@ -431,9 +438,10 @@ on('GET', '/api/me/inbox/:id', async ({ env, user, params: [id] }) => {
 });
 
 on('GET', '/api/me/notifications', async ({ env, req, user }) => {
-  const p = new URL(req.url).searchParams, limit = pageSize(p, 50), q = str(p.get('q'), 100), kind = str(p.get('kind'), 20), after = Number(p.get('after')) || 0;
+  const p = new URL(req.url).searchParams, limit = pageSize(p, 50), q = str(p.get('q'), 100), kinds = p.getAll('kind').map(k => str(k, 20)).filter(Boolean).slice(0, 20), after = Number(p.get('after')) || 0;
   const where = ['user_id = ?'], args: unknown[] = [user.id];
-  if (kind) { const ks = kindsOf(kind).length ? kindsOf(kind) : [kind]; where.push(`kind IN (${ks.map(() => '?').join(',')})`); args.push(...ks); }
+  if (kinds.length) { const ks = kinds.flatMap(k => kindsOf(k).length ? kindsOf(k) : [k]); where.push(`kind IN (${ks.map(() => '?').join(',')})`); args.push(...ks); }
+  if (p.get('unread') === '1') where.push('read_at IS NULL');
   if (q) { where.push("(title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')"); args.push(like(q), like(q)); }
   const [total, unread] = await Promise.all([
     env.DB.prepare(`SELECT COUNT(*) AS n FROM notifications WHERE ${where.join(' AND ')}`).bind(...args).first<any>(),
@@ -441,7 +449,7 @@ on('GET', '/api/me/notifications', async ({ env, req, user }) => {
   ]);
   if (after) { where.push('id < ?'); args.push(after); }
   const { results } = await env.DB.prepare(`SELECT * FROM notifications WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`).bind(...args, limit + 1).all<any>();
-  const rows = results.slice(0, limit).map(r => ({ ...r, id: String(r.id) }));
+  const rows = results.slice(0, limit).map(r => ({ ...r, id: String(r.id), category: CATEGORY[r.kind] ?? r.kind }));
   return json({ rows, total: total.n, unread: unread.n, next: results.length > limit ? rows[rows.length - 1].id : null });
 });
 
@@ -488,10 +496,11 @@ on('POST', '/api/me/tasks', async ({ env, req, user }) => {
   requireStaff(user);
   const v = taskValues(await body(req));
   if (!v.due_on) throw new HttpError(400, 'Choose a due date');
+  v.assignee_id ??= user.id;
   const id = uid(), t = now();
   await env.DB.prepare('INSERT INTO tasks (id,title,description,item_id,assignee_id,created_by,due_on,status,priority,checklist,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
     .bind(id, v.title, v.description, v.item_id, v.assignee_id, user.id, v.due_on, v.status, v.priority, v.checklist, t, t).run();
-  if (v.assignee_id && v.assignee_id !== user.id) await notifyUsers(env, [v.assignee_id], { kind: 'tasks', title: `${user.name} assigned you a task`, body: v.title, link: '/tasks' });
+  if (v.assignee_id && v.assignee_id !== user.id) await notifyUsers(env, [v.assignee_id], { kind: 'tasks', title: `${user.name} assigned you a task`, body: v.title, link: `/tasks?task=${id}` });
   return json({ id });
 });
 
@@ -504,7 +513,7 @@ on('PATCH', '/api/me/tasks/:id', async ({ env, req, user, params: [id] }) => {
   const v = taskValues(allowed, { ...cur, checklist: parse(cur.checklist) });
   await env.DB.prepare('UPDATE tasks SET title = ?, description = ?, item_id = ?, assignee_id = ?, due_on = ?, status = ?, priority = ?, checklist = ?, updated_at = ? WHERE id = ?')
     .bind(v.title, v.description, v.item_id, v.assignee_id, v.due_on, v.status, v.priority, v.checklist, now(), id).run();
-  if (v.assignee_id && v.assignee_id !== cur.assignee_id && v.assignee_id !== user.id) await notifyUsers(env, [v.assignee_id], { kind: 'tasks', title: `${user.name} assigned you a task`, body: v.title, link: '/tasks' });
+  if (v.assignee_id && v.assignee_id !== cur.assignee_id && v.assignee_id !== user.id) await notifyUsers(env, [v.assignee_id], { kind: 'tasks', title: `${user.name} assigned you a task`, body: v.title, link: `/tasks?task=${id}` });
   return json({ ok: true });
 });
 

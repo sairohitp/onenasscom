@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { shareWidth } from '../src/lib/column-widths';
+import { dayName, dayOf, lastPeriods, periodLabel, readDate } from '../src/lib/format';
 import { BLANK, columnFilters, orgWhere } from '../worker/org-filter';
 
 const col = (want: number, floor = Math.min(want, 170), roomy = Math.min(want, 260), fixed = false) => ({ want, floor, roomy, fixed });
@@ -45,4 +46,26 @@ test('column filters keep values out of the SQL and follow their operator', () =
   assert.deepEqual(f('fo.city=empty'), { where: [`COALESCE(p.city, '') = ''`], args: [] });
   assert.deepEqual(f("f.city=50%25'").args, ["%50\\%'%"]);
   assert.deepEqual(f('f.other=x').where, []);
+});
+
+test('typed dates: day before month, short forms, and nothing that is not a real date', () => {
+  const on = (s: string) => readDate(s, new Date(2026, 11, 31));
+  for (const s of ['5/1/2027', '05-01-2027', '5.1.27', '5 Jan 2027', '5th january 2027', '5-jan-27', '2027-01-05', ' 5 Jan, 2027 ']) assert.equal(on(s), '2027-01-05', s);
+  assert.equal(on('28 feb'), '2026-02-28', 'no year means this year');
+  for (const s of ['', 'soon', '31/2/2027', '1/13/2027', '32 Jan 2027', '5 foo 2027', '1/1/202']) assert.equal(on(s), null, s);
+});
+
+test('a time chart keeps its empty days and months, across a year end', () => {
+  const end = new Date(2027, 0, 2);
+  assert.deepEqual(lastPeriods([{ at: '2026-12-31', n: 4 }, { at: '2020-01-01', n: 9 }], 'day', 4, end), [
+    { at: '2026-12-30', count: 0 }, { at: '2026-12-31', count: 4 }, { at: '2027-01-01', count: 0 }, { at: '2027-01-02', count: 0 }]);
+  assert.deepEqual(lastPeriods([{ at: '2026-12', n: 2 }], 'month', 3, end).map(p => [periodLabel(p.at), p.count]), [['Nov 2026', 0], ['Dec 2026', 2], ['Jan 2027', 0]]);
+  assert.equal(lastPeriods([], 'month', 2, new Date(2026, 2, 31))[0]!.at, '2026-02', 'the 31st does not skip February');
+});
+
+test('day headings: today and its neighbours by name, others in full', () => {
+  const on = (d: string) => dayName(d, '2026-12-31');
+  assert.deepEqual(['2026-12-30', '2026-12-31', '2027-01-01'].map(on), ['Yesterday', 'Today', 'Tomorrow']);
+  assert.equal(on('2027-01-02'), 'Sat, 2 Jan 2027');
+  assert.equal(dayOf('2026-12-31T23:59'), '2026-12-31', "an event's own local time never changes day");
 });

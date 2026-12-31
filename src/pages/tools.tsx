@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
-import { AUDIENCE, date, num, plural } from '@/lib/format';
+import { AUDIENCE, date, plural } from '@/lib/format';
 import { setQuery, useLocation } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { TwoPart } from '@/components/app/data-table';
 import { RowsTable, type Col } from '@/components/app/rows-table';
@@ -44,7 +43,6 @@ function Grievances() {
   useEffect(() => { load(); }, []);
 
   const rows = useMemo(() => d && d.rows.filter(t => status === 'all' || t.status === status), [d, status]);
-  const count = (s: string) => d ? ` (${num(d.rows.filter(t => s === 'all' || t.status === s).length)})` : '';
   const assignMe = async (ids: string[]) => {
     try { for (const id of ids) await post(`/api/tickets/${id}/assign`, { assignee_id: 'me' }); ok(ids.length > 1 ? `${plural(ids.length, 'ticket')} assigned to you` : 'Assigned to you'); load(); } catch (e) { fail(e); }
   };
@@ -66,9 +64,7 @@ function Grievances() {
   return (
     <Page>
       <PageHeader title="Grievances" actions={<Button onClick={() => setRaising(true)}><Plus /> New ticket</Button>}
-        tabs={<Tabs value={status} onValueChange={v => setQuery({ status: v === 'open' ? null : v })}>
-          <TabsList>{GRIEVANCE_TABS.map(([k, l]) => <TabsTrigger key={k} value={k}>{l}{count(k)}</TabsTrigger>)}</TabsList>
-        </Tabs>} />
+        tabs={{ value: status, onChange: v => setQuery({ status: v === 'open' ? null : v }), items: GRIEVANCE_TABS.map(([k, l]) => [k, l, d?.rows.filter(t => k === 'all' || t.status === k).length]) }} />
       <RowsTable key={status} id="grievances" rows={rows} cols={cols} noun={['ticket', 'tickets']} error={err} reload={load} sort="-updated" saved text={t => `${t.body} ${t.email ?? ''}`}
         onOpen={t => setQuery({ ticket: t.id })} activeId={open} empty={{ title: status === 'open' ? 'No open tickets' : status === 'closed' ? 'No closed tickets' : 'No tickets yet' }}
         selectable bulk={(ids, clear) => <Button size="sm" variant="outline" onClick={() => assignMe(ids).then(clear)}>Assign to me</Button>}
@@ -107,11 +103,11 @@ function NoticeboardPage() {
   const cols = useMemo<Col<NoticeRow>[]>(() => [
     { id: 'title', label: 'Notice', value: n => n.title, cell: n => <TwoPart main={<NoticeTitle n={n} />} sub={n.body} /> },
     { id: 'category', label: 'Category', kind: 'choice', value: n => n.category },
-    { id: 'audience', label: 'Shown to', kind: 'choice', value: n => n.audience, names: AUDIENCE },
+    { id: 'audience', label: 'Audience', kind: 'choice', value: n => n.audience, names: AUDIENCE },
     { id: 'until', label: 'Until', kind: 'date', value: n => n.ends_on, cell: n => n.ends_on ? <span className="inline-flex items-center gap-2">{date(n.ends_on)}{n.ends_on < today && <Badge variant="outline" className="font-normal">Ended</Badge>}</span> : null },
     { id: 'by', label: 'Posted by', kind: 'choice', value: n => n.user_name },
     { id: 'posted', label: 'Posted', kind: 'moment', value: n => n.at },
-    { id: 'active', label: 'Shown', kind: 'bool', value: n => !!n.active, priority: true, cell: n => <Switch checked={!!n.active} disabled={!admin} onCheckedChange={v => toggle(n, v)} aria-label={`Show ${n.title}`} /> },
+    { id: 'active', label: 'Visible', kind: 'bool', value: n => !!n.active, priority: true, cell: n => <Switch checked={!!n.active} disabled={!admin} onCheckedChange={v => toggle(n, v)} aria-label={`Show ${n.title}`} /> },
   ], [admin, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

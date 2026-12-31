@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, CirclePlus, ListFilter, Search, X } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { isoDay } from '@/lib/format';
+import { date, dayOf } from '@/lib/format';
 import { setQuery } from '@/lib/router';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -14,6 +14,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { Toggle } from '@/components/ui/toggle';
+import { DatePicker } from '@/components/app/fields';
 
 export type Option = { value: string; label: string; count?: number };
 
@@ -191,7 +192,7 @@ export function passes(f: FilterField, value: unknown, q: URLSearchParams) {
   if (f.kind === 'choice') { const hit = have.some(v => want.includes(String(v))); return op === 'not' ? !hit : hit; }
   if (f.kind === 'text') return have.some(v => String(v).toLowerCase().includes(want[0]!.toLowerCase()));
   if (!have.length) return false;
-  const [a, b] = f.kind === 'number' ? [Number(have[0]), Number(want[0])] : [typeof have[0] === 'number' ? isoDay(new Date(have[0])) : String(have[0]).slice(0, 10), want[0]!];
+  const [a, b] = f.kind === 'number' ? [Number(have[0]), Number(want[0])] : [dayOf(have[0] as string | number), want[0]!];
   return op === 'lte' ? a <= b : a >= b;
 }
 /** The address parameters that hold these filters, set to nothing: what "Clear filters" sends. */
@@ -202,7 +203,7 @@ function chipText(f: FilterField, q: URLSearchParams) {
   if (f.kind === 'bool') return f.label;
   const op = readOp(f, q), vals = q.getAll(f.param);
   if (op === 'empty' || op === 'notempty') return `${f.label} ${OP_LABEL[op]}`;
-  const names = vals.map(v => f.options?.find(o => o.value === v)?.label ?? v);
+  const names = vals.map(v => f.options?.find(o => o.value === v)?.label ?? (f.kind === 'date' ? date(v) : v));
   const shown = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
   return op === 'is' ? `${f.label}: ${shown}` : op === 'not' ? `${f.label} not ${shown}` : op === 'contains' ? `${f.label} contains “${shown}”` : `${f.label} ${op === 'gte' ? '≥' : '≤'} ${shown}`;
 }
@@ -245,8 +246,9 @@ function FilterEditor({ f, q, onDone }: { f: FilterField; q: URLSearchParams; on
           {!opts.length && <li className="px-2 py-1.5 text-sm text-muted-foreground">No match</li>}
         </ul>
       </>}
-      {needs && f.kind !== 'choice' && f.kind !== 'bool' && (
-        <Input autoFocus aria-label={f.label} type={f.kind === 'number' ? 'number' : f.kind === 'date' ? 'date' : 'text'} className="h-8"
+      {needs && f.kind === 'date' && <DatePicker label={f.label} value={vals[0] ?? null} onChange={v => setVals(v ? [v] : [])} />}
+      {needs && (f.kind === 'text' || f.kind === 'number') && (
+        <Input autoFocus aria-label={f.label} type={f.kind} className="h-8"
           value={vals[0] ?? ''} onChange={e => setVals([e.target.value])} onKeyDown={e => { if (e.key === 'Enter') apply(); }} />
       )}
       <div className="flex justify-end gap-1">

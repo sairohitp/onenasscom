@@ -3,7 +3,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp, Copy, ExternalLink, Link2, Plus, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/lib/api';
 import { fail, isAdmin, ok, useApp } from '@/lib/app';
-import { date, dateTime, plural } from '@/lib/format';
+import { date, dateTime, FORM_STATUS, FORM_TYPE, plural } from '@/lib/format';
 import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -25,20 +25,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { Clamp, DataTable, useCursor } from '@/components/app/data-table';
 import { DatePicker } from '@/components/app/fields';
 import { FormFill, type Question } from '@/components/app/form-fill';
+import { FormTable, type FormRow } from '@/components/app/form-table';
 import { CampaignField, ProgramField } from '@/components/app/picker';
 import { ResponsiveDialog } from '@/components/app/responsive-dialog';
-import { RowsTable, type Col } from '@/components/app/rows-table';
 import { Page, PageHeader, useCrumbs } from '@/components/app/shell';
 import { LoadError, useConfirm } from '@/components/app/states';
 
-export const FORM_TYPE: Record<string, string> = { application: 'Application', evaluation: 'Evaluation', survey: 'Survey', registration: 'Registration', feedback: 'Feedback', general: 'General' };
-const STATUS: Record<string, string> = { draft: 'Draft', open: 'Open', closed: 'Closed' };
 const Q_TYPE: Record<string, string> = {
   short: 'Short answer', long: 'Paragraph', single: 'One choice', multi: 'Several choices', dropdown: 'Dropdown', yesno: 'Yes or no',
   email: 'Email', phone: 'Phone', url: 'Web link', number: 'Number', date: 'Date', rating: 'Rating 1 to 5', score: 'Jury score', section: 'Section heading',
 };
 const HAS_OPTIONS = ['single', 'multi', 'dropdown'];
-type FormRow = { id: string; title: string; type: string; status: string; program_id: string | null; space_id: string | null; responses: number; updated_at: number };
 type Form = FormRow & { description: string; questions: Question[]; settings: Record<string, any> };
 
 export default function Forms({ path }: { path: string }) {
@@ -46,33 +43,24 @@ export default function Forms({ path }: { path: string }) {
   return id ? <FormPage key={id} id={id} /> : <FormList />;
 }
 
-const StatusBadge = ({ s }: { s: string }) => <Badge variant={s === 'open' ? 'secondary' : 'outline'} className="font-normal">{STATUS[s] ?? s}</Badge>;
+const StatusBadge = ({ s }: { s: string }) => <Badge variant={s === 'open' ? 'secondary' : 'outline'} className="font-normal">{FORM_STATUS[s] ?? s}</Badge>;
 
 // ---------------------------------------------------------------------------------------------- list
 
 function FormList() {
-  const { boot, me } = useApp();
+  const { me } = useApp();
   const { query } = useLocation();
   const [forms, setForms] = useState<FormRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useCrumbs([{ label: 'Work' }, { label: 'Forms' }]);
   const load = () => api('/api/forms').then(r => { setForms(r.forms); setErr(null); }).catch(e => setErr(e.message));
   useEffect(() => { load(); }, []);
-  const cols = useMemo<Col<FormRow>[]>(() => [
-    { id: 'title', label: 'Form', value: f => f.title, size: 340 },
-    { id: 'type', label: 'Type', kind: 'choice', value: f => f.type, names: FORM_TYPE, size: 120, priority: true },
-    { id: 'program', label: 'Program', kind: 'choice', value: f => f.program_id, names: Object.fromEntries(boot.programs.map(p => [p.id, p.short || p.name])), size: 140 },
-    { id: 'campaign', label: 'Campaign', kind: 'choice', value: f => f.space_id, names: Object.fromEntries(boot.spaces.map(s => [s.id, s.name])), size: 260 },
-    { id: 'status', label: 'Status', kind: 'choice', value: f => f.status, names: STATUS, cell: f => <StatusBadge s={f.status} />, size: 100, priority: true },
-    { id: 'responses', label: 'Responses', kind: 'number', value: f => f.responses },
-    { id: 'updated', label: 'Changed', kind: 'moment', value: f => f.updated_at },
-  ], [boot]);
   const add = isAdmin(me) && <Button onClick={() => setQuery({ new: '1' })}><Plus /> New form</Button>;
 
   return (
     <Page>
       <PageHeader title="Forms" actions={add} />
-      <RowsTable id="forms" rows={forms} cols={cols} noun={['form', 'forms']} error={err} reload={load} sort="-updated" href={f => `/forms/${f.id}`} saved empty={{ title: 'No forms yet', action: add }} />
+      <FormTable id="forms" rows={forms} error={err} reload={load} saved empty={{ title: 'No forms yet', action: add }} />
       <NewForm open={query.get('new') === '1'} onClose={() => setQuery({ new: null })} />
     </Page>
   );

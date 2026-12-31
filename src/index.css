@@ -241,7 +241,23 @@
 
 /* Required fields show an asterisk beside their label, so nobody learns a field was required only after submitting. */
 [data-slot='field']:has(input[required], textarea[required], select[required], [aria-required='true']) > [data-slot='field-label']::after,
+[data-slot='form-item']:has([aria-required='true']) > [data-slot='form-label']::after,
 [data-slot='field']:has(input[required], textarea[required], select[required], [aria-required='true']) > [data-slot='field-content'] > [data-slot='field-label']::after {
-  content: ' *';
+  content: '*';
+  margin-inline-start: -0.3rem;
   color: var(--destructive);
+}
+
+/* A page has one main button. An empty list repeats it in outline when the header already shows it. */
+[data-slot='page']:has([data-slot='page-actions'] [data-slot='button'][data-variant='default']) [data-slot='empty-content'] [data-slot='button'][data-variant='default'] {
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+/* A dialog over a dialog or a panel: the page is already dimmed, so the second cover only sets the first one back a little. */
+:is([data-slot='dialog-overlay'], [data-slot='sheet-overlay'], [data-slot='drawer-overlay'], [data-slot='alert-dialog-overlay'])
+  ~ :is([data-slot='dialog-overlay'], [data-slot='sheet-overlay'], [data-slot='drawer-overlay'], [data-slot='alert-dialog-overlay']) {
+  background: rgb(0 0 0 / 0.2);
+  backdrop-filter: none;
 }

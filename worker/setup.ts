@@ -2,7 +2,7 @@
 // link), site usage (records, storage, mail delivery) and login history. Settings are validated per key on the way in.
 import { requireAdmin, requireOwner, requireStaff } from './access';
 import { on, str } from './router';
-import { audit, body, EMAIL_RE, Env, HttpError, json, now, uid } from './util';
+import { audit, body, EMAIL_RE, Env, HttpError, istDay, json, now, uid } from './util';
 
 // ---------------------------------------------------------------------------------------------- settings
 
@@ -112,11 +112,10 @@ on('GET', '/api/settings/integrations', async ({ env, user }) => {
 // ---------------------------------------------------------------------------------------------- hub
 
 const PIN_KEYS = ['users', 'groups', 'directory', 'programs', 'pipelines', 'cohorts', 'events', 'learning', 'funding', 'forms', 'mail', 'announcements', 'noticeboard', 'site', 'calendar', 'usage', 'partners', 'audit', 'integrations'];
-const todayIst = () => new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
 
 on('GET', '/api/setup', async ({ env, user }) => {
   requireAdmin(user);
-  const today = todayIst();
+  const today = istDay();
   const c = await env.DB.prepare(`SELECT
     (SELECT COUNT(*) FROM users WHERE disabled = 0) AS users, (SELECT COUNT(*) FROM users WHERE disabled = 0 AND role != 'applicant') AS staff,
     (SELECT COUNT(*) FROM groups) AS groups, (SELECT COUNT(*) FROM organizations) AS organizations, (SELECT COUNT(*) FROM people) AS people,
@@ -162,7 +161,7 @@ on('PUT', '/api/setup/pins', async ({ env, req, user }) => {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MONTH = /^\d{4}-\d{2}$/;
 const monthRange = (m: string | null) => {
-  const month = m && MONTH.test(m) ? m : todayIst().slice(0, 7);
+  const month = m && MONTH.test(m) ? m : istDay().slice(0, 7);
   const [y, mo] = month.split('-').map(Number) as [number, number];
   const next = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
   return { month, from: `${month}-01`, to: `${next}-01` };

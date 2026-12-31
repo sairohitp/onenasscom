@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Ellipsis, Flag, MonitorX, BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, UserRound, UsersRound, FolderOpen, X } from 'lucide-react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { ChevronDown, Ellipsis, Flag, MonitorX, BadgeCheck, BotMessageSquare, BriefcaseBusiness, ChartColumn, Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumn, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, Columns3, Contact, Copy, Gauge, Globe, GraduationCap, HandCoins, Handshake, House, Inbox, KanbanSquare, Keyboard, LayoutGrid, Layers, MessageCircleHeart, SunMoon, UserCog, LayoutTemplate, ListChecks, ListTodo, LogOut, Mail, Megaphone, MessageSquareMore, MessageSquareWarning, Pin, Plus, Rocket, ScrollText, Search, Settings, ShieldCheck, Target, UserRound, UsersRound, FolderOpen, X } from 'lucide-react';
 import { api, post } from '@/lib/api';
 import { fail, isAdmin, recordPath, useApp } from '@/lib/app';
-import { date, initials, ROLE_LABEL } from '@/lib/format';
+import { date, initials, num, ROLE_LABEL } from '@/lib/format';
 import { linkClick, navigate, useLocation } from '@/lib/router';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +22,9 @@ import {
   SidebarMenuSkeleton, SidebarRail, SidebarTrigger, useSidebar,
 } from '@/components/ui/sidebar';
 import { Spinner } from '@/components/ui/spinner';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+import { useIsMobile } from '@/hooks/use-mobile';
 const FeedbackDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.FeedbackDialog })));
 const ShortcutsDialog = lazy(() => import('@/components/app/help').then(m => ({ default: m.ShortcutsDialog })));
 import { applyTheme, theme, type Theme } from '@/lib/theme';
@@ -378,21 +381,72 @@ const AdvancedSearch = lazy(() => import('./advanced-search').then(m => ({ defau
 
 /** Page body: the full width of the working area with a 12 px gutter, sections 16 px apart. */
 export function Page({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`flex w-full min-w-0 flex-col gap-4 px-3 py-3 ${className}`}>{children}</div>;
+  return <div data-slot="page" className={`flex w-full min-w-0 flex-col gap-4 px-3 py-3 ${className}`}>{children}</div>;
 }
-/** Title, tabs and actions on one line (one primary at most). `meta` holds facts only, such as an event's date. */
-export function PageHeader({ title, meta, tabs, actions, children }: { title: ReactNode; meta?: ReactNode; tabs?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+export type HeaderTabs = { value: string; onChange: (v: string) => void; label?: string; items: ([key: string, label: string, count?: number] | false | null | undefined)[] };
+
+/**
+ * Title, tabs and actions on one line (one primary at most). `meta` holds facts only, such as an event's date. A long row of
+ * tabs takes its own line until the window is wide enough, and what still does not fit goes into a More menu; on phones the
+ * tabs always take their own line and slide sideways.
+ */
+export function PageHeader({ title, meta, tabs, aside, actions, children }: { title: ReactNode; meta?: ReactNode; tabs?: HeaderTabs; aside?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
+  const list = (tabs?.items ?? []).filter(t => !!t), long = list.reduce((n, t) => n + t[1].length * 7 + 26, 0) > 480;
+  const line = useRef<HTMLDivElement>(null);
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <div ref={line} className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className={tabs ? 'min-w-0' : 'min-w-0 flex-1 basis-60'}>
         <h1 className="text-lg leading-8 font-semibold">{title}</h1>
         {meta && <div className="text-sm text-muted-foreground">{meta}</div>}
         {children}
       </div>
-      {/* On phones the tabs take their own line under the title and the actions. */}
-      {tabs && <div className="order-last flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-x-4 gap-y-2 sm:order-none sm:flex-nowrap">{tabs}</div>}
-      {actions && <div className="ms-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+      {tabs && list.length > 1 && (
+        <TabStrip tabs={tabs} list={list} line={line} className={cn('order-last min-w-0 basis-full', long ? 'min-[1700px]:order-none min-[1700px]:basis-auto' : 'sm:order-none sm:basis-auto')} />
+      )}
+      {aside && <div className="order-last min-w-0 flex-1 basis-80 sm:order-none">{aside}</div>}
+      {actions && <div data-slot="page-actions" className="ms-auto flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  );
+}
+
+function TabStrip({ tabs, list, line, className }: { tabs: HeaderTabs; list: [key: string, label: string, count?: number][]; line: React.RefObject<HTMLDivElement | null>; className: string }) {
+  const phone = useIsMobile(), strip = useRef<HTMLDivElement>(null), widths = useRef<number[]>([]);
+  const names = list.map(t => t.slice(1).join(' ')).join('|');
+  // Every tab is drawn once to be measured, before anything is painted; after that only those that fit.
+  const [fit, setFit] = useState<{ names: string; n: number } | null>(null);
+  const n = phone || fit?.names !== names ? list.length : fit.n, rest = list.slice(n), hidden = rest.find(t => t[0] === tabs.value);
+  useLayoutEffect(() => {
+    if (phone || !line.current || !strip.current) return;
+    if (fit?.names !== names) widths.current = [...strip.current.querySelectorAll<HTMLElement>('[role=tab]')].map(t => t.offsetWidth);
+    const measure = () => {
+      const room = line.current!.clientWidth - 8, w = widths.current;
+      let k = w.length;
+      if (w.reduce((a, b) => a + b, 0) > room) { let used = 150; k = 0; while (k < w.length - 1 && used + w[k]! <= room) used += w[k++]!; }
+      setFit(f => f?.names === names && f.n === k ? f : { names, n: k });
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(line.current);
+    return () => ro.disconnect();
+  }, [names, phone]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (phone) strip.current?.querySelector('[data-state=active]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [tabs.value, names, phone]);
+  const count = (c?: number) => !!c && <span className="font-normal tabular-nums text-muted-foreground">{num(c)}</span>;
+  return (
+    <Tabs value={tabs.value} onValueChange={tabs.onChange} className={className}>
+      <div ref={strip} className="no-scrollbar flex w-fit max-w-full items-center overflow-x-auto overflow-y-hidden rounded-lg bg-muted">
+        <TabsList className="w-max" aria-label={tabs.label ?? 'Sections'}>
+          {list.slice(0, n).map(([k, l, c]) => <TabsTrigger key={k} value={k}>{l}{count(c)}</TabsTrigger>)}
+        </TabsList>
+        {rest.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="sm" className={cn('me-[3px] h-[26px] max-w-36 gap-1 rounded-md px-2 font-medium text-foreground/60 hover:bg-transparent hover:text-foreground', hidden && 'bg-background text-foreground shadow-sm hover:bg-background')}>
+              <span className="truncate">{hidden ? hidden[1] : 'More'}</span><ChevronDown className="opacity-60" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end"><DropdownMenuRadioGroup value={tabs.value} onValueChange={tabs.onChange}>
+              {rest.map(([k, l, c]) => <DropdownMenuRadioItem key={k} value={k}>{l}{c ? <span className="ms-auto ps-4 tabular-nums text-muted-foreground">{num(c)}</span> : null}</DropdownMenuRadioItem>)}
+            </DropdownMenuRadioGroup></DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+    </Tabs>
   );
 }
 

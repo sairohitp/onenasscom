@@ -4,7 +4,7 @@ import {
   Archive, ArchiveRestore, Download, ExternalLink, FileSpreadsheet, LayoutGrid, List, Printer, KanbanSquare, Megaphone, MoreHorizontal, Plus, Search, Settings, Table2, Trash2, Upload,
 } from 'lucide-react';
 import { api, patch, post } from '@/lib/api';
-import { fail, ok, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
+import { fail, ok, recordPath, useApp, type Field as F, type Item, type Refs, type Space, type Stage } from '@/lib/app';
 import { ago, date, isOverdue, num, plural } from '@/lib/format';
 import { navigate, setQuery, useLocation } from '@/lib/router';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,6 @@ import { useLive } from '@/hooks/use-live';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -151,26 +150,26 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
         <Clamp lines={1} className="font-medium">{i.title}</Clamp>
       ) : <Clamp className="font-medium">{i.title}</Clamp>,
     }];
-    if (!hideStages) cols.push({ id: 'stage', header: space.role === 'campaign' ? 'Round' : 'Stage', size: 150, enableSorting: false, meta: { priority: true },
+    if (!hideStages) cols.push({ id: 'stage', header: space.role === 'campaign' ? 'Round' : 'Stage', size: 150, meta: { priority: true },
       cell: ({ row: { original: i } }) => { const g = stageOf(i); return g ? <Badge variant={g.kind === 'done' ? 'secondary' : 'outline'} className="max-w-full truncate font-normal">{g.name}</Badge> : null; } });
     if (cohort) cols.push(
-      { id: 'status', header: 'Status', size: 150, enableSorting: false, cell: ({ row: { original: i } }) => <StartupStatusSelect id={i.id} value={i.status} disabled={!can} onChanged={st => source.update(i.id, { ...i, status: st as Item['status'] })} /> },
-      { id: 'milestones', header: 'Milestones', size: 140, enableSorting: false, cell: ({ row: { original: i } }) => <MilestoneProgress m={i.milestones} /> },
+      { id: 'status', header: 'Status', size: 130, cell: ({ row: { original: i } }) => <StartupStatusSelect cell id={i.id} value={i.status} disabled={!can} onChanged={st => source.update(i.id, { ...i, status: st as Item['status'] })} /> },
+      { id: 'milestones', header: 'Milestones', size: 140, cell: ({ row: { original: i } }) => <MilestoneProgress m={i.milestones} /> },
     );
     if (pipeline) cols.push(
-      { id: 'status', header: 'Status', size: 110, enableSorting: false, cell: ({ row: { original: i } }) => <StatusBadge status={i.status} /> },
+      { id: 'status', accessorFn: i => i.status === 'active' ? null : i.status, header: 'Status', size: 110, cell: ({ row: { original: i } }) => <StatusBadge status={i.status} /> },
       { id: 'tags', accessorFn: i => i.tags, header: 'Tags', size: 180, enableSorting: false, cell: ({ row: { original: i } }) => i.tags?.length ? <Clamp lines={1} className="text-muted-foreground">{i.tags.join(', ')}</Clamp> : null },
     );
     // Pipelines offer every answer as a column (edit columns, FR-APP-07); those not on the card start hidden.
     for (const f of meta.fields.filter(x => (x.on_card || pipeline) && !(a && b && titleFrom.includes(x.key)))) cols.push({
       id: f.key, accessorFn: i => i.data?.[f.key], header: f.label, size: WIDTH[f.type] ?? 180, enableSorting: SORTABLE(f), meta: { align: f.type === 'number' ? 'end' : undefined, hidden: !f.on_card },
-      cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
+      cell: ({ row: { original: i } }) => f.type === 'multiselect' ? <Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /> : <Clamp lines={f.type === 'longtext' ? 2 : 1}><Value compact f={f} v={i.data[f.key]} refs={refs} users={boot.users} /></Clamp>,
     });
-    if (space.kind === 'program' && !cohort) cols.push({ id: 'score', accessorFn: i => i.score?.avg, header: 'Score', size: 90, enableSorting: false, meta: { align: 'end' },
+    if (space.kind === 'program' && !cohort) cols.push({ id: 'score', accessorFn: i => i.score?.avg, header: 'Score', size: 90, meta: { align: 'end' },
       cell: ({ row: { original: i } }) => i.score ? <span className="tabular-nums">{i.score.avg}</span> : null });
     if (space.role === 'tasks') cols.push(
-      { id: 'owner', accessorFn: i => i.owner_id, header: 'Owner', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => { const u = boot.users.find(x => x.id === i.owner_id); return u ? <Clamp lines={1}>{u.name}</Clamp> : null; } },
-      { id: 'due', accessorFn: i => i.due_date, header: 'Due', size: 120, enableSorting: false, cell: ({ row: { original: i } }) => i.due_date ? <span className={cn('tabular-nums', isOverdue(i.due_date) && 'text-destructive')}>{date(i.due_date, true)}</span> : null },
+      { id: 'owner', accessorFn: i => i.owner_id, header: 'Owner', size: 120, cell: ({ row: { original: i } }) => { const u = boot.users.find(x => x.id === i.owner_id); return u ? <Clamp lines={1}>{u.name}</Clamp> : null; } },
+      { id: 'due', accessorFn: i => i.due_date, header: 'Due', size: 120, cell: ({ row: { original: i } }) => i.due_date ? <span className={cn('tabular-nums', isOverdue(i.due_date) && 'text-destructive')}>{date(i.due_date, true)}</span> : null },
     );
     cols.push({ id: 'updated', header: 'Updated', size: 120, cell: ({ row: { original: i } }) => <span className="text-muted-foreground tabular-nums">{ago(i.updated_at)}</span> });
     return cols;
@@ -233,11 +232,9 @@ function Records({ space, meta, embedded, intro, reloadMeta }: { space: Space; m
             <Button variant="outline" size="sm" onClick={() => bulk(archived ? 'unarchive' : 'archive', ids, clear)}>{archived ? <ArchiveRestore /> : <Archive />}{archived ? 'Restore' : 'Archive'}</Button>
             {manage && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => bulk('delete', ids, clear)}><Trash2 /> Delete</Button>}
           </>}
-          rowMenu={r => <>
-            <ContextMenuItem onSelect={() => open(r.id)}>Open</ContextMenuItem>
-            <ContextMenuItem onSelect={() => navigator.clipboard.writeText(`${location.href.split('?')[0]}?item=${r.id}`).then(() => ok('Link copied'))}>Copy link</ContextMenuItem>
-            {can && <><ContextMenuSeparator /><ContextMenuItem onSelect={() => patch(`/api/items/${r.id}`, { archived: !r.archived }).then(() => { source.update(r.id, null); ok(r.archived ? 'Restored' : 'Archived'); }).catch(fail)}>{r.archived ? 'Restore' : 'Archive'}</ContextMenuItem></>}
-          </>}
+          rowActions={r => [{ label: 'Open', run: () => open(r.id) }, { label: 'Copy link', run: () => { navigator.clipboard.writeText(`${location.origin}${recordPath({ id: r.id, space_id: space.id }, boot.spaces)}`).then(() => ok('Link copied')); } },
+            can && { label: r.archived ? 'Restore' : 'Archive', run: () => { patch(`/api/items/${r.id}`, { archived: !r.archived }).then(() => { source.update(r.id, null); ok(r.archived ? 'Restored' : 'Archived'); }).catch(fail); } },
+            manage && { label: 'Delete', run: () => { bulk('delete', [r.id], () => {}); }, destructive: true }]}
           empty={{
             title: archived ? `No archived ${noun[1]}` : `No ${noun[1]} yet`,
             action: can && !archived ? <><Button size="sm" onClick={() => setAdding(meta.stages[0]?.id ?? '')}><Plus /> Add {noun[0]}</Button><Button size="sm" variant="outline" onClick={() => setQuery({ panel: 'import' })}><Upload /> Import</Button></> : undefined,

@@ -10,7 +10,6 @@ import { safeUrl } from '@/lib/sanitize';
 import { useMoney } from '@/lib/money';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -18,7 +17,6 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Clamp, Count, DataTable, TwoPart, useCursor, useUrlSort } from '@/components/app/data-table';
 import { EntityLink, StaffPicker } from '@/components/app/fields';
 import { BLANK, FilterPanel, type FilterGroup, type FilterValues, type Match } from '@/components/app/filters';
@@ -128,12 +126,8 @@ export default function Organizations() {
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=organization" what="organizations" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="Organizations"
-        tabs={<>
-          <Tabs value={tab} onValueChange={v => setQuery({ tab: v === 'startups' ? null : v, status: null })}>
-            <TabsList>{(Object.keys(TABS) as Tab[]).map(k => <TabsTrigger key={k} value={k}>{TABS[k][0]}</TabsTrigger>)}</TabsList>
-          </Tabs>
-          <AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />
-        </>}
+        tabs={{ value: tab, onChange: v => setQuery({ tab: v === 'startups' ? null : v, status: null }), items: (Object.keys(TABS) as Tab[]).map(k => [k, TABS[k][0]]) }}
+        aside={<AskBar onApply={p => setQuery({ tab: p.tab === 'startups' ? null : p.tab ?? null, sector: p.sector ?? null, city: p.city ?? null, stage: p.stage ?? null, status: null })} />}
         actions={<>{admin && <MoreMenu><DropdownMenuItem onSelect={() => setBin(true)}>Recycle bin</DropdownMenuItem></MoreMenu>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New organization</Button></>} />
       <DataTable id={`orgs-${tab}`} columns={columns} source={source} noun={noun} saved
         search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} ${noun[1]}` }}
@@ -147,13 +141,12 @@ export default function Organizations() {
           <ListPicker orgIds={ids} onDone={clear} trigger={<Button size="sm" variant="outline"><ListPlus /> Add to list</Button>} />
           <Button size="sm" variant="outline" disabled={ids.length < 2} onClick={() => navigate(`/directory/compare?ids=${ids.slice(0, 10).join(',')}`)}>Compare{ids.length > 10 ? ' first 10' : ''}</Button>
         </>}
-        rowMenu={o => <>
-          <ContextMenuItem onSelect={() => navigate(`/organizations/${o.id}`)}>Open profile</ContextMenuItem>
-          <ContextMenuItem onSelect={() => navigate(`/organizations/${o.id}?tab=people`)}>People</ContextMenuItem>
-          <ContextMenuItem disabled={!o.engaged_count} onSelect={() => setEngaged(o)}>Engagements</ContextMenuItem>
-          <ContextMenuSeparator />
-          <ContextMenuItem onSelect={() => navigator.clipboard.writeText(`${location.origin}/organizations/${o.id}`).then(() => ok('Link copied'))}>Copy link</ContextMenuItem>
-        </>}
+        rowActions={o => [
+          { label: 'Open profile', run: () => navigate(`/organizations/${o.id}`) },
+          { label: 'People', run: () => navigate(`/organizations/${o.id}?tab=people`), disabled: !o.people_count },
+          { label: 'Engagements', run: () => setEngaged(o), disabled: !o.engaged_count },
+          { label: 'Copy link', run: () => navigator.clipboard.writeText(`${location.origin}/organizations/${o.id}`).then(() => ok('Link copied')) },
+        ]}
         exportName={`organizations-${tab}`}
         exportRow={o => ({ Name: o.name, Type: [o.is_startup ? 'Startup' : '', o.is_corporate ? 'Corporate' : ''].filter(Boolean).join(', ') || o.kind, 'Partner status': PARTNER_STATUS[o.partner_status] ?? '',
           Sector: o.sector, 'Funding stage': o.funding_stage ?? '', City: o.city, Country: o.country, Website: o.website, Team: o.team_name ?? '', SPOC: o.spoc_name ?? '',

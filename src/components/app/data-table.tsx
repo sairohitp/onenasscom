@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowSelectionState, type SortingState, type VisibilityState,
 } from '@tanstack/react-table';
@@ -114,6 +114,8 @@ type Props<T extends { id: string }> = {
   extraLayouts?: ExtraLayout<T>[];            // further layouts, such as a calendar or a board
   card?: (row: T) => ReactNode;               // what a card shows in the Cards layout, instead of the first fields
   bare?: boolean;                             // a short list inside another page: no toolbar, only the table and its status bar
+  group?: (row: T) => string;                 // the heading a row sits under; the rows must arrive in that order
+  groupBy?: { value: string; onChange: (id: string) => void; columns: { id: string; label: string }[] };   // offered in View
 };
 /** Actions on one row, in order; a destructive one is set apart at the end. Conditions can leave `false` in the list. */
 export type RowActions = ({ label: string; run: () => void; destructive?: boolean; disabled?: boolean } | false | null | undefined | '' | 0)[];
@@ -131,7 +133,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const blank = useMemo(() => source.rows.length ? p.columns.filter(c => {
     const key = (c as any).accessorKey as string | undefined, read = (c as any).accessorFn as ((r: T, i: number) => unknown) | undefined;
     if (c.enableHiding === false || (!key && !read)) return false;
-    return source.rows.every((r, i) => { const v = read ? read(r, i) : (r as any)[key!]; return v == null || v === '' || (Array.isArray(v) && !v.length); });
+    return source.rows.every((r, i) => { const v = read ? read(r, i) : (r as any)[key!]; return v == null || v === '' || v === false || (Array.isArray(v) && !v.length); });
   }).map(colId) : [], [p.columns, source.rows]);
   const visibility = useMemo<VisibilityState>(() => ({
     ...Object.fromEntries([...p.columns.filter(c => c.meta?.hidden).map(colId), ...blank].map(id => [id, false])), ...chosen,
@@ -180,7 +182,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const table = useReactTable({
     data: source.rows, columns: allColumns, getRowId: r => r.id, getCoreRowModel: getCoreRowModel(),
     manualSorting: true, enableMultiSort: false, columnResizeMode: 'onChange',
-    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: { ...fitted.current, ...sizes }, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId] } },
+    state: { sorting: p.sort?.value ?? [], columnVisibility: visibility, rowSelection: selection, columnSizing: { ...fitted.current, ...sizes }, columnOrder: order, columnPinning: { left: [...(p.selectable ? ['select'] : []), firstId], right: p.rowActions ? ['more'] : [] } },
     onColumnOrderChange: u => setOrder(o => typeof u === 'function' ? u(o) : u),
     onSortingChange: u => p.sort?.onChange(typeof u === 'function' ? u(p.sort.value) : u),
     onColumnVisibilityChange: u => setChosen(c => {
@@ -212,14 +214,21 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
     addEventListener('resize', measure);
     return () => { ro.disconnect(); removeEventListener('resize', measure); };
   }, [p.height, view]);
-  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: () => ROW_H[density], overscan: 12 });
-  useEffect(() => { virt.measure(); }, [density, virt]);
+  const headings = useMemo(() => {
+    if (!p.group) return null;
+    const names = rows.map(r => p.group!(r.original)), n = new Map<string, number>();
+    for (const x of names) n.set(x, (n.get(x) ?? 0) + 1);
+    // Counts only once every row is here; a half-loaded day would show the wrong number.
+    return names.map((x, i) => i && x === names[i - 1] ? null : { name: x, n: source.next ? 0 : n.get(x)! });
+  }, [rows, p.group, source.next]);
+  const virt = useVirtualizer({ count: rows.length, getScrollElement: scroller, estimateSize: i => ROW_H[density] + (headings?.[i] ? ROW_H.compact : 0), overscan: 12 });
+  useEffect(() => { virt.measure(); }, [density, virt, headings]);
   const items = virt.getVirtualItems();
   const last = items[items.length - 1]?.index ?? 0;
   // Widths follow what the columns hold. They are measured once for each set of rows, columns and row height, then shared
   // out so the table fills its frame: long text gives way first, and only a table with too many columns scrolls sideways.
   const leaf = table.getVisibleLeafColumns();
-  const [wants, setWants] = useState<Record<string, number>>({});
+  const [wants, setWants] = useState<Record<string, { want: number; head: number }>>({});
   const measured = `${density} ${leaf.map(c => c.id).join()} ${items.length ? rows[0]?.id : ''} ${frameW < 768}`;
   useLayoutEffect(() => {
     const t = frame.current?.querySelector('table');
@@ -227,8 +236,10 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   }, [measured, view]); // eslint-disable-line react-hooks/exhaustive-deps
   const widths = useMemo(() => {
     const cols = leaf.map(c => {
-      const fixed = !c.getCanResize() || sizes[c.id] != null, want = fixed ? c.getSize() : wants[c.id] ?? c.columnDef.size ?? 180;
-      return { want, floor: fixed ? want : Math.min(want, c.id === firstId ? (frameW < 640 ? 150 : 240) : frameW < 640 ? 110 : 170), roomy: fixed ? want : Math.min(want, c.id === firstId ? 360 : 260), fixed, still: c.columnDef.meta?.align === 'end', weight: c.id === firstId ? 1.6 : 1 };
+      const fixed = !c.getCanResize() || sizes[c.id] != null, want = fixed ? c.getSize() : wants[c.id]?.want ?? c.columnDef.size ?? 180;
+      const first = c.id === firstId, still = c.columnDef.meta?.align === 'end', least = (n: number) => fixed || still ? want : Math.min(want, Math.max(n, wants[c.id]?.head ?? 0));
+      return { want, floor: least(first ? (frameW < 640 ? 150 : 240) : frameW < 640 ? 110 : 170), snug: least(first ? (frameW < 640 ? 150 : 200) : frameW < 640 ? 110 : 130),
+        roomy: least(first ? 360 : 260), fixed, still, weight: first ? 1.6 : 1 };
     });
     const out = shareWidth(cols, frameW);
     return Object.fromEntries(leaf.map((c, i) => [c.id, out[i]]));
@@ -313,7 +324,11 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
   const padBottom = items.length ? virt.getTotalSize() - items[items.length - 1].end : 0;
   // The first (name) column is pinned: it cannot be hidden or moved, so every view keeps the record's name.
   const hidable = table.getAllLeafColumns().filter(c => c.getCanHide() && c.id !== firstId && !TOOL.has(c.id));
-  const pinStyle = (colId: string) => { const c = table.getColumn(colId); return c?.getIsPinned() ? { left: c.getStart('left'), position: 'sticky' as const } : undefined; };
+  // The row's own actions stay at the right edge while the rest slides under them.
+  const pinStyle = (colId: string) => { const c = table.getColumn(colId), side = c?.getIsPinned(); return side ? { position: 'sticky' as const, ...(side === 'left' ? { left: c!.getStart('left') } : { right: c!.getAfter('right') }) } : undefined; };
+  const over = total > frameW + 1 ? 'before:pointer-events-none before:absolute before:inset-y-0 before:-start-3 before:w-3 before:bg-linear-to-l before:from-foreground/10 before:to-transparent' : '';
+  // A list with nothing in it and nothing narrowing it has nothing to search, sort or export.
+  const none = !source.loading && !source.error && !source.rows.length && !p.search?.value && !p.applied?.length && !p.filterCount && !foreign.length && isListView(view);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -323,12 +338,12 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
           <span className="me-1 text-sm font-medium tabular-nums">{num(selected.length)} selected</span>
           {p.bulk(selected, () => setSelection({}))}
         </div>
-      ) : p.bare ? null : <div className="flex flex-wrap items-center gap-2">
+      ) : p.bare || (none && (p.empty?.action || !p.actions)) ? null : <div className="flex flex-wrap items-center gap-2">
         {p.search && (
-          <InputGroup className="h-8 w-full sm:w-96">
+          <InputGroup className="h-8 w-full sm:w-auto sm:max-w-96 sm:flex-1 sm:basis-52">
             <InputGroupAddon><Search /></InputGroupAddon>
             <InputGroupInput data-list-search ref={searchRef} value={p.search.value} onChange={e => p.search!.onChange(e.target.value)} aria-label={p.search.placeholder ?? `Search ${p.noun[1]}`}
-              placeholder={p.search.placeholder ?? `Search ${num(source.total)} ${p.noun[1]}`} />
+              placeholder={p.search.placeholder ?? (source.total ? `Search ${num(source.total)} ${source.total === 1 ? p.noun[0] : p.noun[1]}` : `Search ${p.noun[1]}`)} />
             <InputGroupAddon align="inline-end">
               {p.search.value ? <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={() => p.search!.onChange('')}><X /></InputGroupButton> : <Kbd>/</Kbd>}
             </InputGroupAddon>
@@ -341,6 +356,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
             <ViewOptions table={p.id}
               layouts={[...(p.views !== false ? BASE_LAYOUTS.map(l => ({ ...l, onSelect: () => chooseView(l.value) })) : []), ...(p.extraLayouts ?? []).map(l => l.render ? { ...l, onSelect: () => chooseView(l.value) } : l)]}
               layout={view} density={view === 'table' ? density : undefined} setDensity={setDensity}
+              groupBy={view === 'table' ? p.groupBy : undefined}
               sort={own(view) || !p.sort ? undefined : { value: p.sort.value, onChange: p.sort.onChange, columns: [...(p.sort.extra ?? []), ...table.getAllLeafColumns().filter(c => c.getCanSort()).map(c => ({ id: c.id, label: colLabel(c) }))] }}
               columns={own(view) ? [] : hidable.map(c => ({ id: c.id, label: colLabel(c), visible: c.getIsVisible(), toggle: (v: boolean) => c.toggleVisibility(v) }))}
               order={table.getAllLeafColumns().map(c => c.id)} setOrder={setOrder}
@@ -393,7 +409,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
         <div className="flex flex-col gap-3">{own(view)!.render!(source.rows)}<div className="px-2.5 text-xs text-muted-foreground tabular-nums" aria-live="polite">{status[0]}</div></div>
       )) : view !== 'table' ? (
         <div className="flex flex-col gap-3">
-          <ul className={cn('grid gap-3', view === 'cards' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6')} aria-label={p.noun[1]}>
+          <ul className={cn('grid gap-3', view === 'cards' ? 'grid-cols-[repeat(auto-fill,minmax(min(20rem,100%),1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(min(14rem,45%),1fr))]')} aria-label={p.noun[1]}>
             {rows.map(row => {
               const cells = row.getVisibleCells().filter(c => !TOOL.has(c.column.id));
               const [head, ...rest] = cells;
@@ -436,7 +452,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                     const meta = h.column.columnDef.meta, sorted = h.column.getIsSorted();
                     return (
                       <TableHead key={h.id} style={{ width: widths[h.column.id], ...pinStyle(h.column.id) }} aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                        className={cn('group/head relative h-8 bg-muted', h.column.getIsPinned() && 'z-10', !meta?.priority && h.column.id !== 'select' && h.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end', meta?.className)}>
+                        className={cn('group/head relative h-8 bg-muted', h.column.getIsPinned() && 'z-10', h.column.id === 'more' && over, !meta?.priority && h.column.id !== 'select' && h.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end', meta?.className)}>
                         {h.isPlaceholder ? null : h.column.getCanSort() && p.sort ? (
                           <button type="button" className={cn('flex w-full min-w-0 items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50', sorted && 'text-foreground', meta?.align === 'end' && 'flex-row-reverse')} onClick={h.column.getToggleSortingHandler()}>
                             <span className="truncate">{flexRender(h.column.columnDef.header, h.getContext())}</span>
@@ -444,7 +460,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                           </button>
                         ) : TOOL.has(h.column.id) ? flexRender(h.column.columnDef.header, h.getContext()) : <span className="block truncate">{flexRender(h.column.columnDef.header, h.getContext())}</span>}
                         {h.column.getCanResize() && (
-                          <div role="separator" aria-orientation="vertical" aria-label="Resize column" onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()} onDoubleClick={() => setSizes(s => ({ ...fitted.current, ...s, [h.column.id]: wants[h.column.id] ?? h.getSize() }))}
+                          <div role="separator" aria-orientation="vertical" aria-label="Resize column" onMouseDown={h.getResizeHandler()} onTouchStart={h.getResizeHandler()} onDoubleClick={() => setSizes(s => ({ ...fitted.current, ...s, [h.column.id]: wants[h.column.id]?.want ?? h.getSize() }))}
                             className={cn('absolute top-0 end-0 h-full w-1.5 cursor-col-resize touch-none select-none hover:bg-border', h.column.getIsResizing() && 'bg-ring')} />
                         )}
                       </TableHead>
@@ -456,7 +472,7 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
             <TableBody>
               {padTop > 0 && <tr aria-hidden="true"><td style={{ height: padTop }} colSpan={allColumns.length} /></tr>}
               {items.map(v => {
-                const row = rows[v.index];
+                const row = rows[v.index], head = headings?.[v.index];
                 const tr = (
                   <TableRow key={row.id} data-index={v.index} data-state={row.getIsSelected() || row.id === p.activeId ? 'selected' : undefined}
                     className={cn('group/row outline-none focus-visible:bg-muted', DENSITY_ROW[density], p.onOpen && 'cursor-pointer')}
@@ -464,26 +480,35 @@ export function DataTable<T extends { id: string }>(p: Props<T>) {
                     onKeyDown={e => {
                       if (e.target !== e.currentTarget) return;
                       if (e.key === 'Enter') p.onOpen?.(row.original);
-                      const near = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.key === 'ArrowUp' ? e.currentTarget.previousElementSibling : null;
+                      const step = e.key === 'ArrowDown' ? 'nextElementSibling' : e.key === 'ArrowUp' ? 'previousElementSibling' : null;
+                      let near = step && e.currentTarget[step];
+                      while (step && near instanceof HTMLElement && near.dataset.heading) near = near[step];
                       if (near instanceof HTMLElement && near.tabIndex === 0) { e.preventDefault(); near.focus(); }
                     }} tabIndex={p.onOpen ? 0 : undefined}>
                     {row.getVisibleCells().map(c => {
                       const meta = c.column.columnDef.meta;
                       return (
                         <TableCell key={c.id} style={pinStyle(c.column.id)}
-                          className={cn(DENSITY_CELL[density], !TOOL.has(c.column.id) && 'overflow-hidden text-ellipsis', c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] group-focus-visible/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end tabular-nums', meta?.className)}>
+                          className={cn(DENSITY_CELL[density], !TOOL.has(c.column.id) && 'overflow-hidden text-ellipsis', c.column.id === 'more' && over, c.column.getIsPinned() && 'z-[1] bg-background group-hover/row:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] group-focus-visible/row:bg-muted group-data-[state=selected]/row:bg-muted', !meta?.priority && c.column.id !== 'select' && c.column.id !== firstId && 'max-md:hidden', meta?.align === 'end' && 'pe-5 text-end tabular-nums', meta?.className)}>
                           {flexRender(c.column.columnDef.cell, c.getContext())}
                         </TableCell>
                       );
                     })}
                   </TableRow>
                 );
-                return p.rowMenu || p.rowActions ? (
+                const body = p.rowMenu || p.rowActions ? (
                   <ContextMenu key={row.id}>
                     <ContextMenuTrigger asChild>{tr}</ContextMenuTrigger>
                     <ContextMenuContent className="w-52">{p.rowActions ? <ActionItems actions={p.rowActions(row.original)} Item={ContextMenuItem} Line={ContextMenuSeparator} /> : p.rowMenu!(row.original)}</ContextMenuContent>
                   </ContextMenu>
                 ) : tr;
+                return head ? (
+                  <Fragment key={row.id}>
+                    <TableRow data-heading="1" className="h-7 bg-muted/60 hover:bg-muted/60"><TableCell colSpan={leaf.length} className="py-0">
+                      <span className="sticky start-2.5 inline-flex gap-2 text-xs font-medium">{head.name}{head.n > 0 && <span className="font-normal tabular-nums text-muted-foreground">{num(head.n)}</span>}</span></TableCell></TableRow>
+                    {body}
+                  </Fragment>
+                ) : body;
               })}
               {padBottom > 0 && <tr aria-hidden="true"><td style={{ height: padBottom }} colSpan={allColumns.length} /></tr>}
               {source.loading && Array.from({ length: source.rows.length ? 3 : 12 }, (_, i) => (
@@ -568,10 +593,15 @@ const BASE_LAYOUTS = [
 ];
 const colId = (c: any): string => c.id ?? c.accessorKey;
 /** The width each column would take with nothing cut: the browser lays the table out freely for a moment, before anything is painted. */
-function contentWidths(t: HTMLTableElement, ids: string[]) {
+function contentWidths(t: HTMLTableElement, ids: string[]): Record<string, { want: number; head: number }> {
   const heads = [...t.tHead!.rows[0]!.cells], widths = heads.map(h => h.style.width), css = t.style.cssText;
   t.style.cssText = 'table-layout:auto;width:max-content;min-width:0'; heads.forEach(h => { h.style.width = 'auto'; });
-  const out = Object.fromEntries(ids.map((id, i) => [id, Math.ceil(heads[i]?.getBoundingClientRect().width ?? 0)]));
+  const out = Object.fromEntries(ids.map((id, i) => {
+    const h = heads[i], name = h?.querySelector('.truncate'), range = document.createRange();
+    if (name) range.selectNodeContents(name);
+    // A heading needs its text, the cell's padding and, when it sorts, the arrow beside it.
+    return [id, { want: Math.ceil(h?.getBoundingClientRect().width ?? 0), head: name ? Math.ceil(range.getBoundingClientRect().width) + 22 + (h!.querySelector('button') ? 16 : 0) : 0 }];
+  }));
   t.style.cssText = css; heads.forEach((h, i) => { h.style.width = widths[i]!; });
   return out;
 }
@@ -583,8 +613,8 @@ const Section = ({ title, children }: { title: string; children: ReactNode }) =>
  * Every view choice in one panel, as in a Finder window's view options: layout, sort, row height, columns and their
  * order, saved column sets, and "Use as defaults". Kept per table in this browser; presets follow the account.
  */
-export function ViewOptions({ table, layouts, layout, density, setDensity, sort, columns = [], order = [], setOrder, applyPreset, useAsDefault, reset }: {
-  table: string; layouts: ExtraLayout[]; layout: string;
+export function ViewOptions({ table, layouts, layout, density, setDensity, groupBy, sort, columns = [], order = [], setOrder, applyPreset, useAsDefault, reset }: {
+  table: string; layouts: ExtraLayout[]; layout: string; groupBy?: Props<{ id: string }>['groupBy'];
   density?: Density; setDensity?: (d: Density) => void;
   sort?: { value: SortingState; onChange: (s: SortingState) => void; columns: { id: string; label: string }[] };
   columns?: { id: string; label: string; visible: boolean; toggle: (v: boolean) => void }[]; order?: string[]; setOrder?: (o: string[]) => void;
@@ -620,6 +650,12 @@ export function ViewOptions({ table, layouts, layout, density, setDensity, sort,
               </button>
             ))}
           </div>
+        </Section>}
+        {groupBy && groupBy.columns.length > 0 && <Section title="Group by">
+          <Select value={groupBy.value || 'none'} onValueChange={groupBy.onChange}>
+            <SelectTrigger size="sm" className="w-full" aria-label="Group by"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="none">None</SelectItem>{groupBy.columns.map(c => <SelectItem key={c.id} value={c.id}>{c.label}</SelectItem>)}</SelectContent>
+          </Select>
         </Section>}
         {sort && sort.columns.length > 0 && <Section title="Sort by">
           <div className="flex gap-1.5">
@@ -794,7 +830,7 @@ function SaveSearchDialog({ path, alertable, onClose, onSaved }: { path: string;
 export function TwoPart({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
   return (
     <div className="flex min-w-0 items-baseline gap-2 in-data-[density=relaxed]:flex-col in-data-[density=relaxed]:items-stretch in-data-[density=relaxed]:gap-0">
-      <div className="min-w-0 shrink-0 truncate not-last:max-w-[70%] in-data-[density=relaxed]:not-last:max-w-full">{main}</div>
+      <div className="min-w-0 shrink-0 truncate max-w-full">{main}</div>
       {sub && <div className="min-w-0 truncate text-xs text-muted-foreground">{sub}</div>}
     </div>
   );
@@ -802,7 +838,8 @@ export function TwoPart({ main, sub }: { main: ReactNode; sub?: ReactNode }) {
 
 /** Cell text on one line in dense rows and up to two in spacious ones. The full value shows on hover (src/lib/full-text.ts). */
 export function Clamp({ children, className, lines = 2 }: { children: ReactNode; className?: string; lines?: 1 | 2 }) {
-  return <span className={cn('break-words whitespace-normal', lines === 1 ? 'line-clamp-1' : 'line-clamp-2 in-data-[density=comfortable]:line-clamp-1 in-data-[density=compact]:line-clamp-1', className)}>{children}</span>;
+  const line = 'block truncate';
+  return <span className={cn(lines === 1 ? line : 'line-clamp-2 break-words whitespace-normal in-data-[density=comfortable]:block in-data-[density=comfortable]:truncate in-data-[density=compact]:block in-data-[density=compact]:truncate', className)}>{children}</span>;
 }
 
 /** Endless lists outside a table: loads the next page as this marker scrolls into view. */

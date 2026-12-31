@@ -9,14 +9,12 @@ import { linkClick, navigate, setQuery, useLocation } from '@/lib/router';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Clamp, Count, DataTable, useCursor, useUrlSort } from '@/components/app/data-table';
 import { DirectoryPicker, EntityLink, StaffPicker } from '@/components/app/fields';
 import { activeFilters, clearFilters, FilterBuilder, type FilterField } from '@/components/app/filters';
@@ -77,9 +75,7 @@ export default function People() {
     <Page>
       {bin && <RecycleBin source="/api/directory/trash?kind=person" what="people" onClose={() => setBin(false)} onRestored={() => source.reload()} />}
       <PageHeader title="People"
-        tabs={<Tabs value={who} onValueChange={v => setQuery({ who: v === 'external' ? null : v })}>
-          <TabsList><TabsTrigger value="external">Contacts</TabsTrigger><TabsTrigger value="staff">Nasscom team</TabsTrigger><TabsTrigger value="all">All</TabsTrigger></TabsList>
-        </Tabs>}
+        tabs={{ value: who, onChange: v => setQuery({ who: v === 'external' ? null : v }), items: [['external', 'Contacts'], ['staff', 'Nasscom team'], ['all', 'All']] }}
         actions={<>{admin && <MoreMenu><DropdownMenuItem onSelect={() => setBin(true)}>Recycle bin</DropdownMenuItem></MoreMenu>}<Button onClick={() => setQuery({ new: '1' })}><Plus /> New person</Button></>} />
       <DataTable id={`people-${who}`} columns={columns} source={source} noun={['person', 'people']} saved
         search={{ value: q, onChange: setQ, placeholder: `Search ${num(source.total)} people` }}
@@ -92,13 +88,12 @@ export default function People() {
           ] as [string, string | null][]).filter(([, v]) => v).map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="min-w-0 break-words">{v}</dd></div>)}</dl>
         ) }}
         onOpen={p => navigate(`/people/${p.id}`)}
-        rowMenu={p => <>
-          <ContextMenuItem onSelect={() => navigate(`/people/${p.id}`)}>Open profile</ContextMenuItem>
-          {p.organization_id && <ContextMenuItem onSelect={() => navigate(`/organizations/${p.organization_id}`)}>Open organization</ContextMenuItem>}
-          {p.email && <ContextMenuItem onSelect={() => navigator.clipboard.writeText(p.email!).then(() => ok('Email copied'))}>Copy email</ContextMenuItem>}
-          <ContextMenuSeparator />
-          <ContextMenuItem disabled={!p.engagements} onSelect={() => setEngaged(p)}>Engagements</ContextMenuItem>
-        </>}
+        rowActions={p => [
+          { label: 'Open profile', run: () => navigate(`/people/${p.id}`) },
+          p.organization_id && { label: 'Open organization', run: () => navigate(`/organizations/${p.organization_id}`) },
+          p.email && { label: 'Copy email', run: () => navigator.clipboard.writeText(p.email!).then(() => ok('Email copied')) },
+          { label: 'Engagements', run: () => setEngaged(p), disabled: !p.engagements },
+        ]}
         selectable
         bulk={(ids, clear) => <BulkAssign ids={ids} onDone={() => { clear(); source.reload(); }} />}
         exportName="people"
